@@ -4,6 +4,9 @@ import { escapeHtml } from "../dom.js";
 import { clockTime, dateTime, locale } from "../../i18n.js";
 
 const tip = () => document.getElementById("chart-tip");
+// The forecast card rebuilds its markup on every refresh, so the chart element is new each time.
+// Remember what it last drew, and only replay the line-drawing when the target or the range changes.
+const drawnCharts = new Map();
 
 function niceStep(raw) {
   const power = 10 ** Math.floor(Math.log10(raw || 1));
@@ -74,13 +77,21 @@ export function fanChart(container, spec) {
     parts.push(`<line class="now" x1="${x(spec.nowT)}" x2="${x(spec.nowT)}" y1="${margin.top}" y2="${margin.top + plotH}"></line><text class="band-label" x="${x(spec.nowT) + 3}" y="${margin.top + 10}">${escapeHtml(spec.nowLabel || "")}</text>`);
   }
   const path = (points) => points.map((p, index) => `${index ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
-  for (const series of extra) if (series.points.length > 1) parts.push(`<path class="line faint${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${path(series.points)}"></path>`);
-  if (measured.length) parts.push(`<path class="line" stroke="${spec.measured.color}" d="${path(measured)}"></path>`);
-  if (forecast.length) parts.push(`<path class="line" stroke="${spec.forecast.color}" d="${path(anchor ? [anchor, ...forecast] : forecast)}"></path>`);
+  for (const series of extra) if (series.points.length > 1) parts.push(`<path class="line faint${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${path(series.points)}"${series.dashed ? "" : ' pathLength="1"'}></path>`);
+  if (measured.length) parts.push(`<path class="line" stroke="${spec.measured.color}" d="${path(measured)}" pathLength="1"></path>`);
+  if (forecast.length) parts.push(`<path class="line" stroke="${spec.forecast.color}" d="${path(anchor ? [anchor, ...forecast] : forecast)}" pathLength="1"></path>`);
   if (anchor) parts.push(`<circle cx="${x(anchor.t)}" cy="${y(anchor.v)}" r="3.5" fill="${spec.measured.color}" stroke="var(--surface-raised)" stroke-width="2"></circle>`);
   parts.push(`<line class="crosshair" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotH}" visibility="hidden"></line><g class="dots"></g>`);
   parts.push(`<rect class="hit" x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}" fill="transparent" tabindex="0" aria-label="${escapeHtml(spec.label)}"></rect>`);
   container.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(spec.label)}">${parts.join("")}</svg>`;
+  const drawKey = `${spec.label}|${Math.round((spec.xMax - spec.xMin) / 3600000)}`;
+  const identity = container.dataset.part || container.id || "fan";
+  if (drawnCharts.get(identity) !== drawKey) {
+    drawnCharts.set(identity, drawKey);
+    container.classList.add("is-entering");
+    clearTimeout(container._enterTimer);
+    container._enterTimer = setTimeout(() => container.classList.remove("is-entering"), 1300);
+  }
 
   const svg = container.querySelector("svg");
   const crosshair = svg.querySelector(".crosshair");
