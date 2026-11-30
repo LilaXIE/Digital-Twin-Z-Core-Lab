@@ -176,6 +176,7 @@ const zh = {
   asMethodBisection: "计算方法：在最小新风量和风阀全开之间，用二分法找出使 CO₂ 预测峰值不超过控制目标的最小恒定新风量。",
   asEnergy: "节能换算：按室内外空气的焓差计算冷量，再除以冷站 COP {cop} 得到电量。",
   asCalibrated: "房间和风量参数已于 {date} 用实测数据标定。", asUncalibrated: "房间和风量参数目前是假设值，尚未用实测数据标定。",
+  askPlaceholder: "问问 ZB202，例如：现在空气怎么样？", askSend: "发送", askSuggestAir: "现在室内空气怎么样？", askSuggestSaving: "今天节省了多少电？", askSuggestAi: "AI 为什么这样调新风？", askSuggestSensors: "有没有传感器需要留意？", assistantTitle: "ZB202 助手", assistantSub: "基于房间的实时数据回答", assistantNew: "新对话", assistantInput: "输入问题，回车发送", assistantHello: "你好，我是 ZB202 助手", assistantIntro: "可以问我房间的实时环境、用电、设备状态，以及 AI 新风建议背后的原因。", assistantStepConnect: "连接助手服务", assistantOffline: "助手服务尚未接入，暂时无法回答。接入后，可以在这里直接提问，回答会引用房间的实时数据。", assistantError: "这次没有得到回答，请稍后再试。",
 };
 
 const zhHant = {
@@ -310,6 +311,7 @@ const zhHant = {
   asMethodBisection: "計算方法：在最小新風量和風閥全開之間，用二分法找出使 CO₂ 預測峰值不超過控制目標的最小恆定新風量。",
   asEnergy: "節能換算：按室內外空氣的焓差計算冷量，再除以冷站 COP {cop} 得到電量。",
   asCalibrated: "房間和風量參數已於 {date} 用實測數據標定。", asUncalibrated: "房間和風量參數目前是假設值，尚未用實測數據標定。",
+  askPlaceholder: "問問 ZB202，例如：現在空氣怎麼樣？", askSend: "發送", askSuggestAir: "現在室內空氣怎麼樣？", askSuggestSaving: "今天節省了多少電？", askSuggestAi: "AI 為甚麼這樣調新風？", askSuggestSensors: "有沒有感應器需要留意？", assistantTitle: "ZB202 助手", assistantSub: "根據房間的即時數據回答", assistantNew: "新對話", assistantInput: "輸入問題，按 Enter 發送", assistantHello: "你好，我是 ZB202 助手", assistantIntro: "可以問我房間的即時環境、用電、設備狀態，以及 AI 新風建議背後的原因。", assistantStepConnect: "連接助手服務", assistantOffline: "助手服務尚未接入，暫時無法回答。接入後，可以在這裡直接提問，回答會引用房間的即時數據。", assistantError: "這次沒有得到回答，請稍後再試。",
 };
 
 const en = {
@@ -451,6 +453,7 @@ const en = {
   asMethodBisection: "Method: bisection between the minimum fresh air and the fully open damper finds the lowest constant fresh-air rate that keeps the forecast CO₂ peak at or below the control target.",
   asEnergy: "Savings: cooling is calculated from the enthalpy difference between outdoor and indoor air, then divided by the plant COP of {cop} to give electricity.",
   asCalibrated: "Room and airflow parameters were calibrated from measurements on {date}.", asUncalibrated: "Room and airflow parameters are assumed values, not yet calibrated from measurements.",
+  askPlaceholder: "Ask ZB202, e.g. how is the air right now?", askSend: "Send", askSuggestAir: "How is the indoor air right now?", askSuggestSaving: "How much electricity was saved today?", askSuggestAi: "Why is the AI setting fresh air this way?", askSuggestSensors: "Does any sensor need attention?", assistantTitle: "ZB202 Assistant", assistantSub: "Answers from the room's live data", assistantNew: "New conversation", assistantInput: "Ask a question, Enter to send", assistantHello: "Hi, I'm the ZB202 Assistant", assistantIntro: "Ask about the room's live environment, power use and devices, or the reasons behind the AI's fresh-air advice.", assistantStepConnect: "Connecting to the assistant service", assistantOffline: "The assistant service is not connected yet, so it can't answer. Once it is, you can ask here and answers will cite the room's live data.", assistantError: "No answer this time; please try again shortly.",
 };
 
 export const STRINGS = { zh, "zh-Hant": zhHant, en };
