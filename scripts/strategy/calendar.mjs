@@ -21,8 +21,8 @@ export function validateMeeting(input, maxOccupancy = 10) {
 export class Calendar {
   constructor(file, { maxOccupancy = 10, now = () => Date.now() } = {}) {
     this.file = file;
-    this.now = now;
     this.maxOccupancy = maxOccupancy;
+    this.now = now;
     this.meetings = [];
   }
 
