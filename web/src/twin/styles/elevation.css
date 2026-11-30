@@ -9,10 +9,10 @@
 
 /* ---------- 1. Accent: everything that used the old accent now follows the brand pair ---------- */
 :root, :root[data-theme="dark"] {
-  --accent: var(--brand);
+  --accent: var(--brand-line);
   --accent-strong: var(--brand-ink);
-  --accent-soft: color-mix(in oklab, var(--brand) 13%, transparent);
-  --series-1: var(--brand);
+  --accent-soft: color-mix(in oklab, var(--brand) 16%, transparent);
+  --series-1: var(--brand-line);
   --glass-shadow: var(--elev-2);
   --glass-edge-dark: 0 0 0 0 transparent;
   --card-inset-rim: 0 0 0 0 transparent;
@@ -54,7 +54,7 @@
 .tw-card-head { font-size: 0.8125rem; color: var(--text); font-weight: 600; letter-spacing: -0.005em; }
 .tw-card-head h2 i, .tw-ai-card header i {
   display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 0.5rem;
-  background: var(--brand-50); color: var(--brand); font-size: 0.875rem;
+  background: var(--brand-50); color: var(--brand-line); font-size: 0.875rem;
 }
 .tw-ai-card header { color: var(--text); font-size: 0.8125rem; font-weight: 600; }
 .tw-hero-value, .tw-ai-value { font-weight: 300; letter-spacing: -0.03em; }
@@ -64,7 +64,7 @@
 
 /* Focus: the one number each card is about takes the accent. */
 .tw-ai-value .tw-num, .tw-ai-value:not(.tw-ai-off) {
-  background: var(--brand-grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+  background: var(--brand-grad-text); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .tw-ai-value .tw-unit { -webkit-text-fill-color: var(--text-3); }
 .tw-ai-card { background-image: radial-gradient(120% 80% at 0% 0%, var(--brand-50), transparent 60%); }
@@ -87,7 +87,7 @@
 /* ---------- Controls without outlines ---------- */
 .tw-button { border: 0; background: var(--tile-hover); box-shadow: var(--elev-1); }
 .tw-button:hover:not(:disabled) { background: var(--surface-raised); }
-.tw-button-primary { background: var(--brand-grad); color: #fff; box-shadow: 0 0.375rem 1rem var(--brand-glow); }
+.tw-button-primary { background: var(--brand-fill); color: var(--on-brand); box-shadow: 0 0.375rem 1rem var(--brand-glow); }
 .tw-tag { border: 0; background: var(--wash-strong); }
 .tw-tag[aria-pressed="true"] { background: var(--brand-100); color: var(--brand-ink); }
 .tw-seg { background: var(--wash-strong); }
@@ -96,12 +96,12 @@
   border: 0; background: var(--wash-strong); box-shadow: none; transition: box-shadow 200ms ease, background 200ms ease;
 }
 .tw-search input:focus, .tw-custom-hours input:focus, .tw-note-form textarea:focus { outline: none; background: var(--surface-raised); box-shadow: 0 0 0 3px var(--brand-100); }
-.tw-switch input:checked + span { background: var(--brand); }
+.tw-switch input:checked + span { background: var(--brand-2); }
 .tw-link { color: var(--brand-ink); }
 
 /* Selected tab and language: the lens carries a hint of the accent. */
 .tw-tab[aria-selected="true"] { color: var(--brand-ink); }
-.tw-tab[aria-selected="true"] i { color: var(--brand); }
+.tw-tab[aria-selected="true"] i { color: var(--brand-line); }
 .tw-tab-thumb, .tw-seg-thumb { box-shadow: var(--elev-1) !important; background: var(--surface-raised); }
 .tw-tab-thumb { background: linear-gradient(180deg, var(--surface-raised), var(--brand-50)); }
 

@@ -81,16 +81,28 @@
   --opaque-bg: #f6f7f9;
 
   /* ---- Elevation design system (styles/elevation.css) ----
-     Two accents: the primary carries focus (active states, key numbers, the assistant), the
-     secondary only supports it (gradients, a second series). Swap these two values to retheme. */
-  --brand: #2f6bff;
-  --brand-2: #10b5a6;
-  --brand-ink: color-mix(in oklab, var(--brand) 78%, #0b1220);
+     The palette: a primary accent (fills, tints, gradients, glows), a secondary accent (the deep
+     end of the gradient) and a dark for text on accent fills. Swap these three values to retheme;
+     everything else is derived from them. */
+  --brand: #65cecb;
+  --brand-2: #068196;
+  --brand-dark: #231815;
+  /* Roles, set by contrast. The primary is too light to read on a light surface (1.9:1 on white),
+     so lines and icons take the secondary (4.6:1) and small text a darker ink (6.1:1). The dark
+     theme below reverses this: the primary reads well on a dark surface (9.5:1). */
+  --brand-line: var(--brand-2);
+  --brand-ink: color-mix(in oklab, var(--brand-2) 80%, var(--brand-dark));
+  --on-brand: var(--brand-dark);
   --brand-50: color-mix(in oklab, var(--brand) 7%, white);
   --brand-100: color-mix(in oklab, var(--brand) 13%, white);
   --brand-200: color-mix(in oklab, var(--brand) 24%, white);
   --brand-2-50: color-mix(in oklab, var(--brand-2) 9%, white);
-  --brand-grad: linear-gradient(135deg, var(--brand) 0%, color-mix(in oklab, var(--brand) 55%, var(--brand-2)) 60%, var(--brand-2) 100%);
+  /* The gradient of the palette, deep to light. Icons on it use --on-brand (at least 3.8:1). */
+  --brand-grad: linear-gradient(135deg, var(--brand-2) 0%, var(--brand) 100%);
+  /* A fill that carries text: it starts lighter, so --on-brand text keeps at least 4.8:1 across it. */
+  --brand-fill: linear-gradient(135deg, color-mix(in oklab, var(--brand-2) 75%, var(--brand)) 0%, var(--brand) 100%);
+  /* Gradient for large key numbers on a light surface (at least 3.7:1 on the page background). */
+  --brand-grad-text: linear-gradient(135deg, var(--brand-ink), color-mix(in oklab, var(--brand-2) 85%, var(--brand)));
   --brand-grad-soft: linear-gradient(135deg, color-mix(in oklab, var(--brand) 12%, transparent), color-mix(in oklab, var(--brand-2) 10%, transparent));
   --brand-glow: color-mix(in oklab, var(--brand) 28%, transparent);
   /* Depth: soft, layered shadows (ambient + key), no outlines. */
@@ -182,9 +194,10 @@
   --glass-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.35);
   --glass-sheen: rgba(255, 255, 255, 0.08);
   --opaque-bg: #16181c;
-  --brand: #5b8cff;
-  --brand-2: #2dd4bf;
-  --brand-ink: color-mix(in oklab, var(--brand) 70%, white);
+  --on-accent: var(--brand-dark);
+  --brand-line: var(--brand);
+  --brand-ink: color-mix(in oklab, var(--brand) 78%, white);
+  --brand-grad-text: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--brand) 60%, white));
   --brand-50: color-mix(in oklab, var(--brand) 12%, #16181c);
   --brand-100: color-mix(in oklab, var(--brand) 20%, #16181c);
   --brand-200: color-mix(in oklab, var(--brand) 32%, #16181c);
