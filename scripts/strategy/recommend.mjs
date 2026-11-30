@@ -1,6 +1,6 @@
 // Builds one recommendation from the current room state. Pure: used by the bridge service and backtest.
 import { ahuStatus, baselineAirflowAt, damperToLps, lpsToDamper } from "./config.mjs";
-import { simulateCo2, peakPpm } from "./co2-model.mjs";
+import { impliedOccupancy, simulateCo2, peakPpm } from "./co2-model.mjs";
 import { horizonMinutes, hkTime, meetingAt, nextMeeting, occupancyForecast } from "./occupancy-forecast.mjs";
 import { enthalpyDifference } from "./energy.mjs";
 import { optimize } from "./optimizer.mjs";
@@ -52,14 +52,53 @@ function buildReason({ ahu, atMax, exceedAt, meetingNow, upcoming, lps, minLps, 
   return { zh: `估计 ${Math.round(people)} 人，按需加大新风使 CO₂ 不超过 ${config.co2.targetPpm} ppm`, en: `About ${Math.round(people)} people; raising outdoor air to keep CO₂ at or below ${config.co2.targetPpm} ppm` };
 }
 
+// CO₂ sources implied by the data-driven forecast. The forecast says where CO₂ is heading under
+// existing operation; the mass balance turns each step of that path into the number of people that
+// would produce it at the existing airflow. The optimiser then asks what other airflow would do
+// with the same people. Because the same model is used in both directions, an error in the
+// assumed existing airflow scales the people and the recommended airflow alike, so the
+// recommended share of the existing airflow is insensitive to it.
+// path: [{ t (ms), ppm }] future points, oldest first (the upper edge of the 80 % range).
+export function occupancyFromCo2Path({ nowMs, roomPpm, path, baselineAt, config }) {
+  const segments = [];
+  let previous = { t: nowMs, ppm: roomPpm };
+  for (const point of path) {
+    if (!(point.t > previous.t) || !Number.isFinite(point.ppm)) continue;
+    const people = impliedOccupancy(previous.ppm, point.ppm, baselineAt(previous.t), (point.t - previous.t) / 1000, config);
+    segments.push({ from: previous.t, to: point.t, people: Math.min(config.room.maxOccupancy, Math.max(0, people)) });
+    previous = point;
+  }
+  if (!segments.length) return null;
+  return (tMs) => (segments.find((segment) => tMs < segment.to) || segments.at(-1)).people;
+}
+
+// What the recommendation takes as given. Shown on the page next to the recommendation.
+export function recommendationAssumptions(config, basis) {
+  const curve = config.ventilation.damperCurve;
+  return {
+    basis, // "forecast": people implied by the CO₂ forecast; "schedule": weekday pattern (no forecast available)
+    forecastBand: 0.8,
+    limitPpm: config.co2.limitPpm, targetPpm: config.co2.targetPpm, outdoorPpm: config.co2.outdoorPpm,
+    volumeM3: config.room.volumeM3, generationLpsPerPerson: config.co2.generationLpsPerPerson,
+    existingDamperPct: config.ventilation.baselineDamperPct, existingLps: Math.round(damperToLps(config.ventilation.baselineDamperPct, curve)),
+    maxLps: Math.round(damperToLps(config.ventilation.damperMaxPct, curve)),
+    minPerPersonLps: config.ventilation.perPersonLps, minPerAreaLps: config.ventilation.perAreaLps, floorAreaM2: config.room.floorAreaM2,
+    ahuSchedule: config.ventilation.ahuSchedule, ahuScheduleSource: config.ventilation.ahuScheduleSource || "inferred", ahuOffLps: config.ventilation.ahuOffLps,
+    plantCop: config.energy.plantCop, optimizer: config.optimizer.method, calibratedAt: config.calibration?.calibratedAt || null,
+  };
+}
+
 // input: { nowMs, roomPpm, occupancy: { current, measured }, meetings, config, outdoor, indoor, baselineLps?, previousDamperPct? }
 // forecastToAhuStart: while the AHU is off, also simulate CO₂ up to its next start (skipped in backfills).
-export function buildRecommendation({ nowMs, roomPpm, occupancy, meetings = [], config, outdoor, indoor, baselineLps, previousDamperPct = null, forecastToAhuStart = true }) {
+export function buildRecommendation({ nowMs, roomPpm, occupancy, meetings = [], config, outdoor, indoor, baselineLps, previousDamperPct = null, forecastToAhuStart = true, co2Path = null }) {
   const curve = config.ventilation.damperCurve;
   const baselineAt = baselineLps === undefined ? (t) => baselineAirflowAt(t, config) : () => baselineLps;
   const baseline = baselineAt(nowMs);
   const horizon = horizonMinutes(nowMs, meetings, config);
-  const occupancyAt = occupancyForecast({ nowMs, current: occupancy.forecastCurrent ?? occupancy.current, meetings, config });
+  const scheduled = occupancyForecast({ nowMs, current: occupancy.forecastCurrent ?? occupancy.current, meetings, config });
+  const implied = co2Path?.length ? occupancyFromCo2Path({ nowMs, roomPpm, path: co2Path, baselineAt, config }) : null;
+  // A meeting entered in the calendar is not in the sensor history, so it still raises the count.
+  const occupancyAt = implied ? (tMs) => Math.max(implied(tMs), meetingAt(tMs, meetings)?.people ?? 0) : scheduled;
   const enthalpyDeltaKjPerKg = outdoor && indoor ? enthalpyDifference(outdoor, indoor) : 0;
   const result = optimize({ startPpm: roomPpm, nowMs, horizonMinutes: horizon, occupancyAt, config, enthalpyDeltaKjPerKg, previousDamperPct });
 
@@ -117,6 +156,7 @@ export function buildRecommendation({ nowMs, roomPpm, occupancy, meetings = [], 
     ahu: { running: ahu.running, nextStart: ahu.nextStart ? iso(ahu.nextStart) : null, nextStop: ahu.nextStop ? iso(ahu.nextStop) : null,
       source: ahu.source, schedule: config.ventilation.ahuSchedule, ppmAtNextStart: ahuStartPpm,
       assumedDamperPct: config.ventilation.baselineDamperPct, assumedLps: Math.round(damperToLps(config.ventilation.baselineDamperPct, curve)), offLps: config.ventilation.ahuOffLps },
+    assumptions: recommendationAssumptions(config, implied ? "forecast" : "schedule"),
     reasonCode: reasonCode(reasonInput),
     reason: reason.zh,
     reasonEn: reason.en,

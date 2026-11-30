@@ -44,6 +44,19 @@ export class StrategyService {
     this.bridgeHealthy = true;
     this.listeners = new Set();
     this.excludedSensors = new Set(); // CO₂ sensors flagged by the bridge's health check
+    this.co2Forecast = null; // { generatedAt (ms), path: [{ t, ppm }] } from the forecast service
+  }
+
+  // forecast: the forecast service's message. Keeps the upper edge of the CO₂ 80 % range.
+  setForecast(forecast) {
+    const points = forecast?.targets?.co2?.points || [];
+    const path = points.filter((point) => point.p80).map((point) => ({ t: Date.parse(point.t), ppm: point.p80[1] }));
+    this.co2Forecast = path.length ? { generatedAt: Date.parse(forecast.generatedAt), path } : null;
+  }
+
+  // The forecast path if it is recent enough to plan from.
+  co2Path(nowMs) {
+    return this.co2Forecast && nowMs - this.co2Forecast.generatedAt < 30 * 60000 ? this.co2Forecast.path.filter((point) => point.t > nowMs) : null;
   }
 
   onRecommendation(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
@@ -247,7 +260,7 @@ export class StrategyService {
     const indoor = this.indoorConditions(nowMs);
     const recommendation = buildRecommendation({
       nowMs, roomPpm: room.ppm, occupancy, meetings, config: this.config, outdoor, indoor,
-      previousDamperPct: control.previousCommandPct,
+      previousDamperPct: control.previousCommandPct, co2Path: this.co2Path(nowMs),
     });
 
     // Savings for the interval since the previous recommendation, had that recommendation been followed.

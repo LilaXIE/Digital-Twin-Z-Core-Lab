@@ -1,12 +1,15 @@
 // AI details (section 7.2), carried over from the local strategy.html with all of its content:
-// summary tiles, CO₂ forecast (recommended vs existing), occupancy timeline, airflow history,
-// estimated savings, meeting schedule, basis, the former AI card's control mode and supply-air
-// setpoint, and the internal shadow-mode section. The card grows into this page (View Transition).
-import { t, getLang, clockTime, dateTime } from "../i18n.js";
+// summary tiles, the indoor-environment forecast with its accuracy, estimated savings, CO₂ under the
+// recommendation against existing operation, occupancy timeline, airflow history, the assumptions
+// behind the recommendation, the former AI card's control mode and supply-air setpoint, meeting
+// schedule, and the internal shadow-mode section. The card grows into this page (View Transition).
+import { t, getLang, clockTime, dateTime, locale } from "../i18n.js";
 import { ui, settings, setView, on } from "../state.js";
 import { data, provider } from "../data/store.js";
 import { recommendationState } from "../data/derived.js";
+import { FORECAST_LEVELS, FORECAST_RANGES, TARGET_VIEW, TRACK_LEADS, accuracyRows, fanData, forecastState, forecastTargets, leadParts, skillParts, trackPoints } from "../data/forecast-view.js";
 import { lineChart, legend, cssVar } from "./charts/timeline.js";
+import { fanChart } from "./charts/fan.js";
 import { escapeHtml, icon, term } from "./dom.js";
 import { ahuHours, ahuOff, dayTime, reasonText, weekdayName } from "./ai-text.js";
 import { SITE } from "../config/site.js";
@@ -18,6 +21,9 @@ const page = () => document.getElementById("ai-page");
 let built = false;
 let resizeFrame = 0;
 const number = (value, digits = 0) => (Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }) : "");
+const part = (name) => page().querySelector(`[data-part="${name}"]`);
+// What the two forecast cards show; kept across re-renders.
+const view = { target: "co2", rangeHours: 24, trackLead: 60 };
 
 function build() {
   page().innerHTML = `<div class="tw-ai-inner">
@@ -29,6 +35,8 @@ function build() {
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
     </header>
     <section class="tw-ai-summary" aria-live="polite" data-part="summary"></section>
+    <section class="tw-card" data-part="forecast" hidden></section>
+    <section class="tw-card" data-part="accuracy" hidden></section>
     <section class="tw-card" data-part="energy"></section>
     <section class="tw-card"><header><div><h2 data-part="co2-title"></h2><p data-part="co2-sub"></p></div><div data-part="co2-legend"></div></header>
       <div class="tw-chart" style="height:240px" data-part="co2-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="co2-table"></div></details></section>
@@ -37,7 +45,7 @@ function build() {
       <section class="tw-card"><header><div><h2 data-part="occ-title"></h2><p data-part="occ-sub"></p></div><div data-part="occ-legend"></div></header><div class="tw-chart" data-part="occ-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="occ-table"></div></details></section>
       <section class="tw-card"><header><div><h2 data-part="air-title"></h2><p data-part="air-sub"></p></div><div data-part="air-legend"></div></header><div class="tw-chart" data-part="air-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="air-table"></div></details></section>
     </div>
-    <section class="tw-card" data-part="basis"></section>
+    <section class="tw-card" data-part="assumptions" hidden></section>
     <section class="tw-card" data-part="control"></section>
     <section class="tw-card" data-part="calendar"></section>
     <section class="tw-card" data-part="internal" hidden></section>
@@ -50,6 +58,7 @@ function build() {
     button.setAttribute("aria-label", t(full ? "collapse" : "expand"));
     button.title = t(full ? "collapse" : "expand");
     renderCharts();
+    renderForecastCards();
     updateViewInset();
   });
   built = true;
@@ -285,20 +294,148 @@ function renderCalendar() {
   }));
 }
 
-// The formulas and assumptions behind a recommendation are for the team (internal mode) only.
-function renderBasis() {
+const leadText = (minutes) => { const { n, unit } = leadParts(minutes); return t(unit === "hour" ? "leadHours" : "leadMinutes", { n }); };
+const withUnit = (value, digits, unit) => (Number.isFinite(value) ? `${number(value, digits)}${unit ? ` ${unit}` : ""}` : "");
+const percent = (share) => (Number.isFinite(share) ? `${Math.round(share * 100)}%` : "");
+const dayDate = (ms) => (Number.isFinite(ms) ? new Date(ms).toLocaleDateString(locale(), { year: "numeric", month: "numeric", day: "numeric", timeZone: "Asia/Hong_Kong" }) : "");
+function skillText(skill) {
+  const parts = skillParts(skill);
+  if (!parts) return "";
+  return parts.direction === "same" ? t("fcSkillSame") : t(parts.direction === "better" ? "fcSkillBetter" : "fcSkillWorse", { p: parts.percent });
+}
+const seg = (label, name, options, current) => `<div class="tw-seg" role="group" aria-label="${escapeHtml(label)}">${options.map(([value, text]) => `<button type="button" data-${name}="${value}" aria-pressed="${String(value) === String(current)}">${escapeHtml(text)}</button>`).join("")}</div>`;
+const targetSeg = (targets) => seg(t("fcTargetLabel"), "target", targets.map((target) => [target, t(target)]), view.target);
+// Tables the reader has opened stay open when the card is redrawn.
+const openKeys = (host) => new Set([...host.querySelectorAll("details[data-key]")].filter((details) => details.open).map((details) => details.dataset.key));
+function bindSeg(host, name, apply) {
+  host.querySelectorAll(`[data-${name}]`).forEach((button) => button.addEventListener("click", () => { apply(button.dataset[name]); renderForecastCards(); }));
+}
+
+function currentForecast() {
+  const dataset = data();
+  const forecast = dataset.forecast;
+  const state = forecastState(forecast, Date.now(), dataset.kind === "demo" || dataset.connection.connected);
+  if (!state.available) return null;
+  const targets = forecastTargets(forecast);
+  if (!targets.length) return null;
+  if (!targets.includes(view.target)) view.target = targets[0];
+  return { forecast, state, targets, entry: forecast.targets[view.target], meta: TARGET_VIEW[view.target], windowHours: Math.round((forecast.model?.inputWindowMinutes ?? 360) / 60) };
+}
+
+// The room's readings over the next 24 hours with their ranges, and how far the inputs can be trusted.
+function renderForecast() {
+  const host = part("forecast");
+  const current = currentForecast();
+  host.hidden = !current;
+  if (!current) return;
+  const { forecast, state, targets, entry, meta, windowHours } = current;
+  const open = openKeys(host);
+  const quality = entry.quality || { grade: "none" };
+  const facts = quality.grade === "none" ? "" : t("fcQualityFacts", { age: quality.ageMinutes, w: windowHours, pct: Math.round((quality.completeness ?? 0) * 100), n: quality.sensors ?? 1, total: quality.sensorsTotal ?? 1 });
+  const generated = t("fcGenerated", { time: clockTime(state.generatedAt), date: dayDate(Date.parse(forecast.model?.trainedAt)), from: forecast.model?.dataFrom ?? "", to: forecast.model?.dataTo ?? "" });
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("fcTitle"))}</h2><p>${escapeHtml(t("fcSub", { w: windowHours }))}</p></div>
+      <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("fcRangeLabel"), "range", FORECAST_RANGES.map((hours) => [hours, t("fcRange", { h: hours })]), view.rangeHours)}</div></header>
+    <p class="tw-forecast-quality"><span class="tw-pill" data-level="${{ good: "good", fair: "caution", poor: "poor" }[quality.grade] || "offline"}">${escapeHtml(t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) }))}</span><span>${escapeHtml(t(`fcGradeNote_${quality.grade}`, { w: windowHours }))}${facts ? ` · ${escapeHtml(facts)}` : ""}</span></p>
+    <div data-part="forecast-legend"></div>
+    <div class="tw-chart" style="height:260px" data-part="forecast-chart"></div>
+    <p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(state.stale ? `${t("fcStale", { time: dateTime(state.generatedAt) })} · ${generated}` : generated)}</p>
+    <details class="tw-table-view" data-key="points" ${open.has("points") ? "open" : ""}><summary>${escapeHtml(t("tableView"))}</summary><div class="tw-table-scroll" data-part="forecast-table"></div></details>`;
+  bindSeg(host, "target", (value) => { view.target = value; });
+  bindSeg(host, "range", (value) => { view.rangeHours = Number(value); });
+  const fan = fanData(forecast, view.target, view.rangeHours);
+  const forecastColor = cssVar("--series-1");
+  host.querySelector('[data-part="forecast-legend"]').innerHTML = legend([
+    { label: t("measured"), color: cssVar("--series-3") },
+    { label: t("fcForecast"), color: forecastColor },
+    { label: t("fcBands"), color: forecastColor, area: true },
+    { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true },
+  ]);
+  fanChart(host.querySelector('[data-part="forecast-chart"]'), {
+    label: `${t(view.target)} · ${t("fcTitle")}`, unit: entry.unit, digits: meta.digits, nowT: fan.nowT, xMin: fan.xMin, xMax: fan.xMax, minSpan: meta.minSpan, emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: t("nowLine"),
+    measured: { label: t("measured"), color: cssVar("--series-3"), points: fan.measured },
+    forecast: { label: t("fcForecast"), color: forecastColor, points: fan.forecast, bandLabels: [95, 80, 50].map((p) => t("fcBand", { p })) },
+    extra: [{ label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
+    refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: cssVar("--poor") }] : [],
+  });
+  const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
+  table(host.querySelector('[data-part="forecast-table"]'), [t("fcColLead"), t("time"), `${t("fcForecast")}${unitSuffix}`, `${t("fcBand", { p: 80 })}${unitSuffix}`, t("fcColLevel")],
+    (entry.points || []).map((point) => [leadText(point.leadMinutes), dateTime(Date.parse(point.t)), number(point.value, meta.digits), point.p80 ? `${number(point.p80[0], meta.digits)} – ${number(point.p80[1], meta.digits)}` : "", t(`fcLevel_${point.level}`)]));
+}
+
+// How good the forecast has been (backtest and the past week's replay) and which model each lead
+// time uses. Without a forecast from the bridge, the earlier one-hour CO₂ review stays in its place.
+function renderAccuracy() {
+  const host = part("accuracy");
+  const current = currentForecast();
+  host.hidden = !current;
+  part("review").hidden = Boolean(current);
+  if (!current) return;
+  const { forecast, targets, entry, meta, windowHours } = current;
+  const open = openKeys(host);
+  const rows = accuracyRows(forecast, view.target);
+  const weeks = forecast.model?.testWeeks;
+  const backtestLabel = weeks ? t("accGroupBacktest", { weeks }) : t("accGroupBacktestPlain");
+  const error = (value) => number(value, meta.errorDigits);
+  const row = rows.find((item) => item.minutes === view.trackLead);
+  const scores = row?.live || row?.backtest || null;
+  const lead = leadText(view.trackLead);
+  const stat = (label, value) => `<div><small>${escapeHtml(label)}</small><strong class="tw-num">${escapeHtml(value || "—")}</strong></div>`;
+  const scoreCells = (score) => (score ? [error(score.mae), skillText(score.skill), percent(score.held80)] : ["", "", ""]);
+  const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("accTitle"))}</h2><p>${escapeHtml(t("accSub", { name: t(view.target), backtest: backtestLabel }))}</p></div>
+      <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("accLeadLabel"), "lead", TRACK_LEADS.map((minutes) => [minutes, t("accLead", { lead: leadText(minutes) })]), view.trackLead)}</div></header>
+    <div class="tw-today-grid">${stat(t("accTileMae", { lead }), scores ? withUnit(scores.mae, meta.errorDigits, entry.unit) : "")}${stat(t("accTileSkill"), scores ? skillText(scores.skill) : "")}${stat(t("accTileHeld"), scores ? percent(scores.held80) : "")}</div>
+    <p class="tw-caption">${escapeHtml(scores ? t(row.live ? "accTilesLive" : "accTilesBacktest", { n: number(scores.samples) }) : t("reviewEmpty"))}</p>
+    <div data-part="track-legend"></div>
+    <div class="tw-chart" style="height:180px" data-part="track-chart"></div>
+    <p class="tw-caption">${escapeHtml(t("accTrackNote", { lead }))}</p>
+    <div class="tw-table-view tw-table-scroll"><table><thead>
+      <tr><th rowspan="2">${escapeHtml(t("fcColLead"))}</th><th rowspan="2">${escapeHtml(t("accColChosen"))}</th><th colspan="3" class="is-group">${escapeHtml(backtestLabel)}</th><th colspan="3" class="is-group">${escapeHtml(t("accGroupLive"))}</th></tr>
+      <tr>${[0, 1].map(() => `<th>${escapeHtml(`${t("accColMae")}${unitSuffix}`)}</th><th>${escapeHtml(t("accColSkill"))}</th><th>${escapeHtml(t("accColHeld"))}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((item) => `<tr><td>${escapeHtml(leadText(item.minutes))}</td><td>${escapeHtml(item.level ? t(`fcLevel_${item.level}`) : "")}</td>${[...scoreCells(item.backtest), ...scoreCells(item.live)].map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <details class="tw-table-view" data-key="levels" ${open.has("levels") ? "open" : ""}><summary>${escapeHtml(t("accLevelsSummary"))}</summary>
+      <p class="tw-caption">${escapeHtml(t("accLevelsNote"))}</p>
+      <div class="tw-table-scroll"><table><thead><tr><th>${escapeHtml(`${t("fcColLead")}${unitSuffix}`)}</th>${FORECAST_LEVELS.map((level) => `<th>${escapeHtml(t(`fcLevel_${level}`))}</th>`).join("")}</tr></thead>
+        <tbody>${rows.filter((item) => item.levels).map((item) => `<tr><td>${escapeHtml(leadText(item.minutes))}</td>${FORECAST_LEVELS.map((level) => `<td${item.level === level ? ' class="is-chosen"' : ""}>${escapeHtml(error(item.levels[level]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <ul class="tw-basis">${FORECAST_LEVELS.map((level) => `<li>${escapeHtml(t(`fcLevelNote_${level}`, { w: windowHours }))}</li>`).join("")}</ul>
+    </details>`;
+  bindSeg(host, "target", (value) => { view.target = value; });
+  bindSeg(host, "lead", (value) => { view.trackLead = Number(value); });
+  const points = trackPoints(forecast, view.target, view.trackLead);
+  const series = [
+    { label: t("measured"), color: cssVar("--series-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 70 * 60000, digits: meta.digits },
+    { label: t("accTrackPredicted", { lead }), color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs: 70 * 60000, digits: meta.digits },
+  ];
+  host.querySelector('[data-part="track-legend"]').innerHTML = legend(series);
+  lineChart(host.querySelector('[data-part="track-chart"]'), { label: t("accTitle"), unit: entry.unit, series, minSpan: meta.minSpan, rightMargin: 10, emptyText: t("reviewEmpty") });
+}
+
+function renderForecastCards() {
+  renderForecast();
+  renderAccuracy();
+}
+
+// What the recommendation takes as given (sent by the bridge with every recommendation).
+function renderAssumptions() {
   const { rec, valid } = recommendationState();
-  const host = page().querySelector('[data-part="basis"]');
-  host.hidden = !settings.internal;
-  if (!settings.internal) return;
-  if (!rec || !valid) { host.innerHTML = `<header><div><h2>${escapeHtml(t("basis"))}</h2></div></header><p class="tw-caption">${escapeHtml(t("noData"))}</p>`; return; }
-  // The templates are local; bridge values are coerced to numbers before insertion.
-  const n = Number;
-  const safe = { horizonMinutes: n(rec.horizonMinutes), co2: { target: n(rec.co2.target), limit: n(rec.co2.limit), peakBaseline: n(rec.co2.peakBaseline) },
-    airflow: { minLps: n(rec.airflow.minLps), maxLps: n(rec.airflow.maxLps), recommendedLps: n(rec.airflow.recommendedLps), recommendedDamperPct: n(rec.airflow.recommendedDamperPct), baselineDamperPct: n(rec.airflow.baselineDamperPct), baselineLps: n(rec.airflow.baselineLps) },
-    ahu: { assumedDamperPct: n(rec.ahu?.assumedDamperPct ?? rec.airflow.baselineDamperPct), assumedLps: n(rec.ahu?.assumedLps ?? rec.airflow.baselineLps), offLps: n(rec.ahu?.offLps ?? 0),
-      hours: escapeHtml(ahuHours(rec.ahu?.schedule) || "—"), source: rec.ahu?.source === "bms" ? "bms" : "inferred" } };
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("basis"))}</h2></div></header><ul class="tw-basis">${t("basisItems", safe).map((item) => `<li>${item}</li>`).join("")}</ul>`;
+  const host = part("assumptions");
+  const a = valid ? rec?.assumptions : null;
+  host.hidden = !a;
+  if (!a) return;
+  const calibrated = Date.parse(a.calibratedAt);
+  const items = [
+    t(a.basis === "forecast" ? "asPeopleForecast" : "asPeopleSchedule", { p: Math.round((a.forecastBand ?? 0.8) * 100) }),
+    t("asCo2", { limit: a.limitPpm, target: a.targetPpm, margin: a.limitPpm - a.targetPpm, outdoor: a.outdoorPpm }),
+    t("asRoom", { volume: a.volumeM3, gen: a.generationLpsPerPerson }),
+    t("asMinAir", { pp: a.minPerPersonLps, pa: a.minPerAreaLps, area: a.floorAreaM2, min: rec.airflow.minLps }),
+    t("asBaseline", { pct: a.existingDamperPct, lps: a.existingLps, max: a.maxLps }),
+    t("asAhu", { hours: ahuHours(a.ahuSchedule) || "—", source: t(a.ahuScheduleSource === "bms" ? "asAhuBms" : "asAhuInferred"), off: a.ahuOffLps }),
+    t("asHorizon", { h: rec.horizonMinutes }),
+    t(a.optimizer === "dp" ? "asMethodDp" : "asMethodBisection"),
+    t("asEnergy", { cop: a.plantCop }),
+    Number.isFinite(calibrated) ? t("asCalibrated", { date: dayDate(calibrated) }) : t("asUncalibrated"),
+  ];
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("asTitle"))}</h2><p>${escapeHtml(t("asSub"))}</p></div></header><ul class="tw-basis">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
 }
 
 // Internal mode only: shadow-mode record and control levels L0 / L1 / L2.
@@ -340,10 +477,11 @@ export function renderAiPage() {
   renderSummary();
   renderControl();
   renderCharts();
+  renderForecastCards();
   renderEnergy();
   renderReview();
   renderCalendar();
-  renderBasis();
+  renderAssumptions();
   renderInternal();
 }
 
@@ -378,9 +516,9 @@ export function closeAiPage() {
 }
 
 export function initAiPage() {
-  on("data", (event) => { if (!page().hidden && (!event || ["recommendation", "rec-history", "ai-review", "calendar", "connection", "dataset", "control-mode", "control"].includes(event.kind))) renderAiPage(); });
+  on("data", (event) => { if (!page().hidden && (!event || ["recommendation", "rec-history", "ai-review", "forecast", "calendar", "connection", "dataset", "control-mode", "control"].includes(event.kind))) renderAiPage(); });
   on("settings", () => { if (!page().hidden) { built = false; renderAiPage(); } });
-  window.addEventListener("resize", () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => { if (!page().hidden) renderCharts(); }); });
+  window.addEventListener("resize", () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => { if (!page().hidden) { renderCharts(); renderForecastCards(); } }); });
 }
 
 export { ui };

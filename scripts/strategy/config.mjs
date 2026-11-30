@@ -70,7 +70,9 @@ export const DEFAULT_CONFIG = Object.freeze({
     fallbackIndoor: { temperatureC: 24, humidityPct: 60 },
   },
   optimizer: {
-    method: "bisection", // "bisection" (v1) or "dp" (v2).
+    // "dp": a damper position for each 10-minute step of the horizon, least cooling energy that keeps
+    // the forecast CO₂ under the target. "bisection": one constant airflow for the whole horizon.
+    method: "dp",
     dpSteps: 6,
     dpSmoothingWeight: 0.02,
     dpCo2BinPpm: 2,

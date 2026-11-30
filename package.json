@@ -9,8 +9,8 @@
     "serve:lan": "python -m http.server 8080 --directory dist --bind 0.0.0.0",
     "test:bridge": "node tests/bridge-smoke-test.mjs",
     "test:resilience": "node tests/bridge-resilience-test.mjs",
-    "test:strategy": "node --test tests/strategy-model.test.mjs tests/strategy-optimizer.test.mjs tests/strategy-controller.test.mjs tests/strategy-service.test.mjs tests/strategy-calibration.test.mjs tests/co2-quality.test.mjs tests/data-reports.test.mjs tests/members.test.mjs",
-    "test:ui": "node --test tests/room-history.test.mjs tests/room-state.test.mjs tests/bridge-url.test.mjs",
+    "test:strategy": "node --test tests/strategy-model.test.mjs tests/strategy-optimizer.test.mjs tests/strategy-controller.test.mjs tests/strategy-service.test.mjs tests/strategy-calibration.test.mjs tests/co2-quality.test.mjs tests/data-reports.test.mjs tests/members.test.mjs tests/forecast.test.mjs",
+    "test:ui": "node --test tests/room-history.test.mjs tests/room-state.test.mjs tests/bridge-url.test.mjs tests/forecast-view.test.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "bridge:mock": "node tests/mock-bridge.mjs",
     "build": "vite build",
@@ -19,6 +19,8 @@
     "fonts:css": "node scripts/fonts-css.mjs",
     "strategy:backtest": "node scripts/strategy/backtest.mjs",
     "strategy:calibrate": "node scripts/strategy/calibrate.mjs",
+    "forecast:fetch": "node scripts/forecast/fetch-history.mjs",
+    "forecast:train": "node scripts/forecast/backtest.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

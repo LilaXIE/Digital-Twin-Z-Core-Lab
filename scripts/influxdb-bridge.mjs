@@ -10,6 +10,7 @@ import { SOLAR_URL, SOLAR_MEASUREMENT, parseSolarCsv, solarPoint } from "./hko-s
 import { WebSocketServer, WebSocket } from "ws";
 import { loadConfig, strategyDataDir } from "./strategy/config.mjs";
 import { StrategyService } from "./strategy/service.mjs";
+import { ForecastService, loadForecastModel } from "./forecast/service.mjs";
 import { buildCo2HistoryQuery, co2RowsToSeries } from "./strategy/influx-history.mjs";
 import { hkWeekStart } from "./strategy/occupancy-forecast.mjs";
 import { fetchHkoOutdoor, fetchHkoWind } from "./strategy/weather.mjs";
@@ -145,6 +146,9 @@ const strategy = strategyEnabled ? new StrategyService({
   } : null,
 }) : null;
 let strategyStarted = false;
+// Indoor-environment forecast (scripts/forecast). Needs the trained model in data/forecast/model.json.
+let forecast = null;
+const forecastEnabled = process.env.ZB202_FORECAST_ENABLED !== "false";
 const weatherQueryApi = weatherBucket ? new InfluxDB({ url, token: weatherToken, timeout: queryTimeoutMs }).getQueryApi(org) : null;
 // Plain HTTP answers health checks; WebSocket upgrades go to the bridge.
 const httpServer = createServer((req, res) => {
@@ -760,6 +764,35 @@ async function startStrategy() {
   console.log(`[Strategy] AI ventilation recommendations running in ${strategy.controller.mode} mode (${strategyConfig.optimizer.method}).`);
 }
 
+let forecastTicking = false;
+async function runForecastTick() {
+  if (!forecast || forecastTicking) return;
+  forecastTicking = true;
+  try {
+    const message = await forecast.tick();
+    strategy?.setForecast(message);
+    broadcast(message);
+  } catch (error) { console.error(`[Forecast] Update failed: ${error.message}`); }
+  finally { forecastTicking = false; }
+}
+
+async function startForecast() {
+  if (!forecastEnabled) return;
+  try {
+    const { model, backtest } = await loadForecastModel();
+    forecast = new ForecastService({ model, backtest, queryApi, bucket });
+  } catch (error) {
+    console.warn(`[Forecast] No trained model (${error.message}); run npm run forecast:fetch and npm run forecast:train.`);
+    return;
+  }
+  await runForecastTick();
+  // Recalculate just before the strategy does, so each recommendation uses a forecast minutes old.
+  const stepMs = 10 * 60000;
+  const schedule = () => setTimeout(async () => { await runForecastTick(); schedule(); }, stepMs - (Date.now() % stepMs) + 5000);
+  schedule();
+  console.log(`[Forecast] Indoor-environment forecast running (model trained ${forecast.model.trainedAt}, data ${forecast.model.dataFrom} to ${forecast.model.dataTo}).`);
+}
+
 websocketServer.on("connection", (socket) => {
   if (latestSolar) send(socket, latestSolar);
   if (latestOutdoor) send(socket, latestOutdoor);
@@ -779,6 +812,7 @@ websocketServer.on("connection", (socket) => {
     sendTo(socket, { type: "calendar", meetings: strategy.calendar.meetings });
     if (strategy.latest) sendTo(socket, strategy.latest);
   }
+  if (forecast?.latest) send(socket, forecast.latest);
   send(socket, { type: "feedback", entries: recentFeedback() });
   if (!writeProtected) { send(socket, { type: "notes", notes }); send(socket, { type: "audit-log", entries: auditLog.slice(-50) }); }
   socket.on("message", (data) => {
@@ -852,6 +886,7 @@ async function pollLoop() {
   await poll();
   if (strategy && !strategyStarted && hasLoadedHistory) {
     void startStrategy().catch((error) => console.error(`[Strategy] Start failed: ${error.message}`));
+    void startForecast().catch((error) => console.error(`[Forecast] Start failed: ${error.message}`));
   }
   setTimeout(pollLoop, Math.min(60000, pollIntervalMs * 2 ** Math.min(consecutiveFailures, 3)));
 }

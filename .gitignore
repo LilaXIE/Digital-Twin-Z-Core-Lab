@@ -15,3 +15,5 @@ data/strategy/*.tmp
 data/strategy/audit-log.jsonl
 data/strategy/feedback.jsonl
 data/strategy/notes.json
+
+data/forecast/cache/

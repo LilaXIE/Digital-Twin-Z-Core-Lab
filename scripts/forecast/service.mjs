@@ -1,0 +1,226 @@
+// Serves the indoor-environment forecast inside the data bridge.
+//
+// Every 10 minutes it re-reads the last days from InfluxDB through the same 10-minute pipeline the
+// model was trained on, issues a 24-hour forecast for each target, and replays the forecasts it
+// would have issued over the past week against what was then measured. The replay gives the live
+// accuracy shown on the page and drives the adaptive width of the prediction ranges; nothing has
+// to be stored between restarts.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { AdaptiveLevel, BANDS, halfWidthFromTable } from "./conformal.mjs";
+import { buildDataset } from "./dataset.mjs";
+import { assembleDays, dateKeyOf, dayStartMs, fetchDay } from "./fetch-history.mjs";
+import { pointScores, skill } from "./metrics.mjs";
+import { HORIZONS, SLOT_MS, TARGETS, WINDOW_SLOTS, featureRow, makeContext, predictLevels, unpackTrees } from "./model.mjs";
+import { fetchRecentOutdoor, outdoorSampler } from "./outdoor.mjs";
+import { projectRoot } from "../strategy/config.mjs";
+
+export const forecastDir = path.join(projectRoot, "data", "forecast");
+const BUFFER_DAYS = 16; // one week back for the weekly input, plus a week of replay
+const REPLAY_SLOTS = 7 * 144;
+const REPLAY_STRIDE = 3; // one replayed forecast every 30 minutes
+const TRACK_LEADS = [6, 18]; // lead times (slots) whose forecast-vs-measured curve is sent to the page
+const finite = Number.isFinite;
+const round = (value, digits) => (finite(value) ? Math.round(value * 10 ** digits) / 10 ** digits : null);
+const SIMPLER = { boosted: "damped", ridge: "damped", damped: "damped", profile: "profile", persistence: "persistence" };
+
+export async function loadForecastModel(dir = forecastDir) {
+  const model = JSON.parse(await readFile(path.join(dir, "model.json"), "utf8"));
+  let backtest = null;
+  try { backtest = JSON.parse(await readFile(path.join(dir, "backtest.json"), "utf8")); } catch { /* accuracy table is optional */ }
+  for (const entries of Object.values(model.targets)) for (const entry of entries) entry.fitted = { damping: entry.damping, ridge: entry.ridge, trees: unpackTrees(entry.trees) };
+  return { model, backtest };
+}
+
+// How far the inputs of one target can be trusted right now.
+//   good  fresh reading, input window nearly complete        → the level chosen by the backtest
+//   fair  reading up to an hour old or window half empty     → learnt levels step down to "damped"
+//   poor  reading up to three hours old                      → typical-day profile only
+//   none  nothing usable                                     → no forecast
+export function assessQuality(ds, target, nowIndex) {
+  const measured = ds.measured[target];
+  let origin = -1;
+  for (let i = nowIndex; i >= Math.max(0, nowIndex - 18); i -= 1) if (finite(measured[i])) { origin = i; break; }
+  if (origin < 0) return { grade: "none", origin: -1, ageMinutes: null, completeness: 0, sensors: null, sensorsTotal: null, spread: null };
+  let present = 0;
+  for (let i = origin - WINDOW_SLOTS + 1; i <= origin; i += 1) if (i >= 0 && finite(measured[i])) present += 1;
+  const completeness = present / WINDOW_SLOTS;
+  const ageMinutes = (nowIndex - origin) * 10;
+  const grade = ageMinutes <= 20 && completeness >= 0.8 ? "good" : ageMinutes <= 60 && completeness >= 0.5 ? "fair" : "poor";
+  const fresh = ds.sensorsFresh[target];
+  return {
+    grade, origin, ageMinutes, completeness: round(completeness, 2),
+    sensors: fresh ? Math.max(fresh[origin], fresh[Math.max(0, origin - 1)]) : 1,
+    sensorsTotal: fresh ? 5 : 1,
+    spread: ds.sensorSpread[target] ? round(ds.sensorSpread[target][origin], 1) : null,
+  };
+}
+
+export class ForecastService {
+  constructor({ model, backtest, queryApi = null, bucket = "zb202_iot", now = () => Date.now(), fetchImpl = fetch, logger = console }) {
+    Object.assign(this, { model, backtest, queryApi, bucket, now, fetchImpl, logger });
+    this.days = new Map(); // dateKey → fetched day
+    this.outdoor = null; // { hours, fetchedAt }
+    this.latest = null;
+    this.listeners = new Set();
+  }
+
+  onForecast(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+
+  firstDay() { return dateKeyOf(dayStartMs(dateKeyOf(this.now())) - (BUFFER_DAYS - 1) * 86400000 + 3600000); }
+
+  async refreshData() {
+    const nowMs = this.now();
+    const todayStart = dayStartMs(dateKeyOf(nowMs));
+    for (let offset = BUFFER_DAYS - 1; offset >= 0; offset -= 1) {
+      const key = dateKeyOf(todayStart - offset * 86400000 + 3600000);
+      // A past day is read once more after it has ended, then kept; today is always re-read.
+      if (this.days.get(key)?.complete) continue;
+      const day = await fetchDay(this.queryApi, this.bucket, key);
+      day.complete = nowMs > dayStartMs(key) + 86400000 + 30 * 60000;
+      this.days.set(key, day);
+    }
+    for (const key of [...this.days.keys()]) if (key < this.firstDay()) this.days.delete(key);
+  }
+
+  async refreshOutdoor() {
+    if (this.outdoor && this.now() - this.outdoor.fetchedAt < 30 * 60000) return;
+    try { this.outdoor = { ...await fetchRecentOutdoor({ pastDays: BUFFER_DAYS + 1, forecastDays: 3, fetchImpl: this.fetchImpl }), fetchedAt: this.now() }; }
+    catch (error) { this.logger.warn?.(`[Forecast] Outdoor data unavailable: ${error.message}`); }
+  }
+
+  dataset() {
+    return buildDataset(assembleDays((key) => this.days.get(key) || null, this.firstDay(), dateKeyOf(this.now())));
+  }
+
+  async tick() {
+    if (this.queryApi) await this.refreshData();
+    await this.refreshOutdoor();
+    this.latest = this.compute(this.dataset());
+    for (const listener of this.listeners) listener(this.latest);
+    return this.latest;
+  }
+
+  // One forecast from origin index i: [{ h, t, value, level, work, entry }] or null.
+  // `grade` steps the level down when the inputs are not fully trustworthy.
+  forecastFrom(context, target, i, grade = "good") {
+    const points = [];
+    for (const entry of this.model.targets[target]) {
+      const row = featureRow(context, target, i, entry.h);
+      if (!row) return null;
+      const levels = predictLevels(entry.fitted, row, TARGETS[target]);
+      let level = grade === "good" ? entry.level : grade === "fair" ? SIMPLER[entry.level] : "profile";
+      if (levels[level] === null) level = "damped";
+      points.push({ h: entry.h, t: context.ds.t[i] + entry.h * SLOT_MS, value: levels[level], level, work: isWorkTime(context.ds.t[i] + entry.h * SLOT_MS), entry });
+    }
+    return points;
+  }
+
+  compute(ds) {
+    const nowMs = this.now();
+    const outdoor = this.outdoor ? Object.fromEntries(["temperature", "humidity", "solar", "pm25"].map((field) => [field, outdoorSampler(this.outdoor.hours, field)])) : null;
+    const context = makeContext(ds, outdoor, ds.n, 6, this.model.profiles);
+    let nowIndex = ds.t.findIndex((t) => t > nowMs) - 1; // the latest slot that has ended
+    if (nowIndex < 0) nowIndex = ds.n - 1;
+    const targets = {};
+    for (const target of Object.keys(this.model.targets)) {
+      const spec = TARGETS[target];
+      const digits = spec.digits + 1;
+      const quality = assessQuality(ds, target, nowIndex);
+      const replay = this.replay(context, target, nowIndex);
+      let points = [];
+      if (quality.grade !== "none") {
+        points = (this.forecastFrom(context, target, quality.origin, quality.grade) || []).filter((point) => point.t > nowMs).map((point) => {
+          const item = { t: new Date(point.t).toISOString(), leadMinutes: Math.round((point.t - ds.t[quality.origin]) / 60000), value: round(point.value, digits), level: point.level };
+          for (const band of BANDS) {
+            const half = halfWidthFromTable(point.entry.ranges[point.level], point.work, replay.adaptive[point.h][band].current);
+            item[`p${Math.round(band * 100)}`] = half === null ? null : [round(Math.max(spec.min, point.value - half), digits), round(Math.min(spec.max, point.value + half), digits)];
+          }
+          return item;
+        });
+      }
+      const history = [];
+      for (let i = Math.max(0, nowIndex - 12 * 6); i <= nowIndex; i += 1) if (finite(ds.measured[target][i])) history.push({ t: new Date(ds.t[i]).toISOString(), v: round(ds[target][i], digits) });
+      const { origin, ...qualityOut } = quality;
+      targets[target] = {
+        unit: spec.unit,
+        now: origin >= 0 ? { t: new Date(ds.t[origin]).toISOString(), value: round(ds[target][origin], digits) } : null,
+        quality: qualityOut,
+        points, history,
+        typical: typicalCurve(this.model.profiles[target], nowMs),
+        live: replay.summary, track: replay.track,
+        backtest: this.backtest?.targets?.[target]?.horizons || null,
+      };
+    }
+    return {
+      type: "forecast", generatedAt: new Date(nowMs).toISOString(),
+      model: { trainedAt: this.model.trainedAt, dataFrom: this.model.dataFrom, dataTo: this.model.dataTo, testWeeks: this.backtest?.folds?.length ?? null, inputWindowMinutes: WINDOW_SLOTS * 10, horizons: HORIZONS.map((h) => h * 10), bands: BANDS },
+      outdoor: this.outdoor ? { source: "open-meteo", fetchedAt: new Date(this.outdoor.fetchedAt).toISOString() } : null,
+      targets,
+    };
+  }
+
+  // Replays the past week: every 30 minutes, the forecast the model gives from the data up to
+  // then, scored against what was measured later. Returns the live error per lead time, the
+  // adaptive range levels, and forecast-vs-measured curves for the page.
+  replay(context, target, nowIndex) {
+    const { ds } = context;
+    const measured = ds.measured[target];
+    const entries = this.model.targets[target];
+    const adaptive = Object.fromEntries(entries.map((entry) => [entry.h, Object.fromEntries(BANDS.map((band) => [band, new AdaptiveLevel(band)]))]));
+    const pairs = Object.fromEntries(entries.map((entry) => [entry.h, { model: [], naive: [], hits: 0, scored: 0 }]));
+    const track = Object.fromEntries(TRACK_LEADS.map((h) => [h * 10, []]));
+    const start = Math.max(1008 + WINDOW_SLOTS, nowIndex - REPLAY_SLOTS);
+    for (let i = start; i <= nowIndex; i += REPLAY_STRIDE) {
+      if (!finite(measured[i])) continue;
+      const points = this.forecastFrom(context, target, i);
+      if (!points) continue;
+      for (const point of points) {
+        const at = i + point.h;
+        if (at > nowIndex || !finite(measured[at])) continue;
+        const actual = measured[at];
+        const state = adaptive[point.h];
+        const bucket = pairs[point.h];
+        const table = point.entry.ranges[point.level];
+        bucket.model.push({ actual, predicted: point.value });
+        bucket.naive.push({ actual, predicted: measured[i] });
+        const half80 = halfWidthFromTable(table, point.work, state[0.8].current);
+        if (half80 !== null) { bucket.scored += 1; if (Math.abs(actual - point.value) <= half80) bucket.hits += 1; }
+        if (track[point.h * 10] && at >= nowIndex - 3 * 144) {
+          track[point.h * 10].push({ t: new Date(ds.t[at]).toISOString(), predicted: round(point.value, 2), low: half80 === null ? null : round(point.value - half80, 2), high: half80 === null ? null : round(point.value + half80, 2), actual: round(actual, 2) });
+        }
+        // Updating in origin order approximates the live order closely enough for a slow-moving level.
+        for (const band of BANDS) {
+          const half = halfWidthFromTable(table, point.work, state[band].current);
+          if (half !== null) state[band].update(Math.abs(actual - point.value) <= half);
+        }
+      }
+    }
+    const summary = entries.map((entry) => {
+      const bucket = pairs[entry.h];
+      const model = pointScores(bucket.model);
+      const naive = pointScores(bucket.naive);
+      return { minutes: entry.h * 10, samples: model.n, mae: round(model.mae, 3), bias: round(model.bias, 3), persistenceMae: round(naive.mae, 3), skill: round(skill(model.mae, naive.mae), 3), held80: bucket.scored ? round(bucket.hits / bucket.scored, 3) : null };
+    });
+    return { adaptive, summary, track };
+  }
+}
+
+function isWorkTime(tMs) {
+  const local = new Date(tMs - 1 + 8 * 3600000);
+  const day = local.getUTCDay();
+  const hour = local.getUTCHours() + local.getUTCMinutes() / 60;
+  return day >= 1 && day <= 5 && hour >= 8.5 && hour < 19;
+}
+
+// The typical-day curve for the next 24 hours (every 30 minutes), drawn as a faint reference.
+function typicalCurve(table, nowMs) {
+  const points = [];
+  for (let t = Math.ceil(nowMs / (3 * SLOT_MS)) * 3 * SLOT_MS; t <= nowMs + 24 * 3600000; t += 3 * SLOT_MS) {
+    const local = new Date(t - 1 + 8 * 3600000);
+    const day = local.getUTCDay();
+    const slot = local.getUTCHours() * 6 + Math.floor(local.getUTCMinutes() / 10);
+    points.push({ t: new Date(t).toISOString(), v: Math.round(table[day === 0 || day === 6 ? 1 : 0][slot] * 100) / 100 });
+  }
+  return points;
+}
