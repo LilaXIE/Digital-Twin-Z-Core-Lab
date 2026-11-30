@@ -85,6 +85,7 @@ function handle(message) {
       return;
     case "calendar": live.meetings = message.meetings || []; emit("data", { kind: "calendar" }); return;
     case "ai-review": live.aiReview = { savings: message.savings, forecast: message.forecast }; emit("data", { kind: "ai-review" }); return;
+    case "forecast": live.forecast = message; emit("data", { kind: "forecast" }); return;
     case "device-health": live.deviceHealth = message; emit("data", { kind: "device-health" }); return;
     case "standby-report": live.standby = message; emit("data", { kind: "standby" }); return;
     case "calendar-result":

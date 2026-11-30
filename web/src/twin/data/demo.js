@@ -53,7 +53,9 @@ function demoRecommendation(dataset, t) {
       peakRecommended: Math.round(Math.max(room, room + (room > 720 ? 0 : 24))), peakBaseline: Math.round(room + 108),
       at30: { recommended: Math.round(room + 12), baseline: Math.round(room + 54) }, at60: { recommended: Math.round(room + 24), baseline: Math.round(room + 108) },
       exceedAt: null, average8h: Math.round(room - 20), average8hCoverageHours: 8 },
-    airflow: { recommendedLps: lps, recommendedDamperPct: damper, minLps: min, maxLps: 300, baselineLps: 90, baselineDamperPct: 30, atMax: lps >= 300, method: "bisection", plan: [] },
+    airflow: { recommendedLps: lps, recommendedDamperPct: damper, minLps: min, maxLps: 300, baselineLps: 90, baselineDamperPct: 30, atMax: lps >= 300, method: "dp", plan: [] },
+    assumptions: { basis: "forecast", forecastBand: 0.8, limitPpm: 800, targetPpm: 750, outdoorPpm: 440, volumeM3: 280, generationLpsPerPerson: 0.005, existingDamperPct: 30, existingLps: 90, maxLps: 300,
+      minPerPersonLps: 2.5, minPerAreaLps: 0.3, floorAreaM2: 46.6, ahuSchedule: { weekday: [["08:00", "18:00"]], weekend: [] }, ahuScheduleSource: "inferred", ahuOffLps: 22, plantCop: 4.5, optimizer: "dp", calibratedAt: iso(t - 6 * 24 * HOUR) },
     meeting: { id: "demo", title: "Group meeting", start: iso(t + 35 * 60000), end: iso(t + 95 * 60000), people: 8 },
     reasonCode: { code: "meeting-upcoming", params: { title: "", people: 8, at: iso(t + 35 * 60000), raised: true } },
     reason: `${clockTime(t + 35 * 60000)} 组会预计 8 人，提前加大新风`, reasonEn: `Group meeting at ${clockTime(t + 35 * 60000)} with 8 expected; increasing outdoor air in advance`,
@@ -63,6 +65,63 @@ function demoRecommendation(dataset, t) {
       forecastAccuracy: { rmse30: 19, samples30: 480, rmse60: 31, samples60: 466 }, l2Available: false, calibratedAt: iso(t - 6 * 24 * HOUR) },
     demo: { autoMode: true, supplySetpoint: { recommended: 22.5, current: 23.0, executed: false }, damper: { recommended: 46, current: 32, executed: true } },
   };
+}
+
+// Illustrative forecast in the shape the bridge's forecast service sends (scripts/forecast/service.mjs).
+const FORECAST_LEADS = [10, 20, 30, 60, 90, 120, 180, 240, 360, 480, 720, 1080, 1440];
+function demoForecast(t) {
+  const now = Math.floor(t / 600000) * 600000;
+  const iso = (ms) => new Date(ms).toISOString();
+  const round = (value, digits) => Math.round(value * 10 ** digits) / 10 ** digits;
+  // error: typical error one hour ahead; it grows with the square root of the lead time.
+  const specs = {
+    co2: { unit: "ppm", digits: 1, at: (ms) => co2At(ms), error: 9, sensors: 4, total: 5 },
+    temperature: { unit: "°C", digits: 2, at: (ms) => tempAt(ms), error: 0.07, sensors: 4, total: 5 },
+    humidity: { unit: "%", digits: 1, at: (ms) => humAt(ms), error: 0.3, sensors: 4, total: 5 },
+    pm25: { unit: "µg/m³", digits: 1, at: (ms) => 9 + wave(ms, 9 * HOUR, 2), error: 1.2, sensors: 1, total: 1 },
+    tvoc: { unit: "", digits: 2, at: (ms) => 1.1 + wave(ms, 7 * HOUR, 0.15), error: 0.03, sensors: 1, total: 1 },
+  };
+  const levelAt = (lead) => (lead <= 60 ? "boosted" : lead <= 120 ? "ridge" : lead <= 480 ? "damped" : "profile");
+  const targets = {};
+  for (const [key, spec] of Object.entries(specs)) {
+    const errorAt = (lead) => spec.error * Math.sqrt(lead / 60);
+    const points = FORECAST_LEADS.map((lead) => {
+      const value = spec.at(now + lead * 60000);
+      const band = (width) => [round(value - width * errorAt(lead), spec.digits), round(value + width * errorAt(lead), spec.digits)];
+      return { t: iso(now + lead * 60000), leadMinutes: lead, value: round(value, spec.digits), level: levelAt(lead), p50: band(0.8), p80: band(1.6), p95: band(2.6) };
+    });
+    const backtest = [];
+    const live = [];
+    for (const lead of FORECAST_LEADS) {
+      const level = levelAt(lead);
+      const mae = errorAt(lead);
+      const skill = Math.min(0.5, 0.1 + lead / 1200);
+      const persistence = mae / (1 - skill);
+      const levels = { persistence, profile: errorAt(1440) * 1.02, damped: mae * 1.06, ridge: mae * 1.03, boosted: mae * 1.05, [level]: mae };
+      backtest.push({ minutes: lead, samples: 3600, chosen: level, mae: Object.fromEntries(Object.entries(levels).map(([name, value]) => [name, round(value, 3)])),
+        skillVsPersistence: round(skill, 3), coverage: { 0.5: { held: 0.5 }, 0.8: { held: 0.8 }, 0.95: { held: 0.95 } } });
+      live.push({ minutes: lead, samples: 300, mae: round(mae * 0.95, 3), bias: 0, persistenceMae: round(persistence, 3), skill: round(1 - (mae * 0.95) / persistence, 3), held80: 0.81 });
+    }
+    const track = {};
+    for (const lead of [60, 180]) {
+      track[lead] = [];
+      for (let ms = now - 72 * HOUR; ms <= now; ms += 30 * 60000) {
+        const actual = spec.at(ms);
+        const predicted = actual + errorAt(lead) * 1.2 * Math.sin(ms / 4e6 + lead);
+        track[lead].push({ t: iso(ms), actual: round(actual, 2), predicted: round(predicted, 2), low: round(predicted - 1.6 * errorAt(lead), 2), high: round(predicted + 1.6 * errorAt(lead), 2) });
+      }
+    }
+    const history = [];
+    for (let ms = now - 12 * HOUR; ms <= now; ms += 600000) history.push({ t: iso(ms), v: round(spec.at(ms), spec.digits) });
+    const typical = [];
+    for (let ms = now + 30 * 60000; ms <= now + 24 * HOUR; ms += 30 * 60000) typical.push({ t: iso(ms), v: round(spec.at(ms), 2) });
+    targets[key] = { unit: spec.unit, now: { t: iso(now), value: round(spec.at(now), spec.digits) },
+      quality: { grade: "good", ageMinutes: 0, completeness: 1, sensors: spec.sensors, sensorsTotal: spec.total, spread: null },
+      points, history, typical, live, track, backtest };
+  }
+  return { type: "forecast", generatedAt: iso(t),
+    model: { trainedAt: iso(t - 4 * 24 * HOUR), dataFrom: "2026-08-14", dataTo: iso(t - 4 * 24 * HOUR + 8 * HOUR).slice(0, 10), testWeeks: 11, inputWindowMinutes: 360, horizons: FORECAST_LEADS, bands: [0.5, 0.8, 0.95] },
+    outdoor: { source: "demo", fetchedAt: iso(t) }, targets };
 }
 
 function populate(dataset, t) {
@@ -94,6 +153,7 @@ function populate(dataset, t) {
   dataset.readingStats = { type: "reading-stats", sensorsReporting: 21, readingsToday: 1268, at: new Date(t).toISOString() };
   dataset.recommendation = demoRecommendation(dataset, t);
   dataset.recommendationAt = t;
+  dataset.forecast = demoForecast(t);
 }
 
 function roomHistory(dataset, hours, stepMinutes) {

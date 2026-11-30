@@ -9,6 +9,7 @@ import { ForecastService, assessQuality } from "../scripts/forecast/service.mjs"
 import { DEFAULT_CONFIG } from "../scripts/strategy/config.mjs";
 import { simulateCo2 } from "../scripts/strategy/co2-model.mjs";
 import { occupancyFromCo2Path } from "../scripts/strategy/recommend.mjs";
+import { TRACK_LEADS, accuracyRows, fanData, forecastState, trackPoints } from "../web/src/twin/data/forecast-view.js";
 
 function random(seed) {
   let state = seed;
@@ -114,6 +115,21 @@ test("backtest, training and serving agree on a synthetic room", () => {
   const row = featureRow(context, "co2", ds.n - 1, 6);
   const direct = predictLevels(fitted, row, TARGETS.co2)[model.targets.co2[3].level];
   assert.ok(Math.abs(direct - co2.points[3].value) < 1.5, `${direct} vs ${co2.points[3].value}`);
+
+  // The page reads this message through web/src/twin/data/forecast-view.js.
+  const sent = JSON.parse(JSON.stringify(message));
+  assert.deepEqual(forecastState(sent, nowMs + 60000), { available: true, stale: false, generatedAt: nowMs });
+  const fan = fanData(sent, "co2", 24);
+  assert.equal(fan.forecast.length, HORIZONS.length);
+  assert.ok(fan.measured.length > 60 && fan.typical.length === 48);
+  for (const point of fan.forecast) assert.ok(point.bands[0][0] <= point.bands[1][0] && point.bands[1][0] <= point.bands[2][0] && point.bands[2][1] <= point.bands[1][1] && point.bands[1][1] <= point.bands[0][1]);
+  const accuracy = accuracyRows(sent, "co2");
+  assert.deepEqual(accuracy.map((item) => item.minutes), HORIZONS.map((h) => h * 10));
+  const hour = accuracy.find((item) => item.minutes === 60);
+  assert.equal(hour.level, model.targets.co2[3].level);
+  assert.equal(hour.backtest.mae, horizons[3].mae[horizons[3].chosen]);
+  assert.ok(hour.live.samples > 100 && hour.live.mae > 0 && hour.live.held80 > 0.5);
+  for (const lead of TRACK_LEADS) assert.ok(trackPoints(sent, "co2", lead).length > 50);
 });
 
 test("data quality steps the forecast down and finally withholds it", () => {
