@@ -51,6 +51,7 @@ export function ventilationScenarios(rec, evidence = {}, extraPeople = 0) {
       volume = 0,
       above = 0,
       first;
+    const path = [];
     let q = 0;
     for (let i = 0; i < duration; i++) {
       const dt = Math.min(1, duration - i);
@@ -58,12 +59,14 @@ export function ventilationScenarios(rec, evidence = {}, extraPeople = 0) {
       const n = at(occupants, t).n;
       if (i % 10 === 0) q = flow(t, ppm, n);
       if (!i) first = q;
+      path.push({t, ppm, q});
       ppm = stepCo2(ppm, n, q, 60 * dt, config);
       peak = Math.max(peak, ppm);
       volume += q * dt * 0.06;
       if (ppm > a.limitPpm) above += dt;
     }
-    return { method, first, peak, volume, above, duration };
+    path.push({t: start + duration * minute, ppm, q});
+    return { method, first, peak, volume, above, duration, path };
   }
   const minimum = (n) => Math.min(a.maxLps, a.minPerAreaLps * a.floorAreaM2 + a.minPerPersonLps * n);
   const fixed = run("fixed", () => a.existingLps);

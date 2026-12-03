@@ -54,6 +54,15 @@ test("shadow policies share interval, cap capacity and respect a shutdown inside
   };
   const rows = ventilationScenarios(rec);
   assert.equal(rows.length, 4);
+  for (const row of rows) {
+    assert.equal(row.path.length, 21);
+    assert.equal(row.path[0].ppm, rec.co2.current);
+    assert.equal(row.path[0].q, row.first);
+    assert.equal(row.path.at(-1).t, Date.parse(rec.ahu.nextStop));
+    assert.equal(Math.max(...row.path.map((point) => point.ppm)), row.peak);
+    const integrated = row.path.slice(0, -1).reduce((sum, point) => sum + point.q * 0.06, 0);
+    assert.ok(Math.abs(integrated - row.volume) < 1e-8);
+  }
   assert.ok(rows.every((r) => r.duration === 20 && r.first <= 300));
   assert.ok(Math.abs(rows[0].volume - 108) < 1e-8);
   assert.ok(Math.abs(rows[2].volume - 63) < 1e-8);

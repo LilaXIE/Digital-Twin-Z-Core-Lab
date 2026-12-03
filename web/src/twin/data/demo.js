@@ -48,6 +48,7 @@ function demoRecommendation(dataset, t) {
   const forecast = (offset, slope) => Array.from({ length: 13 }, (_, i) => ({ t: iso(t + i * 5 * 60000), ppm: Math.round(room + slope * i + offset) }));
   return {
     type: "recommendation", status: lps >= 300 ? "at-max" : "ok", generatedAt: iso(t), horizonMinutes: 60,
+    ahu: { running: true },
     occupancy: { current: people, measured: true, forecast: Array.from({ length: 13 }, (_, i) => ({ t: iso(t + i * 5 * 60000), n: i > 6 ? 8 : people })) },
     co2: { current: Math.round(room), limit: 800, target: 750, forecastRecommended: forecast(0, room > 720 ? -3 : 2), forecastBaseline: forecast(0, 9),
       peakRecommended: Math.round(Math.max(room, room + (room > 720 ? 0 : 24))), peakBaseline: Math.round(room + 108),
