@@ -148,15 +148,15 @@ body[data-view="home"] .tw-sentence { box-shadow: var(--elev-1); background: var
 
 /* Charts carry colour; repeated readings share their parent surface. */
 :root, :root[data-theme="dark"] {
-  --brand-line:#50bcbf; --brand-2:#50bcbf; --brand-ink:var(--text);
-  --good:#50bcbf; --caution:#6685db; --poor:#c662a0; --power:#6585dc;
-  --replay:#6482d2; --demo:#6685db; --series-2:#6685db;
+  --brand-line:var(--reading-teal); --brand-2:var(--reading-teal); --brand-ink:var(--text);
+  --good:var(--reading-teal); --caution:var(--comparison-blue); --poor:var(--issue-pink); --power:#6585dc;
+  --replay:#6482d2; --demo:var(--comparison-blue); --series-2:var(--comparison-blue);
   --good-soft:color-mix(in srgb,var(--good) 12%,transparent);
   --caution-soft:color-mix(in srgb,var(--caution) 12%,transparent);
   --poor-soft:color-mix(in srgb,var(--poor) 12%,transparent);
   --demo-soft:var(--caution-soft); --replay-soft:var(--caution-soft);
 }
-body[data-view="home"] {--caution:var(--text-2);--poor:var(--text);--power:var(--brand-line);}
+body[data-view="home"] {--caution:var(--comparison-blue);--poor:var(--issue-pink);--power:var(--brand-line);}
 :root:not([data-tier="narrow"]) body[data-view="home"] .tw-top {
   grid-template-columns:fit-content(22rem) minmax(0,1fr) max-content;
 }
@@ -265,8 +265,6 @@ body :is(.tw-alarm-item,.tw-event-row,.tw-alarm-row,.tw-stats div,.tw-control-re
   background:transparent;box-shadow:none;
 }
 body details.tw-collapse > :is(summary,div) {padding-inline:0;}
-:root {--reading-teal:#26878c;--comparison-blue:#526fab;--issue-pink:#ae497a;}
-:root[data-theme="dark"] {--reading-teal:#76d5d5;--comparison-blue:#a3baff;--issue-pink:#f697bd;}
 #ai-card:not(.is-stale) .tw-ai-value .tw-num,
 #indoor-card .tw-hero-value:not(.is-stale) .tw-num,
 #socket-card .tw-hero-value:not(.is-stale) .tw-num,

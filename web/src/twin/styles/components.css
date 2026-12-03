@@ -1004,8 +1004,8 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
 
 /* Ventilation analysis workspace */
 :root:has(body[data-view="ai"]) {
-  --series-1: #00b39f;
-  --series-2: #3b82f6;
+  --series-1: var(--reading-teal);
+  --series-2: var(--comparison-blue);
 }
 .tw-ai-page {
   --ai-ground: #fff;
@@ -1031,7 +1031,7 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
 .tw-policy-rail h2 { font-size:.84rem; margin:.3rem .35rem 1rem; color:var(--text-2); }
 .tw-policy-options {display:grid; gap:.55rem;}
 .tw-policy-rail button {width:100%; padding:.75rem .65rem; text-align:start; font:inherit; font-size:.9rem; line-height:1.45; display:flex; align-items:center; gap:.65rem; color:inherit; cursor:pointer; border:0; border-radius:.7rem; background:var(--ai-panel);}
-.tw-policy-options i { color:#00b39f; font-size:1.18rem; }
+.tw-policy-options i { color:var(--reading-teal); font-size:1.18rem; }
 .tw-policy-rail [data-action="method-report"] {margin-top:1.35rem; justify-content:center;}
 .tw-ai-page :is(.tw-policy-rail button,.tw-button,.tw-icon-button,.tw-seg button) {
   box-shadow:0 3px 10px -3px rgba(15,23,42,.19);
@@ -1067,8 +1067,8 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
 .tw-volume-table th {width:44%;text-align:start;font-weight:450;line-height:1.35;}
 .tw-volume-table td:last-child {width:3.5rem;text-align:end;font-variant-numeric:tabular-nums;}
 .tw-volume-track {height:.55rem;display:block;background:var(--ai-recess);border-radius:1rem;overflow:hidden;}
-.tw-volume-track i {display:block;height:100%;background:#3b82f6;border-radius:inherit;}
-.is-current .tw-volume-track i {background:#00b39f;}
+.tw-volume-track i {display:block;height:100%;background:var(--comparison-blue);border-radius:inherit;}
+.is-current .tw-volume-track i {background:var(--reading-teal);}
 .tw-volume-table .is-current th,.tw-volume-table .is-current td {font-weight:700;}
 .tw-ai-page .tw-policy-plot {height:clamp(13rem,17vw,20rem);}
 .tw-ai-page #tw-method-panel {scroll-margin-top:4.5rem;}
@@ -1102,8 +1102,8 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
 /* Keep navigation outside the scrolling analysis surface. */
 .tw-ai-page {
   overflow:hidden;
-  --good:#047f72; --good-soft:rgba(0,179,159,.09);
-  --poor:#b03e7a; --poor-soft:rgba(229,118,180,.12);
+  --good:var(--reading-teal); --good-soft:rgba(0,179,159,.09);
+  --poor:var(--issue-pink); --poor-soft:rgba(229,118,180,.12);
   --caution:#1d64d8; --caution-soft:rgba(59,130,246,.10);
   --text-2:#536174; --text-3:#68768a;
 }

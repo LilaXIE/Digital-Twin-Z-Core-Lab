@@ -84,8 +84,11 @@
      The palette: a primary accent (fills, tints, gradients, glows), a secondary accent (the deep
      end of the gradient) and a dark for text on accent fills. Swap these three values to retheme;
      everything else is derived from them. */
-  --brand: #65cecb;
-  --brand-2: #068196;
+  --reading-teal: #00b39f;
+  --comparison-blue: #3976ff;
+  --issue-pink: #ed459a;
+  --brand: var(--reading-teal);
+  --brand-2: var(--reading-teal);
   --brand-dark: #231815;
   /* Roles, set by contrast. The primary is too light to read on a light surface (1.9:1 on white),
      so lines and icons take the secondary (4.6:1) and small text a darker ink (6.1:1). The dark
