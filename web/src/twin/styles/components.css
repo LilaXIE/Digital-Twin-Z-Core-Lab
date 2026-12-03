@@ -993,3 +993,10 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
 .tw-shared > summary { cursor: pointer; }
 .tw-policy-plot { height: 12rem; }
 #tw-method-panel { scroll-margin-block-start: 5rem; }
+
+[data-policy-dashboard] { display: grid; gap: 1rem; }
+[data-policy-chart] { min-width: 0; }
+.tw-ai-top { flex-wrap: wrap; }
+.tw-policy-menu { z-index: 5; }
+.tw-shared-heading { margin: 1rem 0 0; }
+#tw-method-panel[hidden], [data-policy-chart][hidden] { display: none; }

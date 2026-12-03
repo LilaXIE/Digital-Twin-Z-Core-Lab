@@ -1,5 +1,5 @@
 // Parallel copy for the three supported languages. The catalogue is also usable when the telemetry bridge is offline.
-import { lineChart, cssVar } from "./charts/timeline.js";
+import { lineChart, legend, cssVar } from "./charts/timeline.js";
 import { getLang, clockTime, t } from "../i18n.js";
 import { SITE } from "../config/site.js";
 import { data } from "../data/store.js";
@@ -14,6 +14,13 @@ import {
 import archive from "../../../../data/forecast/backtest.json";
 
 const copy = {
+  rationale: ["方案思路", "方案思路", "Rationale"],
+  window: ["共用环境预测将最近 6 小时的传感器数据按 10 分钟对齐，预测未来 10 分钟至 24 小时。", "共用環境預測將最近 6 小時的感測器資料按 10 分鐘對齊，預測未來 10 分鐘至 24 小時。", "The shared environmental forecast aligns the last six hours of readings to ten-minute intervals and predicts ten minutes to 24 hours ahead."],
+  inputs: ["输入与计算", "輸入與計算", "Inputs and calculation"],
+  outcome: ["模拟结果与现场验证", "模擬結果與現場驗證", "Simulated outcome and field evidence"],
+  model: ["单区 CO₂ 质量平衡用当前浓度、室外浓度、房间体积、预计人数及人均排放量，逐分钟计算人员排放与新风稀释后的浓度。", "單區 CO₂ 質量平衡使用當前濃度、室外濃度、房間體積、預計人數及人均排放量，逐分鐘計算人員排放與新風稀釋後的濃度。", "A single-zone CO₂ balance starts at the current reading and advances one minute at a time using outdoor CO₂, room volume, occupancy, emissions per person and outdoor airflow."],
+  unknownCadence: ["现场采样间隔暂无记录", "現場採樣間隔暫無紀錄", "Field sampling interval unavailable"],
+  simulationOnly: ["节能核证需对照现场风量、执行记录与电表读数。", "節能核證須對照現場風量、執行紀錄與電錶讀數。", "Verifying energy savings requires measured airflow, control logs and metered electricity."],
   decision: ["预测控制首步的决定因素", "預測控制首步的決定因素", "First predictive action is governed by"],
   minimum: ["未来占用下的新风下限", "預計佔用人數下的新風下限", "Minimum ventilation for anticipated occupancy"],
   capacity: ["可用风量上限", "可用風量上限", "Available airflow capacity"],
@@ -248,12 +255,15 @@ export function bindMethods(root) {
   const picker = root.querySelector(".tw-policy-picker");
   const button = picker.querySelector('[data-action="methods"]');
   const menu = picker.querySelector(".tw-policy-menu");
-  const panel = root.querySelector("#tw-method-panel");
+  const panel = root.querySelector('[data-policy-dashboard]');
+  const report = root.querySelector('#tw-method-panel');
+  const reportButton = root.querySelector('[data-action="method-report"]');
   const show = (open) => {
     menu.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
   picker.onpointerenter = (e) => { if (e.pointerType === "mouse") show(true); };
+  picker.onpointerleave = (e) => { if (e.pointerType === "mouse" && !menu.contains(document.activeElement)) show(false); };
   button.onclick = (e) => show(e.pointerType === "mouse" ? true : menu.hidden);
   picker.onfocusout = (e) => { if (!picker.contains(e.relatedTarget)) show(false); };
   picker.onkeydown = (e) => {
@@ -270,16 +280,15 @@ export function bindMethods(root) {
     if (!Object.hasOwn(policies, id)) return;
     activePolicy = id;
     for (const option of menu.children) option.setAttribute("aria-pressed", String(option.dataset.policy === id));
-    root.querySelector(".tw-shared").open = false;
+    report.hidden = true;
+    reportButton.setAttribute("aria-expanded", "false");
     show(false); button.focus({preventScroll:true}); renderMethods(root);
   };
-  root.querySelector('[data-action="method-report"]').addEventListener("click", () => {
-    panel.hidden = false;
+  reportButton.addEventListener("click", () => {
+    report.hidden = !report.hidden;
+    reportButton.setAttribute("aria-expanded", String(!report.hidden));
     show(false);
     renderMethods(root);
-    panel.querySelector("[data-report]").parentElement.open = true;
-    panel.querySelector("[data-report]").focus();
-    panel.querySelector("[data-report]").scrollIntoView({ block: "center" });
   });
   panel.addEventListener("click", (e) => {
     if (e.target.closest("[data-stress]")) {
@@ -288,6 +297,9 @@ export function bindMethods(root) {
       panel.querySelector("[data-stress]").focus({preventScroll:true});
       return;
     }
+  });
+  const comfort = root.querySelector("[data-comfort]");
+  comfort.addEventListener("click", (e) => {
     const value = e.target.closest("[data-sensation]")?.dataset.sensation;
     if (!["cold", "cool", "neutral", "warm", "hot"].includes(value)) return;
     const temperature = roomMetric("temperature"),
@@ -306,12 +318,12 @@ export function bindMethods(root) {
     });
     if (votes.length > 30) votes.shift();
     renderMethods(root);
-    panel.querySelector('[data-sensation="' + value + '"]')?.focus({ preventScroll: true });
+    comfort.querySelector('[data-sensation="' + value + '"]')?.focus({ preventScroll: true });
   });
 }
 export function renderMethods(root) {
-  const panel = root.querySelector("#tw-method-panel");
-  if (!panel || panel.hidden) return;
+  const panel = root.querySelector("[data-policy-dashboard]");
+  const report = root.querySelector("#tw-method-panel");
   const s = methodsText();
   const fc = data().forecast;
   const { rec, valid, stale } = recommendationState();
@@ -348,7 +360,7 @@ export function renderMethods(root) {
   const upper = Number.isFinite(fit?.value) && Number.isFinite(fit?.upperError) ? fit.value + fit.upperError : null;
   const stress = !!stressMode.get(panel);
   const scenarios = valid && !stale ? ventilationScenarios(rec, {upper, load: linked ? load?.nominal : null}, stress ? 2 : 0) : [];
-  const blendTables = (demo ? [] : [30, 60, 180])
+  const blendTables = (demo || report.hidden || activePolicy !== "hybrid" ? [] : [30, 60, 180])
     .map((lead) => {
       const prediction = entry?.points?.find((p) => p.leadMinutes === lead)?.value;
       const result = adaptiveBlend(
@@ -391,28 +403,35 @@ export function renderMethods(root) {
       );
     })
     .join("");
-  const detailsOpen = panel.querySelector("[data-report]")?.parentElement.open;
   const trajectoryOpen = panel.querySelector("[data-trajectory]")?.open;
-  const bibliographyOpen = panel.querySelector("[data-bibliography]")?.open;
   const focused = panel.contains(document.activeElement) ? document.activeElement.dataset : {};
   const row = scenarios.find((item) => item.method === activePolicy);
   const name = s[policies[activePolicy]];
   const measured = row ? (entry?.history || []).map((p) => ({t:Date.parse(p.t), v:p.v}))
     .filter((p) => Number.isFinite(p.v) && p.t <= row.path[0].t && p.t >= row.path[0].t - 3600000) : [];
   const reason = {fixed:s.fixedWhy, feedback:s.feedbackWhy, planned:s.plannedWhy, hybrid:s.design}[activePolicy];
-  const metrics = row ? [[s.first, row.first, "L/s"], [s.peak, row.peak, "ppm"], [s.volume, row.volume, "m³"], [s.over, row.above, "min"]] : [];
-  const markup = "<header><h2>" + name + "</h2></header><p>" + s.simulated + " · " +
-    (demo ? s.demo + " · " : "") + (stress ? s.stress : s.scenario) + (row ? " · " + fmt(row.duration,0) + " min" : "") + "</p>" +
-    '<div class="tw-seg"><button type="button" data-stress aria-pressed="' + stress + '">' + s.stress + '</button></div>' +
-    (row ? '<div class="tw-ai-summary">' + metrics.map(([label,value,unit]) =>
-      '<article class="tw-tile"><span>' + label + '</span><strong>' + fmt(value,1) + ' <small>' + unit + '</small></strong></article>').join("") + '</div>' +
-      '<h3>' + s.trajectory + '</h3><p>' + (measured.length ? t('measured') + ' · ' : '') + s.simulated + '</p><div class="tw-chart tw-policy-plot" data-plot="ppm"></div>' +
-      '<h3>' + s.flowPlan + '</h3><div class="tw-chart tw-policy-plot" data-plot="q"></div><p>' +
-      s.difference + " · " + fmt(row.volume - scenarios[0].volume,1) + " m³</p>" +
-      '<details data-trajectory><summary>' + t("tableView") + "</summary>" +
-      table([t("time"),s.trajectory+" (ppm)",s.flowPlan+" (L/s)"], row.path.filter((p,i) => i % 5 === 0 || i === row.path.length-1).map((p) => [clockTime(p.t),fmt(p.ppm),fmt(p.q)])) + "</details>"
-      : "<p>" + s.waiting + "</p>") + "<p>" + reason + "</p><p>" + s.accuracyNote + "</p>" +
-    "<h3>" +
+  const result = row ? `${s.peak} ${fmt(row.peak)} ppm · ${s.over} ${fmt(row.above, 0)} min · ${s.difference} ${fmt(row.volume - scenarios[0].volume)} m³` : s.waiting;
+  if (!report.hidden) {
+    const referencesOpen = report.querySelector("details")?.open;
+    const evidence = table([s.name, ...scoring.map(h => h.minutes + " min")], scores);
+    const reportHtml = `<header><h2>${name} · ${s.rationale}</h2></header>
+      <p>${reason}</p><h3>${s.inputs}</h3><p>${s.model} ${s.note}</p>
+      <p>${s.window} ${cadence.length ? s.cadence + " · " + escapeHtml(cadence.join(", ")) : s.unknownCadence}</p>
+      <h3>${s.outcome}</h3><p>${s.simulated} · ${result}</p>
+      <p>${s.predictions} · ${s.boosted} · ${scoring.map(h => h.minutes + " min MAE " + fmt(h.mae.boosted, 1) + " ppm").join(" / ")}</p>
+      <p>${s.validation} ${s.simulationOnly}</p>
+      <details><summary>${s.evidence}</summary><p>${s.forecastReport}</p>
+      <p>${s.predictions} · ${s.period} ${archive.folds[0].from} – ${archive.folds.at(-1).to}</p><p>${s.forecastNote}</p>${evidence}
+      ${activePolicy === "hybrid" ? "<p>" + s.loadNote + "</p>" + blendTables : ""}
+      <ul>${sources.map(([title,url]) => '<li><a target="_blank" rel="noopener noreferrer" href="' + url + '">' + escapeHtml(title) + '</a></li>').join("")}</ul></details>`;
+    if (renderedContent.get(report) !== reportHtml) {
+      report.innerHTML = reportHtml;
+      report.querySelector("details").open = !!referencesOpen;
+      renderedContent.set(report, reportHtml);
+    }
+  }
+  const comfort = root.querySelector("[data-comfort]");
+  const comfortHtml = "<h3>" +
     s.comfort +
     "</h3><p>" +
     s.comfortNote +
@@ -451,76 +470,43 @@ export function renderMethods(root) {
           )
           .join(" · ") +
         "</p>"
-      : "") +
-    "<details" +
-    '><summary data-report="1">' +
-    s.report +
-    "</summary><p>" +
-    reason + "</p><p>" + s.note +
-    (row?.reason ? "</p><p>" + s.decision + " · " + s[row.reason] : "") +
-    (activePolicy === "hybrid" ? "</p><p>" + s.margin + " · " + fmt(upper) + " ppm</p><p>" + s.load + " · " +
-    (load ? fmt(load.nominal) + " (" + fmt(load.low) + "–" + fmt(load.high) + ")" : "—") +
-    "</p><p>" + s.loadNote : "") + "</p><h3>" + s.predictions + "</h3><p>" + s.forecastNote + "</p><p>" +
-    s.period + " · " + archive.folds[0].from + " – " + archive.folds.at(-1).to + "</p>" +
-    table([s.name, ...scoring.map((h) => h.minutes + " min")], scores) +
-    (blendTables || "<p>" + (demo ? s.demo : s.insufficient) + "</p>") + "<p>" +
-    s.forecastReport +
-    (cadence.length ? "</p><p>" + s.cadence + " · " + cadence.join(", ") : "") +
-    "</p>" +
-    (fc?.model?.dataFrom
-      ? "<p>" +
-        s.training +
-        " · " +
-        escapeHtml(fc.model.dataFrom) +
-        " – " +
-        escapeHtml(fc.model.dataTo) +
-        "</p>"
-      : "") +
-    "<p>" +
-    s.catalog +
-    "</p><p>" +
-    s.validation +
-    "</p><h3>" +
-    s.scope +
-    "</h3><p>" +
-    s.scopeNote +
-    "</p><h3>" +
-    s.transfer +
-    "</h3><p>" +
-    s.transferNote +
-    "</p><details data-bibliography><summary>" +
-    s.evidence +
-    "</summary><ul>" +
-    sources
-      .map(
-        ([title, url]) =>
-          '<li><a href="' +
-          url +
-          '" target="_blank" rel="noopener noreferrer">' +
-          escapeHtml(title) +
-          "</a></li>",
-      )
-      .join("") +
-    "</ul></details></details>";
-  const signature = JSON.stringify([markup, row?.path, measured, panel.clientWidth, rec?.assumptions?.targetPpm, target]);
+      : "");
+  if (renderedContent.get(comfort) !== comfortHtml) {
+    comfort.innerHTML = comfortHtml;
+    renderedContent.set(comfort, comfortHtml);
+  }
+  const metrics = row ? [[s.first,row.first,"L/s"], [s.peak,row.peak,"ppm"], [s.volume,row.volume,"m³"], [s.over,row.above,"min"]] : [];
+  if (valid && rec) metrics.push([t("currentCo2"),rec.co2.current,"ppm"], [rec.occupancy.measured ? t("occupancy") : t("occupancyEstimated"),rec.occupancy.current,""]);
+  const summary = `<header><h2>${name}</h2></header><p>${demo ? s.demo + " · " : ""}${s.simulated} · ${stress ? s.stress : s.scenario}${row ? " · " + fmt(row.duration,0) + " min" : ""}</p>
+    <div class="tw-ai-summary">${metrics.map(([label,val,unit]) => '<article class="tw-tile"><span>' + label + '</span><strong>' + fmt(val,unit ? 1 : 0) + ' <small>' + unit + '</small></strong></article>').join("")}</div>
+    <p>${row ? s.difference + " · " + fmt(row.volume - scenarios[0].volume) + " m³" : s.waiting}</p>
+    ${row?.reason ? "<p>" + s.decision + " · " + s[row.reason] + "</p>" : ""}
+    <div class="tw-seg"><button type="button" data-stress aria-pressed="${stress}">${s.stress}</button></div>`;
+  const signature = JSON.stringify([summary, name, row?.path, scenarios[0]?.path, measured, panel.clientWidth, target, rec?.assumptions?.targetPpm]);
   if (renderedContent.get(panel) === signature) return;
   renderedContent.set(panel, signature);
-  panel.innerHTML = markup;
-  if (row) for (const key of ["ppm","q"]) {
-    const pts = row.path.map((p) => ({t:p.t,v:p[key]}));
-    const points = key === "q" ? pts.flatMap((p,i) => i && p.v !== pts[i-1].v ? [{t:p.t-1,v:pts[i-1].v},p] : [p]) : pts;
-    lineChart(panel.querySelector('[data-plot="'+key+'"]'), {
-      label: name + " · " + (key === "ppm" ? s.trajectory : s.flowPlan), unit:key === "ppm" ? "ppm" : "L/s",
-      series:[...(key === "ppm" && measured.length ? [{label:t("measured"), points:measured, color:cssVar("--text-3")}] : []), {label:name,points,color:cssVar("--series-1")}],
-      nowT:row.path[0].t,
-      refs:key === "ppm" ? [rec.assumptions.targetPpm,target].map((v) => ({v,label:v+" ppm",color:cssVar("--text-3")})) : [],
-    });
+  panel.querySelector("[data-policy-summary]").innerHTML = summary;
+  for (const key of ["ppm","q"]) {
+    const host = panel.querySelector('[data-policy-chart="' + key + '"]');
+    host.hidden = !row;
+    if (!row) { host.replaceChildren(); continue; }
+    const title = key === "ppm" ? s.trajectory : s.flowPlan;
+    const unit = key === "ppm" ? "ppm" : "L/s";
+    const series = [];
+    if (key === "ppm" && measured.length) series.push({label:t("measured"), points:measured, color:cssVar("--text-3")});
+    if (activePolicy !== "fixed") series.push({label:s.fixed,points:scenarios[0].path.map(p => ({t:p.t,v:p[key]})),color:cssVar("--series-2"),dashed:true});
+    const points = row.path.map(p => ({t:p.t,v:p[key]}));
+    series.push({label:name,color:cssVar("--series-1"),points:key === "q" ? points.flatMap((p,i) => i && p.v !== points[i-1].v ? [{t:p.t-1,v:points[i-1].v},p] : [p]) : points});
+    host.innerHTML = `<header><div><h2>${title}</h2>${legend(series)}</div></header><div class="tw-chart tw-policy-plot"></div>`;
+    lineChart(host.querySelector(".tw-chart"), {label:name + " · " + title, unit, series, nowT:row.path[0].t,
+      refs:key === "ppm" ? [rec.assumptions.targetPpm,target].map(v => ({v,label:v+" ppm",color:cssVar("--text-3")})) : []});
+    if (key === "q") {
+      const details = document.createElement("details");
+      details.dataset.trajectory = "";
+      details.innerHTML = "<summary>" + t("tableView") + "</summary>" + table([t("time"), s.trajectory+" (ppm)", s.flowPlan+" (L/s)"],row.path.filter((p,i) => i % 5 === 0 || i === row.path.length-1).map(p => [clockTime(p.t),fmt(p.ppm),fmt(p.q)]));
+      details.open = !!trajectoryOpen;
+      host.append(details);
+    }
   }
-  panel.querySelector("[data-report]").parentElement.open = Boolean(detailsOpen);
-  if (panel.querySelector("[data-trajectory]")) panel.querySelector("[data-trajectory]").open = Boolean(trajectoryOpen);
-  panel.querySelector("[data-bibliography]").open = Boolean(bibliographyOpen);
-  if (focused && "stress" in focused) panel.querySelector("[data-stress]").focus({ preventScroll: true });
-  else if (focused?.report) panel.querySelector("[data-report]").focus({ preventScroll: true });
-  else if (focused?.sensation)
-    panel.querySelector('[data-sensation="' + focused.sensation + '"]')?.focus({ preventScroll: true });
+  if ("stress" in focused) panel.querySelector("[data-stress]").focus({preventScroll:true});
 }

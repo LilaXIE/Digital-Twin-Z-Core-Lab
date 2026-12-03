@@ -34,17 +34,22 @@ function build() {
       <div><p data-part="eyebrow"></p><h1 id="ai-page-title"></h1></div>
       <span class="tw-pill tw-ai-connection" data-part="connection"></span>
       ${methodPicker()}
+      <button type="button" class="tw-button tw-button-small" data-action="method-report" aria-controls="tw-method-panel" aria-expanded="false">${escapeHtml(methodsText().rationale)}</button>
       <button type="button" class="tw-icon-button" data-action="expand" aria-label="${escapeHtml(t("expand"))}" title="${escapeHtml(t("expand"))}">${icon("ph-arrows-out-simple")}</button>
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
     </header>
-    <section class="tw-card tw-method-panel" id="tw-method-panel"></section>
-    <details class="tw-shared"><summary class="tw-button">${escapeHtml(methodsText().operations)}</summary><div class="tw-ai-inner">
-    <section class="tw-ai-summary" aria-live="polite" data-part="summary"></section>
+    <section class="tw-card tw-method-panel" id="tw-method-panel" hidden></section>
+    <div data-policy-dashboard>
+      <section class="tw-card" data-policy-summary aria-live="polite"></section>
+      <div class="tw-grid-2">
+        <section class="tw-card" data-policy-chart="ppm"></section>
+        <section class="tw-card" data-policy-chart="q"></section>
+      </div>
+    </div>
+    <h2 class="tw-shared-heading">${escapeHtml(methodsText().operations)}</h2>
     <section class="tw-card" data-part="forecast" hidden></section>
     <section class="tw-card" data-part="accuracy" hidden></section>
     <section class="tw-card" data-part="energy"></section>
-    <section class="tw-card"><header><div><h2 data-part="co2-title"></h2><p data-part="co2-sub"></p></div><div data-part="co2-legend"></div></header>
-      <div class="tw-chart" style="height:240px" data-part="co2-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="co2-table"></div></details></section>
     <section class="tw-card" data-part="review"></section>
     <div class="tw-grid-2">
       <section class="tw-card"><header><div><h2 data-part="occ-title"></h2><p data-part="occ-sub"></p></div><div data-part="occ-legend"></div></header><div class="tw-chart" data-part="occ-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="occ-table"></div></details></section>
@@ -54,8 +59,7 @@ function build() {
     <section class="tw-card" data-part="control"></section>
     <section class="tw-card" data-part="calendar"></section>
     <section class="tw-card" data-part="internal" hidden></section>
-    </div></details>
-    <button class="tw-button" type="button" data-action="method-report" aria-controls="tw-method-panel">${icon("ph-book-open")} ${escapeHtml(methodsText().report)}</button>
+    <section class="tw-card" data-comfort></section>
   </div>`;
   page().querySelectorAll('[data-action="close"]').forEach((button) => button.addEventListener("click", () => setView("home")));
   page().querySelector('[data-action="expand"]').addEventListener("click", () => {
@@ -68,7 +72,6 @@ function build() {
     renderForecastCards();
     updateViewInset();
   });
-  page().querySelector(".tw-shared").addEventListener("toggle", () => { if (page().querySelector(".tw-shared").open) renderAiPage(); });
   bindMethods(page());
   built = true;
 }
@@ -76,8 +79,7 @@ function build() {
 const recText = reasonText;
 const modeName = (mode) => t(`mode${mode}`) || mode;
 
-function renderSummary() {
-  const { rec, valid, stale } = recommendationState();
+function renderHeader() {
   const dataset = data();
   const connection = page().querySelector('[data-part="connection"]');
   const connected = dataset.kind === "demo" || dataset.connection.connected;
@@ -85,24 +87,7 @@ function renderSummary() {
   connection.textContent = connected ? t("connected") : t("disconnected");
   page().querySelector('[data-part="eyebrow"]').textContent = t("aiPageEyebrow");
   page().querySelector("#ai-page-title").textContent = t("aiTitle");
-  const host = page().querySelector('[data-part="summary"]');
-  if (!rec || !valid) {
-    host.innerHTML = `<p class="tw-ai-reason-line${rec ? " is-warning" : ""}">${escapeHtml(rec ? recText(rec) : t("noData"))}</p>`;
-    return;
-  }
-  const tile = (label, value, unit, note, main = false) => `<article class="tw-tile${main ? " is-main" : ""}"><span>${label}</span><strong><span class="tw-num">${escapeHtml(value)}</span>${unit ? `<span class="tw-unit">${unit}</span>` : ""}</strong><small>${escapeHtml(note)}</small></article>`;
-  const average = rec.co2.average8h === null || rec.co2.average8h === undefined ? "" : rec.co2.average8hCoverageHours < 7.5 ? t("average8hPartial", { v: rec.co2.average8h, h: rec.co2.average8hCoverageHours }) : t("average8h", { v: rec.co2.average8h });
-  const off = ahuOff(rec);
-  host.innerHTML = [
-    off
-      ? tile(escapeHtml(t("ahuState")), t("ahuOffTitle"), "", rec.ahu.nextStart ? t("ahuNextStart", { when: dayTime(Date.parse(rec.ahu.nextStart)) }) : "", true)
-      : tile(term("airflow", t("recommended")), rec.airflow.recommendedLps, "L/s", `${t("damperNow", { pct: rec.airflow.recommendedDamperPct, now: rec.ahu?.assumedDamperPct ?? rec.airflow.baselineDamperPct })}${rec.airflow.atMax ? ` · ${t("aiAtMax")}` : ""}`, true),
-    tile(rec.occupancy.measured ? escapeHtml(t("occupancy")) : term("estimated", t("occupancyEstimated")), rec.occupancy.current, "", rec.occupancy.measured ? t("occupancyMeasuredNote") : t("occupancyEstimatedNote")),
-    off && Number.isFinite(rec.ahu.ppmAtNextStart)
-      ? tile(escapeHtml(t("ahuStartCo2Tile")), rec.ahu.ppmAtNextStart, "ppm", rec.ahu.nextStart ? dayTime(Date.parse(rec.ahu.nextStart)) : "")
-      : tile(escapeHtml(t("peak60")), rec.co2.peakRecommended, "ppm", t("forecastPoints", { a: rec.co2.at30.recommended, b: rec.co2.at60.recommended })),
-    tile(term("co2", t("currentCo2")), rec.co2.current, "ppm", average),
-  ].join("") + `<p class="tw-ai-reason-line${rec.status === "at-max" || stale ? " is-warning" : ""}">${escapeHtml(recText(rec))} · ${escapeHtml(settings.internal ? t("updatedAt", { time: clockTime(Date.parse(rec.generatedAt)), mode: modeName(rec.controlMode) }) : t("updatedAtShort", { time: clockTime(Date.parse(rec.generatedAt)) }))}${stale ? ` · ${escapeHtml(t("aiInterrupted", { time: clockTime(Date.parse(rec.generatedAt)) }))}` : ""}</p>`;
+
 }
 
 // From the former AI card: auto/manual mode and the supply-air setpoint. Read-only without AHU
@@ -137,26 +122,10 @@ function table(element, headers, rows) {
 
 function renderCharts() {
   const root = page();
-  const { rec, valid } = recommendationState();
+  const { rec } = recommendationState();
   const dataset = data();
   root.querySelectorAll('[data-part="table-label"]').forEach((el) => { el.textContent = t("tableView"); });
-  // CO₂: recommended vs existing operation.
   const nowT = rec?.generatedAt ? Date.parse(rec.generatedAt) : Date.now();
-  const measured = dataset.recRoom.map((p) => ({ t: Date.parse(p.t), v: p.ppm })).filter((p) => p.t >= nowT - 3 * 3600000);
-  const toPoints = (items) => (items || []).map((item) => ({ t: Date.parse(item.t), v: item.ppm }));
-  const co2Series = [
-    { label: t("measured"), color: cssVar("--series-3"), points: measured },
-    { label: t("recommendedSeries"), color: cssVar("--series-1"), points: valid ? toPoints(rec.co2.forecastRecommended) : [], directLabel: t("recommendedSeries") },
-    { label: t("baselineSeries"), color: cssVar("--series-2"), points: valid ? toPoints(rec.co2.forecastBaseline) : [], dashed: true, directLabel: t("baselineSeries") },
-  ];
-  root.querySelector('[data-part="co2-title"]').textContent = t("co2Chart");
-  root.querySelector('[data-part="co2-sub"]').textContent = valid ? t("co2Sub", { h: rec.horizonMinutes }) : "";
-  root.querySelector('[data-part="co2-legend"]').innerHTML = legend(co2Series);
-  lineChart(root.querySelector('[data-part="co2-chart"]'), {
-    label: t("co2Chart"), unit: "ppm", series: co2Series, nowT, xMin: nowT - 3 * 3600000, xMax: valid ? nowT + rec.horizonMinutes * 60000 : nowT + 3600000,
-    refs: [{ v: 800, label: t("limitLine", { v: 800 }), color: cssVar("--poor") }, { v: 750, label: t("targetLine", { v: 750 }), color: cssVar("--text-3") }], bands: meetingBands(), emptyText: t("noData"),
-  });
-  table(root.querySelector('[data-part="co2-table"]'), [t("time"), `${t("recommendedSeries")} (ppm)`, `${t("baselineSeries")} (ppm)`], valid ? rec.co2.forecastRecommended.map((item, index) => [dateTime(Date.parse(item.t)), item.ppm, rec.co2.forecastBaseline[index]?.ppm ?? ""]) : []);
   // Occupancy timeline.
   const history = dataset.recHistory.filter((entry) => Date.parse(entry.t) >= nowT - 6 * 3600000).map((entry) => ({ t: Date.parse(entry.t), v: entry.occupancy }));
   const forecast = rec?.occupancy?.forecast?.map((item) => ({ t: Date.parse(item.t), v: item.n })) || [];
@@ -484,8 +453,7 @@ export function renderAiPage() {
   if (page().hidden) return;
   if (!built) build();
   renderMethods(page());
-  renderSummary();
-  if (!page().querySelector(".tw-shared").open) return;
+  renderHeader();
   renderControl();
   renderCharts();
   renderForecastCards();
