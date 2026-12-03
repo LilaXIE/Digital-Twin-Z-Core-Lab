@@ -176,6 +176,97 @@ export function methodsText() {
   const index = { zh: 0, "zh-Hant": 1, en: 2 }[getLang()] ?? 2;
   return Object.fromEntries(Object.entries(copy).map(([key, values]) => [key, values[index]]));
 }
+const primaryPapers = {
+  "balance": [
+    "Wang & Jin (1998)",
+    "CO₂-Based Occupancy Detection for On-Line Outdoor Air Flow Control",
+    "10.1177/1420326X9800700305"
+  ],
+  "field": [
+    "Sun, Wang & Ma (2011)",
+    "In-situ implementation and validation of a CO₂-based adaptive demand-controlled ventilation strategy in a multi-zone office building",
+    "10.1016/j.buildenv.2010.07.008"
+  ],
+  "trade": [
+    "Li & Wang (2020)",
+    "A multi-agent based distributed approach for optimal control of multi-zone ventilation systems considering indoor air quality and energy use",
+    "10.1016/j.apenergy.2020.115371"
+  ],
+  "mpc": [
+    "Zhang et al. (2025)",
+    "Stochastic occupancy-integrated MPC for multi-objective optimal built environment control",
+    "10.1007/s12273-025-1300-4"
+  ]
+};
+const policyReferences = {
+  "fixed": [
+    [
+      "balance",
+      "论文用恒定新风量作对照，比较人数变化时各策略的空气质量和能耗。ZB202 沿用这一对照设计，固定本站假设的既有风量，让四个方案使用同一条人数轨迹。",
+      "論文以固定新風量作對照，比較人數變化時各策略的空氣質素及能耗。ZB202 沿用此設計，固定本站假設的現有風量，四個方案採用同一條人數軌跡。",
+      "The study compared ventilation strategies against constant outdoor airflow under varying occupancy. ZB202 holds the site's assumed existing flow constant and uses the same occupancy trajectory across policies."
+    ],
+    [
+      "trade",
+      "论文把室内空气质量和通风能耗同时列为评价目标。本站用 CO₂ 峰值、超限分钟数和估算节电量比较各方案，固定风量提供节能计算的参照。",
+      "論文同時考慮室內空氣質素及通風能耗。本站以 CO₂ 峰值、超限分鐘數及估算節電量比較方案，並以固定風量作為計算節能的參照。",
+      "The study evaluates air quality alongside ventilation energy. ZB202 uses peak CO₂, minutes above the limit and estimated electricity savings, with fixed flow as the energy reference."
+    ]
+  ],
+  "feedback": [
+    [
+      "field",
+      "论文在香港办公楼利用 CO₂ 动态估计占用需求并调整多区通风。本站借鉴按需求调风的原则，在单房间内每 10 分钟按模拟 CO₂ 调整一次风量。",
+      "論文在香港辦公樓利用 CO₂ 動態估計佔用需求並調節多區通風。本站採用按需調風的原則，在單一房間內每 10 分鐘按模擬 CO₂ 調整風量。",
+      "The field study used CO₂-based occupancy detection to adapt multizone ventilation in a Hong Kong office. ZB202 adapts demand-responsive airflow to one room, updating flow from simulated CO₂ every ten minutes."
+    ],
+    [
+      "balance",
+      "论文将两种 CO₂ 按需策略与恒定风量放在同一情景中比较。本站沿用该比较方法，目标浓度至限值之间的线性增风规则由本项目设定。",
+      "論文在相同情境下比較兩種 CO₂ 按需策略與固定風量。本站沿用該比較方法，並自行設定目標濃度至限值之間的線性增風規則。",
+      "The paper compared two CO₂-responsive strategies with constant flow under matched conditions. ZB202 uses that comparison design and defines its own linear airflow ramp between the target and limit."
+    ]
+  ],
+  "planned": [
+    [
+      "mpc",
+      "论文把未来人数带来的 CO₂ 排放纳入预测控制。本站用预计人数和会议日程生成新风计划，再用这份已发布的计划推演浓度，检验临时增员后的余量。",
+      "論文將未來人數帶來的 CO₂ 排放納入預測控制。本站以預計人數和會議日程產生新風計劃，再按已發出的計劃推算濃度，檢驗臨時增員後的餘量。",
+      "The study models occupancy-dependent CO₂ generation in predictive control. ZB202 uses anticipated occupancy and meetings to plan airflow, then tests that issued schedule against unexpected arrivals."
+    ],
+    [
+      "trade",
+      "论文研究如何在满足空气质量要求的同时降低通风能耗。本站将这一目标用于单区风量排程，在 CO₂ 约束下选择风量，并考虑风阀频繁动作的代价。",
+      "論文研究如何在滿足空氣質素要求的同時降低通風能耗。本站將此目標用於單區風量排程，在 CO₂ 約束下選擇風量，並考慮風閥頻繁動作的代價。",
+      "The paper optimises ventilation for both air quality and energy use. ZB202 applies that objective to a single-zone schedule, choosing airflow under a CO₂ constraint and accounting for changes in damper position."
+    ]
+  ],
+  "hybrid": [
+    [
+      "balance",
+      "论文利用浓度动态和新风量反推占用人数。本站将近期 CO₂ 变化和假设风量换算为等效排放人数，用于修正短时负荷，并显示风量假设对估计的影响。",
+      "論文利用濃度變化及新風量反推佔用人數。本站以近期 CO₂ 變化及假設風量估計等效排放人數，用以修正短時負荷，並顯示風量假設的影響。",
+      "The paper infers occupancy from CO₂ dynamics and outdoor airflow. ZB202 uses recent CO₂ changes and assumed flow to estimate equivalent occupancy, correct near-term load and show sensitivity to the airflow assumption."
+    ],
+    [
+      "mpc",
+      "论文将人数不确定性纳入预测控制。本站据此检验额外负荷下的 CO₂ 轨迹，再选择满足目标的风量。每 10 分钟向前看 30 分钟，以及用本站预测误差的第 90 百分位留出裕量，均为项目设计。",
+      "論文將人數不確定性納入預測控制。本站據此檢驗額外負荷下的 CO₂ 軌跡，再選擇符合目標的風量。每 10 分鐘向前看 30 分鐘，以及按本站預測誤差的第 90 百分位預留餘量，均為項目設計。",
+      "The study incorporates occupancy uncertainty into predictive control. ZB202 checks CO₂ under excess load before selecting airflow. The ten-minute update, thirty-minute look-ahead and allowance based on the site's 90th-percentile forecast error are project design choices."
+    ]
+  ]
+};
+
+function policyEvidence(policy) {
+  const language = { zh: 0, "zh-Hant": 1, en: 2 }[getLang()] ?? 2;
+  const heading = ["本方案主要参考论文与具体借鉴", "本方案主要參考論文與具體借鑑", "Key papers and their use in this policy"][language];
+  const items = policyReferences[policy].map(([key, ...notes]) => {
+    const [authors, title, doi] = primaryPapers[key];
+    return `<li><a href="https://doi.org/${doi}" target="_blank" rel="noopener noreferrer">${escapeHtml(authors)} · ${escapeHtml(title)}</a><p>${escapeHtml(notes[language])}</p></li>`;
+  });
+  return `<h3>${heading}</h3><ul>${items.join("")}</ul>`;
+}
+
 const sources = [
   ["Wang & Jin (1998) · Dynamic occupancy detection", "https://doi.org/10.1177/1420326X9800700305"],
   [
@@ -434,7 +525,7 @@ export function renderMethods(root) {
       <h3>${s.outcome}</h3><p>${s.simulated} · ${result}</p>
       <p>${s.predictions} · ${s.boosted} · ${scoring.map(h => h.minutes + " min MAE " + fmt(h.mae.boosted, 1) + " ppm").join(" / ")}</p>
       <p>${s.validation} ${s.simulationOnly}</p>
-      <details><summary>${s.evidence}</summary><p>${s.forecastReport}</p>
+      <details><summary>${s.evidence}</summary>${policyEvidence(activePolicy)}<p>${s.forecastReport}</p>
       <p>${s.predictions} · ${s.period} ${archive.folds[0].from} – ${archive.folds.at(-1).to}</p><p>${s.forecastNote}</p>${evidence}
       ${activePolicy === "hybrid" ? "<p>" + s.loadNote + "</p>" + blendTables : ""}
       <ul>${sources.map(([title,url]) => '<li><a target="_blank" rel="noopener noreferrer" href="' + url + '">' + escapeHtml(title) + '</a></li>').join("")}</ul></details>`;
