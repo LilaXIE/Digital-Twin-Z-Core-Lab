@@ -34,7 +34,7 @@ function build() {
   page().innerHTML = `<div class="tw-ai-inner">
     <header class="tw-ai-top">
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("back"))}">${icon("ph-arrow-left")}</button>
-      <div><p data-part="eyebrow"></p><h1 id="ai-page-title" tabindex="-1"></h1></div>
+      <div><p data-part="eyebrow"></p><h1 id="ai-page-title"></h1></div>
       <span class="tw-pill tw-ai-connection" data-part="connection"></span>
       <button type="button" class="tw-icon-button" data-action="expand" aria-label="${escapeHtml(t("expand"))}" title="${escapeHtml(t("expand"))}">${icon("ph-arrows-out-simple")}</button>
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
@@ -176,8 +176,7 @@ function renderCharts() {
   // The axis covers the hours that actually have recommendations, and the subtitle says how many.
   const firstT = entries.length ? Date.parse(entries[0].t) : Date.now();
   const airStart = Math.max(Date.now() - 24 * 3600000, firstT);
-  const airHours = Math.max(1, Math.round((Date.now() - airStart) / 3600000));
-  root.querySelector('[data-part="air-sub"]').textContent = name + " · " + (row ? s.flowPlan + " " + number(row.duration) + " min" : s.waiting) + " · " + t("airflowSubHours", { h: airHours });
+  root.querySelector('[data-part="air-sub"]').textContent = name + " · " + (row ? s.flowPlan + " " + number(row.duration) + " min" : s.waiting);
   root.querySelector('[data-part="air-legend"]').innerHTML = legend(airSeries);
   lineChart(root.querySelector('[data-part="air-chart"]'), { label: t("airflowChart"), unit: "L/s", series: airSeries, xMin: Math.min(airStart, nowT), xMax: Math.max(Date.now(), plan.at(-1)?.t || nowT), yMin: 0, emptyText: t("noData") });
   table(root.querySelector('[data-part="air-table"]'), [t("time"), `${t("recommendedLps")} (L/s)`, "%", `${t("baselineLps")} (L/s)`], [...entries.map((e) => [dateTime(Date.parse(e.t)), e.recommendedLps, e.damperPct, e.baselineLps]), ...plan.map(p => [dateTime(p.t), number(p.v,1), "—", rec.assumptions.existingLps])]);
@@ -548,7 +547,7 @@ export function openAiPage() {
     page().style.viewTransitionName = "ai-surface";
     renderAiPage();
     updateViewInset();
-    page().querySelector("#ai-page-title")?.focus({ preventScroll: true });
+    page().querySelector('[data-action="close"]')?.focus({ preventScroll: true });
   };
   if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(show).ready.catch(() => {}); // a quick second tap skips the transition
   else show();

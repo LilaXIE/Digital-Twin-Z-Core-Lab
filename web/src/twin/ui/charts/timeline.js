@@ -1,10 +1,10 @@
 // One chart component for every trend in the app: environment timeline, sensor trends, energy,
 // and the AI page. History, AI forecast, limit lines, "now" line, meeting bands, replay cursor.
-// Data gaps stay gaps. Hover (or press and drag on touch) to read exact times and values.
+// Data gaps stay gaps.
 import { escapeHtml } from "../dom.js";
-import { t, dateTime, clockTime, locale } from "../../i18n.js";
+import { t, clockTime, locale } from "../../i18n.js";
 
-const tip = () => document.getElementById("chart-tip");
+
 
 function niceStep(raw) {
   const power = 10 ** Math.floor(Math.log10(raw || 1));
@@ -66,13 +66,13 @@ function blockScale(blocks, left, width, gutter) {
 }
 
 export function lineChart(container, spec) {
-  const width = Math.max(240, container.clientWidth || 320);
+  const width = Math.max(1, container.clientWidth || 320);
   const height = container.clientHeight || 160;
   // Margins scale with the interface's base size (1 rem), like the axis labels inside them.
   const k = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
   // Every chart names its unit above the value axis (yTitle overrides the unit; "" hides it).
   const yTitle = spec.yTitle ?? spec.unit ?? "";
-  const margin = { top: (yTitle ? 20 : 10) * k, right: (spec.rightMargin ?? (spec.series.some((s) => s.directLabel) || spec.refs?.length ? 70 : 10)) * k, bottom: 22 * k, left: 38 * k };
+  const margin = { top: (yTitle ? 34 : 12) * k, right: (spec.rightMargin ?? (spec.series.some((s) => s.directLabel) || spec.refs?.length ? 70 : 10)) * k, bottom: 22 * k, left: 49 * k };
   const plotW = width - margin.left - margin.right;
   const plotH = height - margin.top - margin.bottom;
   const all = spec.series.flatMap((series) => series.points.filter((point) => Number.isFinite(point.v)));
@@ -97,11 +97,12 @@ export function lineChart(container, spec) {
   const gutter = 14 * k;
   const scale = blocks ? blockScale(blocks, margin.left, plotW, gutter) : null;
   const x = scale ? scale.x : (time) => margin.left + ((time - xMin) / (xMax - xMin || 1)) * plotW;
-  const timeAt = scale ? scale.time : (px) => xMin + ((px - margin.left) / plotW) * (xMax - xMin);
   const y = (value) => margin.top + (1 - (value - yMin) / (yMax - yMin)) * plotH;
 
   const ticksY = [];
-  for (let value = yMin; value <= yMax + 1e-9; value += step) ticksY.push(value);
+  for (let value = yMin; value <= yMax + 1e-9; value += step) {
+    if (!ticksY.length || Math.abs(y(value) - y(ticksY.at(-1))) >= 17 * k) ticksY.push(value);
+  }
   const hour = 3600000;
   const span = (xMax - xMin) / hour;
   const xStep = span > 72 ? 24 * hour : span > 18 ? 6 * hour : span > 8 ? 2 * hour : span > 3 ? hour : 30 * 60000;
@@ -109,7 +110,9 @@ export function lineChart(container, spec) {
   // Align ticks to Hong Kong time.
   const hk = 8 * hour;
   const dayLabel = (time) => new Date(time).toLocaleDateString(locale(), { month: "numeric", day: "numeric", timeZone: "Asia/Hong_Kong" });
-  if (!blocks) for (let tick = Math.ceil((xMin + hk) / xStep) * xStep - hk; tick <= xMax; tick += xStep) ticksX.push(tick);
+  if (!blocks) for (let tick = Math.ceil((xMin + hk) / xStep) * xStep - hk; tick <= xMax; tick += xStep) {
+    if (!ticksX.length || x(tick) - x(ticksX.at(-1)) >= 50 * k) ticksX.push(tick);
+  }
   const tickLabel = (tick) => (xStep >= 24 * hour ? dayLabel(tick) : clockTime(tick));
 
   const parts = [];
@@ -134,7 +137,7 @@ export function lineChart(container, spec) {
       if (right - left > 120 * k) blockLabels.push(`<text class="minor" x="${left}" y="${height - 5}" text-anchor="start">${clockTime(from)}</text><text class="minor" x="${right}" y="${height - 5}" text-anchor="end">${clockTime(to)}</text>`);
     });
   }
-  parts.push(`<g class="axis">${ticksY.map((v) => `<text x="${margin.left - 6}" y="${y(v) + 3.5}" text-anchor="end">${spec.tickFormat ? escapeHtml(spec.tickFormat(v)) : fmt(v, digits)}</text>`).join("")}${ticksX.map((tick) => `<text x="${x(tick)}" y="${height - 5}" text-anchor="middle">${tickLabel(tick)}</text>`).join("")}${blockLabels.join("")}${yTitle ? `<text class="axis-title" x="${margin.left - 6}" y="${margin.top - 8 * k}" text-anchor="end">${escapeHtml(yTitle)}</text>` : ""}</g>`);
+  parts.push(`<g class="axis">${ticksY.map((v) => `<text x="${margin.left - 6}" y="${y(v) + 3.5}" text-anchor="end">${spec.tickFormat ? escapeHtml(spec.tickFormat(v)) : fmt(v, digits)}</text>`).join("")}${ticksX.map((tick) => `<text x="${Math.max(22 * k, Math.min(width - 22 * k, x(tick)))}" y="${height - 5}" text-anchor="middle">${tickLabel(tick)}</text>`).join("")}${blockLabels.join("")}${yTitle ? `<text class="axis-title" x="${margin.left}" y="${13 * k}" text-anchor="start">${escapeHtml(yTitle)}</text>` : ""}</g>`);
   for (const ref of spec.refs || []) {
     if (ref.v < yMin || ref.v > yMax) continue;
     parts.push(`<line class="ref" x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(ref.v)}" y2="${y(ref.v)}" stroke="${ref.color}"></line><text class="ref-label" x="${margin.left + plotW + 4}" y="${y(ref.v) + 3.5}" fill="${ref.color}">${escapeHtml(ref.label)}</text>`);
@@ -189,8 +192,6 @@ export function lineChart(container, spec) {
   if (Number.isFinite(spec.cursorT) && spec.cursorT >= xMin && spec.cursorT <= xMax) {
     parts.push(`<line x1="${x(spec.cursorT)}" x2="${x(spec.cursorT)}" y1="${margin.top}" y2="${margin.top + plotH}" stroke="var(--replay)" stroke-width="2"></line>`);
   }
-  parts.push(`<line class="crosshair" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotH}" visibility="hidden"></line><g class="dots"></g>`);
-  parts.push(`<rect class="hit" x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}" fill="transparent" tabindex="0" aria-label="${escapeHtml(spec.label || "")}"></rect>`);
   container.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(spec.label || "")}">${parts.join("")}</svg>`;
   // The lines draw themselves the first time a chart shows something (or shows something new),
   // not on every data refresh.
@@ -202,53 +203,7 @@ export function lineChart(container, spec) {
     container._enterTimer = setTimeout(() => container.classList.remove("is-entering"), 1300);
   }
 
-  const svg = container.querySelector("svg");
-  const crosshair = svg.querySelector(".crosshair");
-  const dots = svg.querySelector(".dots");
-  const times = [...new Set(all.map((p) => p.t))].sort((a, b) => a - b);
-  const show = (clientX, clientY) => {
-    const box = svg.getBoundingClientRect();
-    const tAt = timeAt((clientX - box.left) * (width / box.width));
-    let nearest = times[0];
-    for (const time of times) if (Math.abs(time - tAt) < Math.abs(nearest - tAt)) nearest = time;
-    crosshair.setAttribute("x1", x(nearest));
-    crosshair.setAttribute("x2", x(nearest));
-    crosshair.setAttribute("visibility", "visible");
-    const element = tip();
-    element.replaceChildren();
-    const heading = document.createElement("time");
-    heading.textContent = dateTime(nearest);
-    element.append(heading);
-    dots.innerHTML = "";
-    const tolerance = (xMax - xMin) / 40;
-    for (const series of spec.series) {
-      let point = null;
-      for (const item of series.points) if (Number.isFinite(item.v) && (!point || Math.abs(item.t - nearest) < Math.abs(point.t - nearest))) point = item;
-      if (!point || Math.abs(point.t - nearest) > tolerance) continue;
-      dots.insertAdjacentHTML("beforeend", `<circle cx="${x(point.t)}" cy="${y(point.v)}" r="3.5" fill="${series.color}"></circle>`);
-      const row = document.createElement("div");
-      const key = document.createElement("i");
-      key.style.color = series.color;
-      const value = document.createElement("b");
-      value.textContent = series.format ? series.format(point) : `${fmt(point.v, series.digits ?? digits)} ${spec.unit || ""}`;
-      const label = document.createElement("span");
-      label.textContent = series.label;
-      row.append(key, value, label);
-      element.append(row);
-    }
-    element.hidden = false;
-    const tipBox = element.getBoundingClientRect();
-    element.style.left = `${Math.min(window.innerWidth - tipBox.width - 8, clientX + 14)}px`;
-    element.style.top = `${Math.max(8, clientY - tipBox.height - 12)}px`;
-  };
-  const hide = () => { tip().hidden = true; crosshair.setAttribute("visibility", "hidden"); dots.innerHTML = ""; };
-  const hit = svg.querySelector(".hit");
-  hit.addEventListener("pointermove", (event) => { if (event.pointerType !== "touch" || hit.hasPointerCapture(event.pointerId)) show(event.clientX, event.clientY); });
-  hit.addEventListener("pointerdown", (event) => { if (event.pointerType === "touch") { hit.setPointerCapture(event.pointerId); show(event.clientX, event.clientY); } });
-  hit.addEventListener("pointerup", (event) => { if (event.pointerType === "touch") hide(); });
-  hit.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch") hide(); });
-  hit.addEventListener("focus", () => { const box = svg.getBoundingClientRect(); show(box.left + box.width * 0.85, box.top + 20); });
-  hit.addEventListener("blur", hide);
+
 }
 
 export function legend(items) {

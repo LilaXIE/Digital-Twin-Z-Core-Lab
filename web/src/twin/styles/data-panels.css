@@ -123,3 +123,12 @@
 .tw-table-view th.is-group { text-align: center; color: var(--text-2); }
 .tw-table-view td.is-chosen { font-weight: 600; color: var(--text); }
 .tw-table-view .tw-basis { margin-top: 0.625rem; font-size: var(--fs-caption); color: var(--text-2); }
+
+/* Shared chart layout for the overview, room, energy, device and strategy views. */
+.tw-chart {min-width:0;max-width:100%;}
+.tw-chart svg[role="img"] {cursor:default;}
+.tw-legend {row-gap:.4rem;line-height:1.45;max-width:100%;}
+.tw-legend li {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.tw-legend i {flex:none;}
+.tw-legend + .tw-chart, :has(> .tw-legend) + .tw-chart {margin-top:.65rem;}
+.tw-panel :is(h2,h3,p,th,td), .tw-card :is(h2,h3,p,th,td) {overflow-wrap:anywhere;}
