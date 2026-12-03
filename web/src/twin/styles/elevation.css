@@ -321,3 +321,20 @@ body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var
 .tw-ask-orb { padding: 0; }
 .tw-ask-orb svg { display: block; width: 72%; height: 72%; fill: white; }
 .tw-msg.is-user p { color: var(--layer-card); }
+
+#dock-left #indoor-card .tw-hero-side {
+  flex-direction: row;
+  align-items: baseline;
+  gap: .5rem;
+  white-space: nowrap;
+}
+#indoor-card .tw-hero-side :is(.tw-hero-label, .tw-pill) {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+#indoor-card .tw-card-stats {
+  grid-template-columns: repeat(3, minmax(0, max-content));
+  justify-content: space-evenly;
+}
+#indoor-card .tw-stat { justify-items: start; text-align: start; }

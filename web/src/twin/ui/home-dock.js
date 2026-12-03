@@ -80,7 +80,7 @@ function renderIndoor() {
   // The last 24 hours with time and ppm axes; during replay a cursor marks the replayed moment.
   const sparkHost = card.querySelector('[data-part="spark"]');
   sparkHost.hidden = !hasCo2 || points.length < 2;
-  if (!sparkHost.hidden) miniChart(sparkHost, points, { label: "CO₂", unit: "ppm", limit: thresholds.co2.goodBelow, cursorT: ui.replay?.t ?? null, xMin: cutoff, xMax: ui.replay ? ui.replay.stop : Date.now(), minSpan: 80 });
+  if (!sparkHost.hidden) miniChart(sparkHost, points, { insetAxisLabels: true, label: "CO₂", unit: "ppm", limit: thresholds.co2.goodBelow, cursorT: ui.replay?.t ?? null, xMin: cutoff, xMax: ui.replay ? ui.replay.stop : Date.now(), minSpan: 80 });
   card.querySelector('[data-part="caption"]').textContent = [points.length > 1 ? t("last24h") : "", co2.sources ? t("sensorsMedian", { n: co2.sources }) : "", co2.excluded ? t("sensorsExcluded", { n: co2.excluded }) : ""].filter(Boolean).join(" · ");
   card.querySelector('[data-action="replay"]').hidden = Boolean(ui.replay) || points.length < 2;
 

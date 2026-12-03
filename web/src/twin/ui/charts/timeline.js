@@ -73,7 +73,7 @@ export function lineChart(container, spec) {
   const k = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
   // Every chart names its unit above the value axis (yTitle overrides the unit; "" hides it).
   const yTitle = spec.yTitle ?? spec.unit ?? "";
-  const margin = { top: (yTitle ? 34 : 12) * k, right: (spec.rightMargin ?? (spec.series.some((s) => s.directLabel) || spec.refs?.length ? 70 : 10)) * k, bottom: 22 * k, left: 49 * k };
+  const margin = { top: (yTitle ? 34 : 12) * k, right: (spec.rightMargin ?? (spec.series.some((s) => s.directLabel) || spec.refs?.length ? 70 : 10)) * k, bottom: 22 * k, left: (spec.insetAxisLabels ? 2 : 49) * k };
   const plotW = width - margin.left - margin.right;
   const plotH = height - margin.top - margin.bottom;
   const all = spec.series.flatMap((series) => series.points.filter((point) => Number.isFinite(point.v)));
@@ -138,10 +138,10 @@ export function lineChart(container, spec) {
       if (right - left > 120 * k) blockLabels.push(`<text class="minor" x="${left + 3 * k}" y="${height - 5}" text-anchor="start">${clockTime(from)}</text><text class="minor" x="${right - 3 * k}" y="${height - 5}" text-anchor="end">${clockTime(to)}</text>`);
     });
   }
-  parts.push(`<g class="axis">${ticksY.map((v) => `<text x="${margin.left - 6}" y="${y(v) + 3.5}" text-anchor="end">${spec.tickFormat ? escapeHtml(spec.tickFormat(v)) : fmt(v, digits)}</text>`).join("")}${ticksX.map((tick) => `<text x="${Math.max(22 * k, Math.min(width - 22 * k, x(tick)))}" y="${height - 5}" text-anchor="middle">${tickLabel(tick)}</text>`).join("")}${blockLabels.join("")}${yTitle ? `<text class="axis-title" x="${margin.left}" y="${13 * k}" text-anchor="start">${escapeHtml(yTitle)}</text>` : ""}</g>`);
+  parts.push(`<g class="axis">${ticksY.map((v) => `<text x="${spec.insetAxisLabels ? margin.left + 3 * k : margin.left - 6}" y="${spec.insetAxisLabels ? y(v) - 3 * k : y(v) + 3.5}" text-anchor="${spec.insetAxisLabels ? "start" : "end"}">${spec.tickFormat ? escapeHtml(spec.tickFormat(v)) : fmt(v, digits)}</text>`).join("")}${ticksX.map((tick) => `<text x="${Math.max(22 * k, Math.min(width - 22 * k, x(tick)))}" y="${height - 5}" text-anchor="middle">${tickLabel(tick)}</text>`).join("")}${blockLabels.join("")}${yTitle ? `<text class="axis-title" x="${margin.left}" y="${13 * k}" text-anchor="start">${escapeHtml(yTitle)}</text>` : ""}</g>`);
   for (const ref of spec.refs || []) {
     if (ref.v < yMin || ref.v > yMax) continue;
-    parts.push(`<line class="ref" x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(ref.v)}" y2="${y(ref.v)}" stroke="${ref.color}"></line><text class="ref-label" x="${margin.left + plotW + 4}" y="${y(ref.v) + 3.5}" fill="${ref.color}">${escapeHtml(ref.label)}</text>`);
+    parts.push(`<line class="ref" x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(ref.v)}" y2="${y(ref.v)}" stroke="${ref.color}"></line><text class="ref-label" x="${margin.left + plotW + (spec.insetAxisLabels ? -3 : 4)}" text-anchor="${spec.insetAxisLabels ? "end" : "start"}" y="${y(ref.v) + (spec.insetAxisLabels ? -3 : 3.5)}" fill="${ref.color}">${escapeHtml(ref.label)}</text>`);
   }
   if (spec.nowT && spec.nowT >= xMin && spec.nowT <= xMax) {
     parts.push(`<line class="now" x1="${x(spec.nowT)}" x2="${x(spec.nowT)}" y1="${margin.top}" y2="${margin.top + plotH}"></line><text class="band-label" x="${x(spec.nowT) + 3}" y="${margin.top + plotH - 4}">${escapeHtml(t("nowLine"))}</text>`);
@@ -263,10 +263,10 @@ export const cssVar = (name) => getComputedStyle(document.documentElement).getPr
 
 // A compact trend for cards and popovers: one series with its time axis, value axis and unit, and an
 // optional limit line (e.g. CO₂ 800 ppm). Replaces the old axis-less sparklines.
-export function miniChart(container, points, { label = "", unit = "", limit = null, digits = 0, cursorT = null, xMin, xMax, minSpan } = {}) {
+export function miniChart(container, points, { label = "", unit = "", limit = null, digits = 0, cursorT = null, xMin, xMax, minSpan, insetAxisLabels = false } = {}) {
   if (!container) return;
   lineChart(container, {
-    label, unit, rightMargin: limit !== null ? 34 : 10, xMin, xMax, cursorT, minSpan,
+    label, unit, insetAxisLabels, rightMargin: insetAxisLabels ? 2 : limit !== null ? 34 : 10, xMin, xMax, cursorT, minSpan,
     series: [{ label, color: cssVar("--series-1"), points, area: true, gapMs: 25 * 60000, digits }],
     refs: limit !== null ? [{ v: limit, label: String(limit), color: cssVar("--poor"), include: false }] : [],
   });
