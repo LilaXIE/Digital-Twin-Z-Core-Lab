@@ -202,14 +202,16 @@ function renderEnergy() {
     <p class="tw-caption" data-part="proof-note"></p>` : `<p class="tw-caption">${escapeHtml(t(review ? "proofNoHours" : "loading"))}</p>`;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("energySaved"))}</h2></div>
       <span class="tw-h3-actions"><button type="button" class="tw-button tw-button-small" data-action="savings-csv">${icon("ph-download-simple")}<span>CSV</span></button><button type="button" class="tw-button tw-button-small" data-action="report">${icon("ph-printer")}<span>${escapeHtml(t("weeklyReport"))}</span></button></span></header>
-    <h3>${name} · ${s.simulated}</h3><p>${row ? s.saving + " · " + number(fixed.volume - row.volume,1) + " m³ / " + number(row.duration) + " min" : s.waiting}</p>
-    ${savings ? `<p>${s.standardEnergy} · COP ${number(cop,1)} · ${t("savedCooling")} ${number(savings.coolingKwh,2)} kWh · ${t("savedElectric")} ${number(savings.electricKwh,2)} kWh</p>` : ""}
-    <h3>${s.siteHistory}</h3>${headline}
+    <p class="tw-key-reading">${s.simulated} · ${t("savedElectric")} <strong>${savings ? number(savings.electricKwh,2) + " kWh" : "—"}</strong>${row ? " / " + number(row.duration) + " min" : ""}</p>
+    <h3 class="tw-history-heading">${s.siteHistory}</h3>${headline}
+    <details class="tw-table-view" data-key="energy" ${openKeys(host).has("energy") ? "open" : ""}><summary>${s.energyDetails}</summary>
+    <p>${name} · ${row ? s.saving + " " + number(fixed.volume-row.volume,1) + " m³" : s.waiting}</p>
+    ${savings ? `<p>${s.standardEnergy} · COP ${number(cop,1)} · ${t("savedCooling")} ${number(savings.coolingKwh,2)} kWh</p>` : ""}
     <table class="tw-energy"><thead><tr><th></th><th>${escapeHtml(t("today"))}</th><th>${escapeHtml(weekLabel)}</th></tr></thead><tbody>
       <tr><th>${escapeHtml(t("savedAir"))}</th><td>${cell(energy?.savedTodayM3, "m³", 0)}</td><td>${cell(energy?.savedWeekM3, "m³", 0)}</td></tr>
       <tr><th>${escapeHtml(t("savedCooling"))}</th><td>${cell(energy?.savedTodayKwhCooling, "kWh", 1)}</td><td>${cell(energy?.savedWeekKwhCooling, "kWh", 1)}</td></tr>
       <tr><th>${term("power", t("savedElectric"))}</th><td>${cell(energy?.savedTodayKwhElectric, "kWh", 2)}</td><td>${cell(energy?.savedWeekKwhElectric, "kWh", 2)}</td></tr>
-    </tbody></table>`;
+    </tbody></table></details>`;
   host.querySelector('[data-action="savings-csv"]').addEventListener("click", () => exportSavingsCsv());
   host.querySelector('[data-action="report"]').addEventListener("click", () => void printWeeklyReport());
   const chart = host.querySelector('[data-part="proof-chart"]');
@@ -219,11 +221,11 @@ function renderEnergy() {
       { label: t("baselineSeries"), color: cssVar("--series-2"), points: toPoints("baselineKwh"), dashed: true, gapMs: 70 * 60000, digits: 2 },
       { label: t("recommendedSeries"), color: cssVar("--series-1"), points: toPoints("recommendedKwh"), gapMs: 70 * 60000, digits: 2 },
     ];
-    host.querySelector('[data-part="proof-legend"]').innerHTML = legend([...series, { label: t("proofShare"), color: cssVar("--good"), area: true }]);
+    host.querySelector('[data-part="proof-legend"]').innerHTML = legend([...series, { label: t("proofShare"), color: cssVar("--series-1"), area: true }]);
     // Only AHU working hours have a saving: the nights and weekends between them are cut out.
     lineChart(chart, {
       label: t("energySaved"), unit: "kWh", yTitle: t("proofUnit"), yMin: 0, rightMargin: 10, series, compressGapsMs: 3 * 3600000,
-      fillBetween: { from: 0, to: 1, color: cssVar("--good"), gapMs: 70 * 60000 },
+      fillBetween: { from: 0, to: 1, color: cssVar("--series-1"), gapMs: 70 * 60000 },
     });
     host.querySelector('[data-part="proof-note"]').textContent = t("dayBreak");
   }
@@ -244,7 +246,7 @@ function renderReview() {
   if (chart) {
     const points = review.points.map((p) => ({ t: Date.parse(p.t), actual: p.actual, predicted: p.predicted }));
     const series = [
-      { label: t("measured"), color: cssVar("--series-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 25 * 60000 },
+      { label: t("measured"), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 25 * 60000 },
       { label: t("reviewPredicted"), color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs: 25 * 60000 },
     ];
     host.querySelector('[data-part="review-legend"]').innerHTML = legend(series);
@@ -336,12 +338,11 @@ function renderForecast() {
   const quality = entry.quality || { grade: "none" };
   const facts = quality.grade === "none" ? "" : t("fcQualityFacts", { age: quality.ageMinutes, w: windowHours, pct: Math.round((quality.completeness ?? 0) * 100), n: quality.sensors ?? 1, total: quality.sensorsTotal ?? 1 });
   const generated = t("fcGenerated", { time: clockTime(state.generatedAt), date: dayDate(Date.parse(forecast.model?.trainedAt)), from: forecast.model?.dataFrom ?? "", to: forecast.model?.dataTo ?? "" });
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("fcTitle"))}</h2><p>${escapeHtml(t("fcSub", { w: windowHours }))}</p></div>
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("fcTitle"))}</h2></div>
       <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("fcRangeLabel"), "range", FORECAST_RANGES.map((hours) => [hours, t("fcRange", { h: hours })]), view.rangeHours)}</div></header>
-    <p class="tw-forecast-quality"><span class="tw-pill" data-level="${{ good: "good", fair: "caution", poor: "poor" }[quality.grade] || "offline"}">${escapeHtml(t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) }))}</span><span>${escapeHtml(t(`fcGradeNote_${quality.grade}`, { w: windowHours }))}${facts ? ` · ${escapeHtml(facts)}` : ""}</span></p>
     <div data-part="forecast-legend"></div>
     <div class="tw-chart" style="height:260px" data-part="forecast-chart"></div>
-    <p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(state.stale ? `${t("fcStale", { time: dateTime(state.generatedAt) })} · ${generated}` : generated)}</p>
+    <details class="tw-table-view" data-key="quality" ${open.has("quality") ? "open" : ""}><summary>${methodsText().chartDetails}</summary><p>${escapeHtml(t("fcSub", { w: windowHours }))}</p><p class="tw-forecast-quality"><span class="tw-pill" data-level="${{ good: "good", fair: "caution", poor: "poor" }[quality.grade] || "offline"}">${escapeHtml(t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) }))}</span><span>${escapeHtml(t(`fcGradeNote_${quality.grade}`, { w: windowHours }))}${facts ? ` · ${escapeHtml(facts)}` : ""}</span></p><p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(state.stale ? `${t("fcStale", { time: dateTime(state.generatedAt) })} · ${generated}` : generated)}</p></details>
     <details class="tw-table-view" data-key="points" ${open.has("points") ? "open" : ""}><summary>${escapeHtml(t("tableView"))}</summary><div class="tw-table-scroll" data-part="forecast-table"></div></details>`;
   bindSeg(host, "target", (value) => { view.target = value; });
   bindSeg(host, "range", (value) => { view.rangeHours = Number(value); });
@@ -352,22 +353,22 @@ function renderForecast() {
   const forecastColor = cssVar("--series-1");
   host.querySelector('[data-part="forecast-legend"]').innerHTML = legend([
     ...policyLines,
-    { label: t("measured"), color: cssVar("--series-3") },
+    { label: t("measured"), color: cssVar("--text-3") },
     { label: t("fcForecast"), color: forecastColor },
     { label: t("fcBands"), color: forecastColor, area: true },
     { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true },
   ]);
   fanChart(host.querySelector('[data-part="forecast-chart"]'), {
     label: `${t(view.target)} · ${t("fcTitle")}`, unit: entry.unit, digits: meta.digits, nowT: fan.nowT, xMin: fan.xMin, xMax: fan.xMax, minSpan: meta.minSpan, emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: t("nowLine"),
-    measured: { label: t("measured"), color: cssVar("--series-3"), points: fan.measured },
+    measured: { label: t("measured"), color: cssVar("--text-3"), points: fan.measured },
     forecast: { label: t("fcForecast"), color: forecastColor, points: fan.forecast, bandLabels: [95, 80, 50].map((p) => t("fcBand", { p })) },
     extra: [...policyLines, { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
-    refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: cssVar("--poor") }] : [],
+    refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: "#e576b4" }] : [],
   });
   const caption = document.createElement("p");
   caption.className = "tw-caption";
   caption.textContent = name + " · " + (view.target !== "co2" ? s.sharedTarget : row ? s.peak + " " + number(row.peak,1) + " ppm · " + s.over + " " + number(row.above) + " min" : s.waiting);
-  host.querySelector("header").after(caption);
+  host.querySelector('[data-key="quality"]').append(caption);
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
   const simulatedAt = (time) => {
     if (!row || view.target !== "co2") return [];
@@ -401,19 +402,19 @@ function renderAccuracy() {
   const stat = (label, value) => `<div><small>${escapeHtml(label)}</small><strong class="tw-num">${escapeHtml(value || "—")}</strong></div>`;
   const scoreCells = (score) => (score ? [error(score.mae), skillText(score.skill), percent(score.held80)] : ["", "", ""]);
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("accTitle"))}</h2><p>${escapeHtml(t("accSub", { name: t(view.target), backtest: backtestLabel }))}</p></div>
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("accTitle"))}</h2></div>
       <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("accLeadLabel"), "lead", TRACK_LEADS.map((minutes) => [minutes, t("accLead", { lead: leadText(minutes) })]), view.trackLead)}</div></header>
-    <p><strong>${name}</strong> · ${assessment}</p><p class="tw-caption">${s.errorScope}</p>
+
     <div class="tw-today-grid">${stat(t("accTileMae", { lead }), scores ? withUnit(scores.mae, meta.errorDigits, entry.unit) : "")}${stat(t("accTileSkill"), scores ? skillText(scores.skill) : "")}${stat(t("accTileHeld"), scores ? percent(scores.held80) : "")}</div>
-    <p class="tw-caption">${escapeHtml(scores ? t(row.live ? "accTilesLive" : "accTilesBacktest", { n: number(scores.samples) }) : t("reviewEmpty"))}</p>
     <div data-part="track-legend"></div>
     <div class="tw-chart" style="height:180px" data-part="track-chart"></div>
-    <p class="tw-caption">${escapeHtml(t("accTrackNote", { lead }))}</p>
+    <details class="tw-table-view" data-key="scores" ${open.has("scores") ? "open" : ""}><summary>${s.accuracyDetails}</summary>
+    <p>${escapeHtml(t("accSub", { name: t(view.target), backtest: backtestLabel }))}</p><p class="tw-caption">${escapeHtml(scores ? t(row.live ? "accTilesLive" : "accTilesBacktest", { n: number(scores.samples) }) : t("reviewEmpty"))}</p><p>${name} · ${assessment}</p><p class="tw-caption">${escapeHtml(t("accTrackNote", { lead }))}</p>
     <div class="tw-table-view tw-table-scroll"><table><thead>
       <tr><th rowspan="2">${escapeHtml(t("fcColLead"))}</th><th rowspan="2">${escapeHtml(t("accColChosen"))}</th><th colspan="3" class="is-group">${escapeHtml(backtestLabel)}</th><th colspan="3" class="is-group">${escapeHtml(t("accGroupLive"))}</th></tr>
       <tr>${[0, 1].map(() => `<th>${escapeHtml(`${t("accColMae")}${unitSuffix}`)}</th><th>${escapeHtml(t("accColSkill"))}</th><th>${escapeHtml(t("accColHeld"))}</th>`).join("")}</tr></thead>
       <tbody>${rows.map((item) => `<tr><td>${escapeHtml(leadText(item.minutes))}</td><td>${escapeHtml(item.level ? t(`fcLevel_${item.level}`) : "")}</td>${[...scoreCells(item.backtest), ...scoreCells(item.live)].map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-    <details class="tw-table-view" data-key="levels" ${open.has("levels") ? "open" : ""}><summary>${escapeHtml(t("accLevelsSummary"))}</summary>
+    </details><details class="tw-table-view" data-key="levels" ${open.has("levels") ? "open" : ""}><summary>${escapeHtml(t("accLevelsSummary"))}</summary>
       <p class="tw-caption">${escapeHtml(t("accLevelsNote"))}</p>
       <div class="tw-table-scroll"><table><thead><tr><th>${escapeHtml(`${t("fcColLead")}${unitSuffix}`)}</th>${FORECAST_LEVELS.map((level) => `<th>${escapeHtml(t(`fcLevel_${level}`))}</th>`).join("")}</tr></thead>
         <tbody>${rows.filter((item) => item.levels).map((item) => `<tr><td>${escapeHtml(leadText(item.minutes))}</td>${FORECAST_LEVELS.map((level) => `<td${item.level === level ? ' class="is-chosen"' : ""}>${escapeHtml(error(item.levels[level]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
@@ -423,7 +424,7 @@ function renderAccuracy() {
   bindSeg(host, "lead", (value) => { view.trackLead = Number(value); });
   const points = trackPoints(forecast, view.target, view.trackLead);
   const series = [
-    { label: t("measured"), color: cssVar("--series-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 70 * 60000, digits: meta.digits },
+    { label: t("measured"), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 70 * 60000, digits: meta.digits },
     { label: t("accTrackPredicted", { lead }), color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs: 70 * 60000, digits: meta.digits },
   ];
   host.querySelector('[data-part="track-legend"]').innerHTML = legend(series);
@@ -455,7 +456,7 @@ function renderAssumptions() {
     t("asEnergy", { cop: a.plantCop }),
     Number.isFinite(calibrated) ? t("asCalibrated", { date: dayDate(calibrated) }) : t("asUncalibrated"),
   ];
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("asTitle"))} · ${selectedScenario().name}</h2><p>${escapeHtml(t("asSub"))}</p></div></header><ul class="tw-basis">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("asTitle"))} · ${selectedScenario().name}</h2></div></header><details data-key="assumptions" ${openKeys(host).has("assumptions") ? "open" : ""}><summary>${methodsText().inputs}</summary><ul class="tw-basis">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>`;
 }
 
 // Internal mode only: shadow-mode record and control levels L0 / L1 / L2.

@@ -25,6 +25,9 @@ const copy = {
   saving: ["相对固定风量减少的新风", "相對定風量減少的新風", "Air volume saved against fixed flow"],
   roomInputs: ["预计人数是各方案的共同输入", "預計人數是各方案的共同輸入", "Expected occupancy is a shared policy input"],
   comparison: ["四种方案的累计新风量","四種方案的累計新風量","Outdoor-air volume by policy"],
+  chartDetails: ["图表与数据说明","圖表與數據說明","Chart and data details"],
+  energyDetails: ["计算条件与历史明细","計算條件與歷史明細","Calculation inputs and historical totals"],
+  accuracyDetails: ["回测样本与误差表","回測樣本與誤差表","Evaluation samples and errors"],
   rationale: ["方案思路", "方案思路", "Rationale"],
   window: ["共用环境预测将最近 6 小时的传感器数据按 10 分钟对齐，预测未来 10 分钟至 24 小时。", "共用環境預測將最近 6 小時的感測器資料按 10 分鐘對齊，預測未來 10 分鐘至 24 小時。", "The shared environmental forecast aligns the last six hours of readings to ten-minute intervals and predicts ten minutes to 24 hours ahead."],
   inputs: ["输入与计算", "輸入與計算", "Inputs and calculation"],
@@ -508,7 +511,6 @@ export function renderMethods(root) {
       <p>${s.window} ${cadence.length ? s.cadence + " · " + escapeHtml(cadence.join(", ")) : s.unknownCadence}</p>
       <h3>${s.outcome}</h3><p>${s.simulated} · ${result}</p>
       <p>${s.predictions} · ${s.boosted} · ${scoring.map(h => h.minutes + " min MAE " + fmt(h.mae.boosted, 1) + " ppm").join(" / ")}</p>
-      <p>${s.validation} ${s.simulationOnly}</p>
       <details><summary>${s.evidence}</summary>${policyEvidence(activePolicy)}<p>${s.forecastReport}</p>
       <p>${s.predictions} · ${s.period} ${archive.folds[0].from} – ${archive.folds.at(-1).to}</p><p>${s.forecastNote}</p>${evidence}
       ${activePolicy === "hybrid" ? "<p>" + s.loadNote + "</p>" + blendTables : ""}
@@ -524,8 +526,6 @@ export function renderMethods(root) {
     s.comfort +
     "</h3><p>" +
     s.comfortNote +
-    " " +
-    s.comfortBasis +
     "</p><p><strong>" +
     s.reference +
     " · " +
