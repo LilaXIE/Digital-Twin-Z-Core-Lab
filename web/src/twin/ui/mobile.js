@@ -71,7 +71,7 @@ export function renderMobile() {
     ${sensorCard()}
     <p class="tw-m-sentence">${escapeHtml(document.getElementById("sentence")?.textContent || "")}</p>
     <section class="tw-m-grid">${VALUES.map(valueTile).join("")}</section>
-    <section class="tw-m-card"><h2>${icon("ph-sparkle")}${escapeHtml(t("aiTitle"))}</h2>${aiHtml()}</section>
+    <section class="tw-m-card"><h2>${icon("ph-sparkle")}${escapeHtml(t("aiTitle"))}</h2>${aiHtml()}<a class="tw-button tw-button-small" href="#ai">${escapeHtml(t("aiTitle"))} ${icon("ph-arrow-right")}</a></section>
     ${points.length > 1 ? `<section class="tw-m-card"><h2>${icon("ph-chart-line")}CO₂ · ${escapeHtml(t("last24h"))}</h2><div class="tw-chart tw-m-chart" data-part="co2-chart"></div></section>` : ""}
     <section class="tw-m-card">${feedbackHtml()}</section>
     <section class="tw-m-card tw-today"><h2>${icon("ph-calendar-check")}${escapeHtml(t("todayTitle"))}</h2>${todayHtml(todaySummary())}</section>
