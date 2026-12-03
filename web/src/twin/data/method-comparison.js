@@ -1,5 +1,5 @@
 // Shadow scenarios share the occupancy path and the physical CO₂ transition used by the bridge.
-import { stepCo2 } from "../../../../scripts/strategy/co2-model.mjs";
+import { impliedOccupancy, stepCo2 } from "../../../../scripts/strategy/co2-model.mjs";
 
 const minute = 60000;
 const finite = Number.isFinite;
@@ -31,9 +31,7 @@ export function ventilationScenarios(rec) {
     !occupants.length ||
     occupants[0].t > start ||
     occupants.at(-1).t < start + duration * minute ||
-    !occupants.every(
-      (p, i) => finite(p.t) && finite(p.n) && p.n >= 0 && (!i || p.t > occupants[i - 1].t),
-    )
+    !occupants.every((p, i) => finite(p.t) && finite(p.n) && p.n >= 0 && (!i || p.t > occupants[i - 1].t))
   )
     return [];
   const config = { room: { volumeM3: a.volumeM3 }, co2: a };
@@ -73,9 +71,7 @@ export function ventilationScenarios(rec) {
     const fraction = Math.max(0, Math.min(1, (ppm - a.targetPpm) / (a.limitPpm - a.targetPpm)));
     return low + fraction * (a.maxLps - low);
   });
-  let lo = Math.max(
-    ...occupants.filter((p) => p.t < start + duration * minute).map((p) => minimum(p.n)),
-  );
+  let lo = Math.max(...occupants.filter((p) => p.t < start + duration * minute).map((p) => minimum(p.n)));
   let hi = a.maxLps;
   while (hi - lo > 0.25) {
     const q = (lo + hi) / 2;
@@ -84,6 +80,29 @@ export function ventilationScenarios(rec) {
   }
   const rows = [fixed, reactive, run("constant", () => hi)];
   if (hasPlan) rows.push(run("planned", (t) => at(plan, t).lps));
+  // Re-plan one constant action over the next 20 minutes, applying only its first ten.
+  rows.push(
+    run("receding", (t, ppm) => {
+      const span = Math.min(20, (start + duration * minute - t) / minute);
+      const loads = Array.from({ length: Math.ceil(span) }, (_, i) => at(occupants, t + i * minute).n);
+      const withinTarget = (flow) => {
+        let concentration = ppm;
+        return loads.every((people, i) => {
+          concentration = stepCo2(concentration, people, flow, 60 * Math.min(1, span - i), config);
+          return concentration <= a.targetPpm;
+        });
+      };
+      let lower = Math.max(...loads.map(minimum));
+      let upper = a.maxLps;
+      if (withinTarget(lower)) return lower;
+      while (upper - lower > 0.25) {
+        const mid = (lower + upper) / 2;
+        if (withinTarget(mid)) upper = mid;
+        else lower = mid;
+      }
+      return upper;
+    }),
+  );
   return rows;
 }
 
@@ -130,4 +149,91 @@ export function residualReview(track, lead, now, forecast, limit = 800) {
     adapted,
     adjusted: delta !== null && finite(forecast) ? forecast + delta : null,
   };
+}
+
+// Fit one bounded least-squares weight per horizon, using only resolved site observations.
+// Exact timestamps keep a gap from pairing a forecast with the wrong persistence reference.
+export function adaptiveBlend(track, lead, now, current, prediction, limit) {
+  const series = new Map();
+  for (const row of track || []) {
+    const time = Date.parse(row.t);
+    if (finite(time) && time <= now && finite(row.actual) && finite(row.predicted)) series.set(time, row);
+  }
+  const pairs = [];
+  for (const [time, row] of series) {
+    const origin = series.get(time - lead * minute);
+    if (origin) pairs.push({ time, observed: row.actual, base: origin.actual, ml: row.predicted });
+  }
+  function fit(issue) {
+    let n = 0,
+      cross = 0,
+      squares = 0;
+    for (const p of pairs) {
+      if (p.time > issue || p.time <= issue - 1440 * minute) continue;
+      const x = p.ml - p.base;
+      cross += x * (p.observed - p.base);
+      squares += x * x;
+      n++;
+    }
+    return n >= 8 && squares > 0 ? Math.max(0, Math.min(1, cross / squares)) : null;
+  }
+  const errors = [0, 0, 0],
+    misses = [0, 0, 0];
+  let n = 0,
+    positives = 0;
+  for (const p of pairs) {
+    const w = fit(p.time - lead * minute);
+    if (w === null) continue;
+    n++;
+    if (p.observed > limit) positives++;
+    [p.base, p.ml, p.base + w * (p.ml - p.base)].forEach((v, i) => {
+      errors[i] += Math.abs(v - p.observed);
+      if (p.observed > limit && v <= limit) misses[i]++;
+    });
+  }
+  const w = fit(now);
+  return {
+    n,
+    positives,
+    misses,
+    mae: errors.map((sum) => (n ? sum / n : null)),
+    w,
+    value: w !== null && finite(current) && finite(prediction) ? current + w * (prediction - current) : null,
+  };
+}
+
+export function comfortReference(previous, vote) {
+  const delta = { cold: 1, cool: 0.5, neutral: 0, warm: -0.5, hot: -1 }[vote];
+  return finite(delta) ? Math.min(26, Math.max(22, previous + delta)) : previous;
+}
+
+// Three overlapping 30-minute mass-balance estimates at ten-minute spacing.
+// The range describes sensitivity to assumed airflow, not statistical confidence.
+export function occupancySensitivity(history, rec, at) {
+  const a = rec?.assumptions;
+  if (
+    !a ||
+    rec.ahu?.running !== true ||
+    !(a.volumeM3 > 0 && a.generationLpsPerPerson > 0) ||
+    ![a.outdoorPpm, a.existingLps, a.maxLps].every(finite) ||
+    a.existingLps < 0 ||
+    a.maxLps < a.existingLps ||
+    !finite(at)
+  )
+    return null;
+  const observations = new Map((history || []).filter((p) => finite(p.v)).map((p) => [Date.parse(p.t), p.v]));
+  const config = { room: { volumeM3: a.volumeM3 }, co2: a };
+  const estimates = [];
+  for (const q of [0, a.existingLps, a.maxLps]) {
+    const values = [];
+    for (let i = 0; i < 3; i++) {
+      const end = at - i * 10 * minute;
+      const c0 = observations.get(end - 30 * minute),
+        c1 = observations.get(end);
+      if (!finite(c0) || !finite(c1)) return null;
+      values.push(Math.max(0, impliedOccupancy(c0, c1, q, 1800, config)));
+    }
+    estimates.push(values.sort((x, y) => x - y)[1]);
+  }
+  return { nominal: estimates[1], low: Math.min(...estimates), high: Math.max(...estimates) };
 }
