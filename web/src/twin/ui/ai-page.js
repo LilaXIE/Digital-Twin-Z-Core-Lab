@@ -212,12 +212,13 @@ function renderEnergy() {
     </div>
     <div data-part="proof-legend"></div>
     <div class="tw-chart" style="height:200px" data-part="proof-chart"></div>
-    <p class="tw-caption" data-part="proof-note"></p>` : `<p class="tw-caption">${escapeHtml(t(review ? "proofNoHours" : "loading"))}</p>`;
+    <p class="tw-caption" data-part="proof-note"></p>` : `<p class="tw-caption">${escapeHtml(t(review ? "proofNoHours" : data().kind === "live" && !data().connection.connected ? "disconnected" : "loading"))}</p>`;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("energySaved"))}</h2></div>
       <span class="tw-h3-actions"><button type="button" class="tw-button tw-button-small" data-action="savings-csv">${icon("ph-download-simple")}<span>CSV</span></button><button type="button" class="tw-button tw-button-small" data-action="report">${icon("ph-printer")}<span>${escapeHtml(t("weeklyReport"))}</span></button></span></header>
     <p class="tw-key-reading">${s.simulated} · ${t("savedElectric")} <strong>${savings ? number(savings.electricKwh,2) + " kWh" : "—"}</strong>${row ? " / " + number(row.duration) + " min" : ""}</p>
     <h3 class="tw-history-heading">${s.siteHistory}</h3>${headline}
     <details class="tw-table-view" data-key="energy" ${openKeys(host).has("energy") ? "open" : ""}><summary>${s.energyDetails}</summary>
+    ${Number.isFinite(Date.parse(review?.to)) ? `<p>${dateTime(Date.parse(review.from))} – ${dateTime(Date.parse(review.to))}</p>` : ""}
     <p>${name} · ${row ? s.saving + " " + number(fixed.volume-row.volume,1) + " m³" : s.waiting}</p>
     ${savings ? `<p>${s.standardEnergy} · COP ${number(cop,1)} · ${t("savedCooling")} ${number(savings.coolingKwh,2)} kWh</p>` : ""}
     <table class="tw-energy"><thead><tr><th></th><th>${escapeHtml(t("today"))}</th><th>${escapeHtml(weekLabel)}</th></tr></thead><tbody>
@@ -520,19 +521,35 @@ export function renderAiPage() {
   renderInternal();
 }
 
+// History is pulled separately from the pushed forecast and recommendation.
+let historyRequestedAt = 0;
+let requestedRecommendation;
+function refreshHistory(force = false) {
+  if (page().hidden || document.hidden) return;
+  const api = provider();
+  if (!api || (api.kind === "live" && !api.isOpen())) return;
+  const dataset = data();
+  const revision = dataset.recommendation?.generatedAt;
+  const interval = dataset.aiReview?.savings ? 60000 : 15000;
+  if (!force && revision === requestedRecommendation && Date.now() - historyRequestedAt < interval) return;
+  historyRequestedAt = Date.now();
+  requestedRecommendation = revision;
+  api.requestRecommendationHistory(24);
+  api.requestAiReview(7, 24);
+}
+
 // The card grows into the full page (shared-element View Transition) and shrinks back on close.
 export function openAiPage() {
   const card = document.getElementById("ai-card");
   const show = () => {
     card.style.viewTransitionName = "none";
     page().hidden = false;
+    refreshHistory(true);
     page().style.viewTransitionName = "ai-surface";
     renderAiPage();
     updateViewInset();
     page().querySelector('[data-action="close"]')?.focus({ preventScroll: true });
   };
-  provider().requestRecommendationHistory(24);
-  provider().requestAiReview?.(7, 24);
   if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(show).ready.catch(() => {}); // a quick second tap skips the transition
   else show();
 }
@@ -551,7 +568,19 @@ export function closeAiPage() {
 }
 
 export function initAiPage() {
-  on("data", (event) => { if (!page().hidden && (!event || ["recommendation", "rec-history", "ai-review", "forecast", "calendar", "connection", "dataset", "control-mode", "control"].includes(event.kind))) renderAiPage(); });
+  on("data", (event) => {
+    if (page().hidden) return;
+    const kind = event?.kind;
+    if (kind === "socket-open" || kind === "dataset") refreshHistory(true);
+    else if (kind === "recommendation") refreshHistory();
+    if (!kind || ["recommendation","rec-history","ai-review","forecast","calendar","connection","dataset","control-mode","control","device-health"].includes(kind)) renderAiPage();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !page().hidden) { refreshHistory(true); renderAiPage(); }
+  });
+  window.setInterval(() => {
+    if (!page().hidden && !document.hidden) { refreshHistory(); renderAiPage(); }
+  }, 15000);
   on("settings", () => { if (!page().hidden) { built = false; renderAiPage(); } });
   window.addEventListener("resize", () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => { if (!page().hidden) { renderMethods(page()); renderCharts(); renderForecastCards(); } }); });
 }
