@@ -320,7 +320,8 @@ body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var
 
 .tw-ask-orb { padding: 0; }
 .tw-ask-orb svg { display: block; width: 72%; height: 72%; fill: white; }
-.tw-msg.is-user p { color: var(--layer-card); }
+.tw-msg.is-user p { color: #fff; }
+#ai-card .tw-ai-meta:not(:has(span:not(:empty))) { display: none; }
 
 #dock-left #indoor-card .tw-hero-side {
   flex-direction: row;

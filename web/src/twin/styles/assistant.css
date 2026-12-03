@@ -34,7 +34,7 @@ body[data-view="home"][data-phase="ready"]:not([data-replay]):not([data-assistan
   position: absolute; left: 0; right: 0; bottom: calc(100% + 0.625rem); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.375rem;
   pointer-events: none;
 }
-.tw-ask-suggest .tw-chip { opacity: 0; translate: 0 0.5rem; scale: 0.94; transition: opacity 200ms ease, translate 0s 200ms, scale 0s 200ms; background: var(--layer-chrome); box-shadow: var(--elev-2); -webkit-backdrop-filter: blur(1rem); backdrop-filter: blur(1rem); }
+.tw-ask-suggest .tw-chip { opacity: 0; translate: 0 0.5rem; scale: 0.94; transition: opacity 200ms ease, translate 0s 200ms, scale 0s 200ms; background: var(--layer-chrome); box-shadow: none; }
 .tw-ask.is-open .tw-ask-suggest { pointer-events: auto; }
 .tw-ask.is-open .tw-ask-suggest .tw-chip { opacity: 1; translate: 0 0; scale: 1; transition: opacity 260ms ease calc(var(--i) * 45ms), translate 560ms var(--ease-jelly) calc(var(--i) * 45ms), scale 560ms var(--ease-jelly) calc(var(--i) * 45ms); }
 /* The reset-view button moves up so the two never overlap. */
