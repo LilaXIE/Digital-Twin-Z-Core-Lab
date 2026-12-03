@@ -176,3 +176,50 @@ body .tw-reading b,body .tw-reading strong {font-size:1.05rem;color:var(--text);
 body .tw-pill[data-level],body .tw-tile.is-main strong,body .tw-env-stat[data-level] strong {color:var(--text);}
 body[data-view="home"] .tw-dot[data-level="good"],body[data-view="home"] .tw-live i {background:var(--text-3);box-shadow:none;}
 body .tw-feedback-buttons button:hover,body .tw-stat:hover {background:transparent;text-decoration:underline;text-underline-offset:.2em;}
+
+/* The dock shares the scene canvas. Its transparent scrollport only handles very short windows. */
+:root:not([data-tier="narrow"]) body[data-view="home"]:not([data-showcase]) .tw-dock-left {
+  width:calc(clamp(19rem,23vw,24rem) + 2 * var(--dock-pad)); gap:.45rem;
+}
+body[data-view="home"] .tw-dock-left > .glass-thick,
+body[data-view="home"] .tw-dock-left > .glass-thick.is-lit {box-shadow:none;}
+:root:not([data-tier="narrow"]) body:not([data-showcase]) .tw-dock-left > :is(.tw-card,.tw-ai-card) {padding:.7rem .95rem;}
+:root:not([data-tier="narrow"]) body:not([data-showcase]) #ai-card {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.2rem .85rem;
+}
+#ai-card[hidden] {display:none!important;}
+:root:not([data-tier="narrow"]) #ai-card > header {grid-column:1/-1;}
+:root:not([data-tier="narrow"]) #ai-card .tw-ai-value {margin:0;line-height:1.1;}
+:root:not([data-tier="narrow"]) #ai-card .tw-ai-meta {margin:0;justify-content:flex-end;}
+:root:not([data-tier="narrow"]) #ai-card :is(.tw-ai-value-line,.tw-ai-reason,.tw-ai-note) {grid-column:1/-1;margin:.1rem 0 0;}
+:root:not([data-tier="narrow"]) body:not([data-showcase]) #indoor-card:not([hidden]) {
+  display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:center;column-gap:.6rem;
+}
+#indoor-card > :is(header,.tw-card-caption,.tw-card-stats,.tw-card-empty) {grid-column:1/-1;}
+#indoor-card .tw-card-spark.tw-chart {height:clamp(5.4rem,11vh,7rem);margin:0;}
+#indoor-card .tw-card-hero {flex-wrap:wrap;min-width:0;}
+.tw-dock-left .tw-stat {padding-block:.22rem;}
+.tw-dock-left .tw-card-caption,.tw-dock-left .tw-card-stats {margin-top:.32rem;}
+body[data-view="ai"] .tw-sentence {order:-1;max-width:100%;line-height:1.25;padding-block:.15rem;}
+body[data-view="ai"] .tw-center {gap:.22rem;}
+:root:not([data-tier="narrow"]) body[data-view="ai"] .tw-center {padding-top:.3rem;}
+:root:not([data-tier="narrow"]) .tw-ai-page:not(.is-full) {top:max(calc(var(--edge) + 3.75rem),var(--summary-bottom,0px));}
+.tw-ai-page:not(.is-full) .tw-policy-rail {
+  display:flex;align-items:center;gap:.45rem;justify-self:stretch;width:auto;max-height:none;
+  margin:var(--toolbar-height) var(--canvas-pad) 0;padding:.45rem .55rem;
+}
+.tw-ai-page:not(.is-full) .tw-policy-rail h2 {display:none;}
+.tw-ai-page:not(.is-full) .tw-policy-options {
+  display:flex;flex:1;min-width:0;overflow-x:auto;gap:.3rem;padding:.15rem;
+}
+.tw-ai-page:not(.is-full) .tw-policy-options button {
+  flex:1 0 5.6rem;width:auto;min-width:0;justify-content:center;font-size:.79rem;line-height:1.25;padding:.4rem .35rem;
+}
+.tw-ai-page:not(.is-full) .tw-policy-options button i {display:none;}
+.tw-ai-page:not(.is-full) .tw-policy-rail [data-action="method-report"] {
+  flex:none;width:auto;margin:0;font-size:.78rem;padding:.4rem;
+}
+.tw-ai-page:not(.is-full) .tw-analysis-grid {
+  --top-inset:calc(var(--toolbar-height) + var(--rail-height) + var(--ai-edge));
+  padding-inline:var(--canvas-pad);
+}

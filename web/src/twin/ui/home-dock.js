@@ -269,11 +269,14 @@ export function renderHomeDock() {
 // The docks start just below the identity card and the top-right actions, whatever their height.
 function trackTops() {
   const root = document.documentElement;
+  const center = $(".tw-center");
   const update = () => {
+    root.style.setProperty("--summary-bottom", Math.ceil(center.getBoundingClientRect().bottom + 8) + "px");
     root.style.setProperty("--dock-left-top", `${Math.round($("#identity").getBoundingClientRect().bottom + 12)}px`);
     root.style.setProperty("--dock-right-top", `${Math.round($(".tw-actions").getBoundingClientRect().bottom + 12)}px`);
   };
   const observer = new ResizeObserver(update);
+  observer.observe(center);
   observer.observe($("#identity"));
   observer.observe($(".tw-actions"));
   window.addEventListener("resize", update);
