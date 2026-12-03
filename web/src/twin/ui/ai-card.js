@@ -69,7 +69,7 @@ export function renderAiCard() {
   const s = methodsText();
   lps.parentElement.hidden = !row;
   if (row) rollNumber(lps, row.first, { digits: 1 });
-  card.querySelector('[data-part="damper"]').textContent = row ? s.simulated + " · " + row.duration + " min" : "";
+  card.querySelector('[data-part="damper"]').textContent = row ? s.simulated + " · " + formatNumber(row.duration, 0) + " min" : "";
   card.querySelector('[data-part="peak"]').textContent = row ? s.peak + " " + formatNumber(row.peak, 1) + " ppm" : "";
   card.querySelector('[data-part="reason"]').textContent = row ? s.hybrid : s.waiting;
   valueLine.hidden = !row;
