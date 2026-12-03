@@ -17,6 +17,8 @@ import { exportSavingsCsv, printWeeklyReport } from "./export.js";
 import { controlUnlocked, unlockControl } from "./sockets.js";
 import { updateViewInset } from "./panel.js";
 
+import { bindMethods, renderMethods, methodsText } from "./ventilation-methods.js";
+
 const page = () => document.getElementById("ai-page");
 let built = false;
 let resizeFrame = 0;
@@ -31,9 +33,11 @@ function build() {
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("back"))}">${icon("ph-arrow-left")}</button>
       <div><p data-part="eyebrow"></p><h1 id="ai-page-title"></h1></div>
       <span class="tw-pill tw-ai-connection" data-part="connection"></span>
+      <button type="button" class="tw-button tw-button-small tw-method-toggle" data-action="methods" aria-controls="tw-method-panel" aria-expanded="false">${icon("ph-sliders-horizontal")} ${escapeHtml(methodsText().button)}</button>
       <button type="button" class="tw-icon-button" data-action="expand" aria-label="${escapeHtml(t("expand"))}" title="${escapeHtml(t("expand"))}">${icon("ph-arrows-out-simple")}</button>
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
     </header>
+    <section class="tw-card tw-method-panel" id="tw-method-panel" hidden></section>
     <section class="tw-ai-summary" aria-live="polite" data-part="summary"></section>
     <section class="tw-card" data-part="forecast" hidden></section>
     <section class="tw-card" data-part="accuracy" hidden></section>
@@ -49,6 +53,7 @@ function build() {
     <section class="tw-card" data-part="control"></section>
     <section class="tw-card" data-part="calendar"></section>
     <section class="tw-card" data-part="internal" hidden></section>
+    <button class="tw-button" type="button" data-action="method-report" aria-controls="tw-method-panel">${icon("ph-book-open")} ${escapeHtml(methodsText().report)}</button>
   </div>`;
   page().querySelectorAll('[data-action="close"]').forEach((button) => button.addEventListener("click", () => setView("home")));
   page().querySelector('[data-action="expand"]').addEventListener("click", () => {
@@ -61,6 +66,7 @@ function build() {
     renderForecastCards();
     updateViewInset();
   });
+  bindMethods(page());
   built = true;
 }
 
@@ -474,6 +480,7 @@ function renderInternal() {
 export function renderAiPage() {
   if (page().hidden) return;
   if (!built) build();
+  renderMethods(page());
   renderSummary();
   renderControl();
   renderCharts();

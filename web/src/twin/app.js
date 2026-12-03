@@ -245,6 +245,8 @@ async function boot() {
   window.setInterval(() => requestHistory(true), 10 * 60000);
   window.setInterval(() => updateDaylight(), 10 * 60000);
 
+  if (readHash().view === "ai") setView("ai", { fromHash: true });
+
   // Portrait phones get the 2D page and never download the model; turning sideways loads it.
   if (phoneQuery.matches) {
     const later = () => { if (!phoneQuery.matches) { phoneQuery.removeEventListener("change", later); void startScene(); } };

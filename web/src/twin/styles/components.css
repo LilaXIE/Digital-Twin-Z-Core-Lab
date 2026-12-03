@@ -885,7 +885,7 @@ body.ui-entering .tw-dock-right { transform: translateX(0.875rem); opacity: 0; }
 
 /* ---------- Portrait phones: the 2D page (section B7) ---------- */
 .tw-mobile { display: none; }
-body[data-mobile] > :not(.tw-mobile):not(.tw-sky):not(script):not(.tw-popover):not(.tw-toast) { display: none !important; }
+body[data-mobile] > :not(.tw-mobile):not(.tw-ai-page):not(.tw-sky):not(script):not(.tw-popover):not(.tw-toast) { display: none !important; }
 body[data-mobile] .tw-mobile {
   display: grid; gap: 0.75rem; align-content: start; position: fixed; inset: 0; z-index: 5; overflow-y: auto;
   padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
@@ -966,3 +966,22 @@ body[data-mobile] .tw-mobile {
 .tw-device.is-pressed, .tw-stat.is-pressed { transform: scale(0.985); }
 .tw-reset-view.is-pressed { transform: translateX(-50%) scale(1.08); }
 @media (prefers-reduced-motion: reduce) { .is-pressed { transform: none !important; } }
+
+.tw-method-panel { overflow-wrap: anywhere; }
+.tw-method-panel[hidden] { display: none; }
+.tw-method-panel h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+.tw-method-panel p { line-height: 1.55; }
+.tw-method-panel details { margin-top: .8rem; }
+.tw-method-panel summary { cursor: pointer; font-weight: 550; }
+.tw-method-scroll { overflow-x: auto; }
+.tw-method-panel a { color: var(--text); text-decoration: underline; }
+@media (max-width: 620px) {
+  .tw-ai-top { flex-wrap: wrap; gap: .35rem; }
+  .tw-ai-top .tw-ai-connection { display: none; }
+  .tw-method-toggle { margin-left: auto; }
+  .tw-ai-top h1 { font-size: 1.05rem; }
+}
+
+body[data-mobile][data-view="ai"] .tw-mobile { display: none; }
+body[data-mobile] .tw-ai-page { inset: 0; width: 100%; z-index: 90; border-radius: 0; }
+body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }

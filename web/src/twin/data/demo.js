@@ -53,7 +53,7 @@ function demoRecommendation(dataset, t) {
       peakRecommended: Math.round(Math.max(room, room + (room > 720 ? 0 : 24))), peakBaseline: Math.round(room + 108),
       at30: { recommended: Math.round(room + 12), baseline: Math.round(room + 54) }, at60: { recommended: Math.round(room + 24), baseline: Math.round(room + 108) },
       exceedAt: null, average8h: Math.round(room - 20), average8hCoverageHours: 8 },
-    airflow: { recommendedLps: lps, recommendedDamperPct: damper, minLps: min, maxLps: 300, baselineLps: 90, baselineDamperPct: 30, atMax: lps >= 300, method: "dp", plan: [] },
+    airflow: { recommendedLps: lps, recommendedDamperPct: damper, minLps: min, maxLps: 300, baselineLps: 90, baselineDamperPct: 30, atMax: lps >= 300, method: "demo", plan: [{ t: iso(t), lps, damperPct: damper }] },
     assumptions: { basis: "forecast", forecastBand: 0.8, limitPpm: 800, targetPpm: 750, outdoorPpm: 440, volumeM3: 280, generationLpsPerPerson: 0.005, existingDamperPct: 30, existingLps: 90, maxLps: 300,
       minPerPersonLps: 2.5, minPerAreaLps: 0.3, floorAreaM2: 46.6, ahuSchedule: { weekday: [["08:00", "18:00"]], weekend: [] }, ahuScheduleSource: "inferred", ahuOffLps: 22, plantCop: 4.5, optimizer: "dp", calibratedAt: iso(t - 6 * 24 * HOUR) },
     meeting: { id: "demo", title: "Group meeting", start: iso(t + 35 * 60000), end: iso(t + 95 * 60000), people: 8 },
@@ -103,7 +103,7 @@ function demoForecast(t) {
       live.push({ minutes: lead, samples: 300, mae: round(mae * 0.95, 3), bias: 0, persistenceMae: round(persistence, 3), skill: round(1 - (mae * 0.95) / persistence, 3), held80: 0.81 });
     }
     const track = {};
-    for (const lead of [60, 180]) {
+    for (const lead of [30, 60, 180]) {
       track[lead] = [];
       for (let ms = now - 72 * HOUR; ms <= now; ms += 30 * 60000) {
         const actual = spec.at(ms);
