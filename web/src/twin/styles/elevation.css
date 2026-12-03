@@ -95,7 +95,7 @@
 .tw-search input, .tw-custom-hours input, .tw-calendar-form input, .tw-note-form textarea {
   border: 0; background: var(--wash-strong); box-shadow: none; transition: box-shadow 200ms ease, background 200ms ease;
 }
-.tw-search input:focus, .tw-custom-hours input:focus, .tw-note-form textarea:focus { outline: none; background: var(--surface-raised); box-shadow: 0 0 0 3px var(--brand-100); }
+.tw-search input:focus, .tw-custom-hours input:focus, .tw-note-form textarea:focus { outline: none; background: var(--surface-raised); box-shadow: inset 0 -1px 0 var(--text-3); }
 .tw-switch input:checked + span { background: var(--brand-2); }
 .tw-link { color: var(--brand-ink); }
 

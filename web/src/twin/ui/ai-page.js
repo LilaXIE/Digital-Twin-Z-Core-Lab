@@ -34,7 +34,7 @@ function build() {
   page().innerHTML = `<div class="tw-ai-inner">
     <header class="tw-ai-top">
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("back"))}">${icon("ph-arrow-left")}</button>
-      <div><p data-part="eyebrow"></p><h1 id="ai-page-title"></h1></div>
+      <div><p data-part="eyebrow"></p><h1 id="ai-page-title" tabindex="-1"></h1></div>
       <span class="tw-pill tw-ai-connection" data-part="connection"></span>
       <button type="button" class="tw-icon-button" data-action="expand" aria-label="${escapeHtml(t("expand"))}" title="${escapeHtml(t("expand"))}">${icon("ph-arrows-out-simple")}</button>
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
@@ -548,7 +548,7 @@ export function openAiPage() {
     page().style.viewTransitionName = "ai-surface";
     renderAiPage();
     updateViewInset();
-    page().querySelector('[data-action="close"]')?.focus({ preventScroll: true });
+    page().querySelector("#ai-page-title")?.focus({ preventScroll: true });
   };
   if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(show).ready.catch(() => {}); // a quick second tap skips the transition
   else show();
