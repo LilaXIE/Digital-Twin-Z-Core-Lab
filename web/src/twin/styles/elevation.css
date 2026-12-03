@@ -350,3 +350,18 @@ body[data-view="home"] #dock-right > .tw-card { padding: 1.015625rem 1.25rem 1.0
 @media (max-height: 879px) {
   body[data-view="home"] #dock-right > .tw-card { padding: .859375rem 1.09375rem .9375rem; }
 }
+
+body[data-view="home"] #ai-card:has(> .tw-ai-value:not(.tw-ai-off):not([hidden])) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: .65rem;
+}
+body[data-view="home"] #ai-card > header { grid-column: 1 / -1; }
+body[data-view="home"] #ai-card:has(> .tw-ai-value:not(.tw-ai-off):not([hidden])) .tw-ai-reason {
+  grid-area: 2 / 2;
+  margin: 0;
+  text-align: end;
+  white-space: pre-line;
+  line-height: 1.32;
+}
