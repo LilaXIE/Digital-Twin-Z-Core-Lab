@@ -5,7 +5,10 @@
 /dist
 /.claude
 /models
-/data
+/data/*
+!/data/forecast/
+/data/forecast/*
+!/data/forecast/backtest.json
 /docs
 /tests
 *.log
