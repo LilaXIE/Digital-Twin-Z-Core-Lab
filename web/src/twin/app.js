@@ -13,7 +13,6 @@ import { initScene, runIntro, sceneState, flyToView, offPreset, themeLayers, war
 import { getControls, requestRender } from "./scene/viewer.js";
 import { applyDaylight } from "./scene/daylight.js";
 import { updateMarker, updateSeat, flashMarker, revealMarkers, setDisplayMode, refreshOcclusion } from "./scene/markers.js";
-import { updatePowerGlow } from "./scene/power-glow.js";
 import { initHomeDock, renderHomeDock } from "./ui/home-dock.js";
 import { captureSnapshot } from "./scene/snapshot.js";
 import { initShell, renderShell } from "./ui/shell.js";
@@ -118,10 +117,6 @@ function updateSceneBindings() {
       if (label) label = { ...label, level: powered ? "power" : null };
     }
     updateMarker(device.id, { status: markerStatus, label, halo, stale, powered, selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
-  }
-  for (const device of registry.devices.filter((d) => d.model === "WS523")) {
-    const info = socketInfo(device.id);
-    updatePowerGlow(device.id, info.power, info.stale, info.on);
   }
   requestRender();
 }

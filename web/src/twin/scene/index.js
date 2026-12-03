@@ -7,7 +7,6 @@ import { initNight } from "./night.js";
 import { initPresets, flyToView, focusBox, presetFor, offPreset, startSway, stopSway, jumpToView } from "./camera-presets.js";
 import { initCutaway, fadedWallMeshes } from "./cutaway.js";
 import { initMarkers, addMarker, setDisplayMode } from "./markers.js";
-import { initPowerGlow, setPowerGlowVisible } from "./power-glow.js";
 import { initDigitalLayer } from "./digital-layer.js";
 import { startPlan, setPlanProgress, alignPlan, failPlan, playIntro } from "./intro.js";
 import { setSelectionOutline, setHoverOutline } from "./outline.js";
@@ -84,9 +83,6 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
   initCutaway(result.walls, archiBox.getCenter(new THREE.Vector3()));
 
   // Powered sockets glow in the Energy theme (no wiring is drawn). The ring lies on what the socket stands on.
-  const tableBox = table?.box || null;
-  const onTable = (a) => tableBox && a.x > tableBox.min.x && a.x < tableBox.max.x && a.z > tableBox.min.z && a.z < tableBox.max.z && a.y > tableBox.max.y;
-  initPowerGlow({ sockets: socketAnchors.map(({ id, anchor }) => ({ id, anchor, surfaceY: onTable(anchor) ? tableBox.max.y : floorY })) });
 
   const markerAnchors = [...sceneState.anchors.entries()].map(([id, anchor]) => ({ id, anchor }));
   initDigitalLayer({ items: result.items, sensorAnchors: markerAnchors, topY: Math.min(archiBox.max.y, floorY + 4.2), element: markerLayer });
@@ -144,7 +140,6 @@ export function setSensorMode(mode) {
 
 export function themeLayers(view) {
   currentView = view;
-  setPowerGlowVisible(view === "energy");
   applyMep();
 }
 

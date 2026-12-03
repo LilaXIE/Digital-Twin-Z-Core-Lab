@@ -21,7 +21,7 @@ const haloMaterial = (color) => new THREE.ShaderMaterial({
   fragmentShader: "uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv; void main() { float d = distance(vUv, vec2(0.5)) * 2.0; float a = smoothstep(1.0, 0.25, d) * 0.55 + smoothstep(1.0, 0.92, d) * smoothstep(0.82, 0.9, d) * 0.35; gl_FragColor = vec4(uColor, a * uOpacity); }",
 });
 
-export const STATUS_COLORS = { good: 0x50bcbf, caution: 0x6685db, poor: 0xc662a0, offline: 0x8a929e, normal: 0x2f8cff, fault: 0xc662a0, stale: 0x8a929e };
+export const STATUS_COLORS = { good: 0x00b39f, caution: 0x3976ff, poor: 0xed459a, offline: 0x8a929e, normal: 0x2f8cff, fault: 0xed459a, stale: 0x8a929e };
 
 let tableBox = null;
 export function initMarkers({ element, floorLevel, meshes, excluded, table = null, room = null }) {

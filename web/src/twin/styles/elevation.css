@@ -148,15 +148,15 @@ body[data-view="home"] .tw-sentence { box-shadow: var(--elev-1); background: var
 
 /* Charts carry colour; repeated readings share their parent surface. */
 :root, :root[data-theme="dark"] {
-  --brand-line:#50bcbf; --brand-2:#50bcbf; --brand-ink:var(--text);
-  --good:#50bcbf; --caution:#6685db; --poor:#c662a0; --power:#6585dc;
-  --replay:#6482d2; --demo:#6685db; --series-2:#6685db;
+  --brand-line:var(--reading-teal); --brand-2:var(--reading-teal); --brand-ink:var(--text);
+  --good:var(--reading-teal); --caution:var(--comparison-blue); --poor:var(--issue-pink); --power:#6585dc;
+  --replay:#6482d2; --demo:var(--comparison-blue); --series-2:var(--comparison-blue);
   --good-soft:color-mix(in srgb,var(--good) 12%,transparent);
   --caution-soft:color-mix(in srgb,var(--caution) 12%,transparent);
   --poor-soft:color-mix(in srgb,var(--poor) 12%,transparent);
   --demo-soft:var(--caution-soft); --replay-soft:var(--caution-soft);
 }
-body[data-view="home"] {--caution:var(--text-2);--poor:var(--text);--power:var(--brand-line);}
+body[data-view="home"] {--caution:var(--comparison-blue);--poor:var(--issue-pink);--power:var(--brand-line);}
 :root:not([data-tier="narrow"]) body[data-view="home"] .tw-top {
   grid-template-columns:fit-content(22rem) minmax(0,1fr) max-content;
 }
@@ -265,8 +265,6 @@ body :is(.tw-alarm-item,.tw-event-row,.tw-alarm-row,.tw-stats div,.tw-control-re
   background:transparent;box-shadow:none;
 }
 body details.tw-collapse > :is(summary,div) {padding-inline:0;}
-:root {--reading-teal:#26878c;--comparison-blue:#526fab;--issue-pink:#ae497a;}
-:root[data-theme="dark"] {--reading-teal:#76d5d5;--comparison-blue:#a3baff;--issue-pink:#f697bd;}
 #ai-card:not(.is-stale) .tw-ai-value .tw-num,
 #indoor-card .tw-hero-value:not(.is-stale) .tw-num,
 #socket-card .tw-hero-value:not(.is-stale) .tw-num,
@@ -279,3 +277,22 @@ body .tw-pill[data-level="poor"],body .tw-pill[data-level="fault"],body .tw-alar
 .tw-card-ok > i.ph,.tw-iaq-badge:is([data-class="excellent"],[data-class="good"]) > i.ph,.tw-today-grid [data-tone="reading"] {color:var(--reading-teal);}
 .tw-today-grid [data-tone="reference"] {color:var(--comparison-blue);}
 .tw-today-grid [data-tone="issue"],.tw-iaq-badge[data-class="below"] :is(i.ph,strong) {color:var(--issue-pink);}
+
+body[data-view="energy"] {--power:#e5a136;--series-1:#cb881e;--good:#dba036;--power-glow:transparent;}
+body[data-view="energy"] .tw-marker.is-powered .tw-marker-core {background:var(--power);box-shadow:none;}
+body[data-view="energy"] .tw-marker.is-powered .tw-marker-dot {box-shadow:0 0 0 1px var(--power);}
+body[data-view="energy"] .tw-sched-bar:not(.is-cut),body[data-view="energy"] .tw-sched-legend .is-ahu {background:var(--power);}
+body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var(--power);}
+.tw-ask button.tw-ask-orb {border:0;cursor:pointer;}
+@media(min-width:781px) {
+  :root:not([data-tier="narrow"]) #tabbar {right:var(--edge);left:auto;transform:none;}
+  :root:not([data-tier="narrow"]) #tabbar .tw-tab {min-width:0;padding-inline:clamp(.48rem,.72vw,1rem);}
+  :root:not([data-tier="narrow"]) #ask-box {bottom:var(--edge);height:calc(var(--tap) + .875rem);width:min(30rem,35vw);}
+  :root:not([data-tier="narrow"]) #dock-right {bottom:calc(var(--edge) + var(--tap) + 1.4rem);padding-bottom:0;}
+  :root:not([data-tier="narrow"]) body[data-view="home"][data-home-details] #socket-card:not([hidden]) {flex:1 0 auto;display:flex;flex-direction:column;justify-content:space-between;}
+  body[data-view="home"]:not([data-assistant]) .tw-reset-view {bottom:calc(var(--edge) + var(--tap) + 1.5rem);}
+}
+:root[data-tier="narrow"] body[data-view="home"][data-phase="ready"]:not([data-assistant]):not([data-replay]) #ask-box {display:flex!important;width:min(92vw,30rem);bottom:calc(var(--edge) + var(--tap) + 1.4rem);}
+:root:not([data-transparency="reduced"]) body[data-view="home"] :is(#ask-box,#assistant,#tabbar,#identity,.tw-sentence,.tw-segmented,.tw-toolgroup,#home-details-toggle) {
+  background:var(--layer-card);-webkit-backdrop-filter:blur(1.375rem) saturate(1.8) brightness(1.05);backdrop-filter:blur(1.375rem) saturate(1.8) brightness(1.05);
+}

@@ -28,12 +28,11 @@ function build() {
   // Ask box on the Overview, just above the tab bar.
   document.body.insertAdjacentHTML("beforeend", `
     <form class="tw-ask" id="ask-box" autocomplete="off" role="search">
-      <span class="tw-ask-orb" aria-hidden="true">${icon("ph-sparkle")}</span>
+      <button type="button" class="tw-ask-orb" data-open-assistant>${icon("ph-sparkle")}</button>
       <input id="ask-input" type="text" maxlength="400" enterkeyhint="send">
       <button type="submit" class="tw-ask-send" data-part="send" disabled>${icon("ph-arrow-up")}</button>
       <div class="tw-ask-suggest" id="ask-suggest"></div>
     </form>
-    <button type="button" class="tw-assistant-fab" id="assistant-fab">${icon("ph-sparkle")}</button>
     <section class="tw-assistant" id="assistant" role="dialog" aria-labelledby="assistant-title" hidden>
       <header class="tw-assistant-head">
         <span class="tw-ask-orb" aria-hidden="true">${icon("ph-sparkle")}</span>
@@ -52,6 +51,7 @@ function build() {
   logEl = $("#assistant-log");
 
   const box = $("#ask-box");
+  box.querySelector("[data-open-assistant]").addEventListener("click", () => openAssistant());
   const input = $("#ask-input");
   input.addEventListener("input", () => { box.querySelector('[data-part="send"]').disabled = !input.value.trim(); });
   box.addEventListener("submit", (event) => { event.preventDefault(); const q = input.value.trim(); if (!q) return; input.value = ""; input.blur(); box.querySelector('[data-part="send"]').disabled = true; openAssistant(); ask(q); });
@@ -66,7 +66,6 @@ function build() {
     ask(chip.dataset.q);
   });
 
-  $("#assistant-fab").addEventListener("click", () => (windowEl.hidden ? openAssistant() : closeAssistant()));
   windowEl.querySelector('[data-action="close"]').addEventListener("click", () => closeAssistant());
   windowEl.querySelector('[data-action="expand"]').addEventListener("click", () => setPage(!windowEl.classList.contains("is-page")));
   windowEl.querySelector('[data-action="new"]').addEventListener("click", () => { cancelPending(); thread.length = 0; renderEmpty(); });
@@ -82,12 +81,11 @@ function build() {
 }
 
 function relabel() {
+  $("#ask-box [data-open-assistant]").setAttribute("aria-label", t("assistantTitle"));
   $("#ask-input").placeholder = t("askPlaceholder");
   $("#ask-input").setAttribute("aria-label", t("askPlaceholder"));
   $("#ask-box [data-part='send']").setAttribute("aria-label", t("askSend"));
   $("#ask-suggest").innerHTML = SUGGESTIONS.map((key, index) => `<button type="button" class="tw-chip" data-q="${escapeHtml(t(key))}" style="--i:${index}">${escapeHtml(t(key))}</button>`).join("");
-  $("#assistant-fab").setAttribute("aria-label", t("assistantTitle"));
-  $("#assistant-fab").title = t("assistantTitle");
   $("#assistant-title").textContent = t("assistantTitle");
   windowEl.querySelector('[data-part="sub"]').textContent = t("assistantSub");
   windowEl.querySelector('[data-action="close"]').setAttribute("aria-label", t("close"));
@@ -115,7 +113,6 @@ export function openAssistant({ page = false } = {}) {
   if (!windowEl.hidden) return;
   windowEl.hidden = false;
   document.body.toggleAttribute("data-assistant", true);
-  $("#assistant-fab").innerHTML = icon("ph-x");
   document.body.toggleAttribute("data-assistant-page", windowEl.classList.contains("is-page"));
   windowEl.classList.remove("is-leaving");
   requestAnimationFrame(() => windowEl.classList.add("is-open"));
@@ -128,7 +125,6 @@ export function closeAssistant() {
   windowEl.classList.add("is-leaving");
   document.body.removeAttribute("data-assistant");
   document.body.removeAttribute("data-assistant-page");
-  $("#assistant-fab").innerHTML = icon("ph-sparkle");
   if (window.location.hash === "#assistant") history.replaceState(null, "", window.location.pathname + window.location.search);
   setTimeout(() => { if (!windowEl.classList.contains("is-open")) { windowEl.hidden = true; windowEl.classList.remove("is-leaving"); setPage(false); } }, 260);
 }
