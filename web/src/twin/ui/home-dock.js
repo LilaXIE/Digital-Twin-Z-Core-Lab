@@ -293,7 +293,17 @@ function trackOverflow(dock) {
 
 export function initHomeDock() {
   trackTops();
-  trackOverflow($("#dock-left"));
+  const leftDock = $("#dock-left");
+  const fitLeftDock = () => {
+    const top = leftDock.getBoundingClientRect().top;
+    const available = window.innerHeight - top - 12;
+    if (available > 0 && leftDock.offsetHeight) leftDock.style.setProperty("--overview-fit", Math.min(1, available / leftDock.offsetHeight));
+  };
+  const fitObserver = new ResizeObserver(fitLeftDock);
+  fitObserver.observe(leftDock);
+  fitObserver.observe($("#identity"));
+  window.addEventListener("resize", fitLeftDock);
+  fitLeftDock();
   trackOverflow($("#dock-right"));
   for (const dock of [$("#dock-left"), $("#dock-right")]) {
     dock.addEventListener("click", (event) => {

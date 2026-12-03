@@ -223,3 +223,27 @@ body[data-view="ai"] .tw-center {gap:.22rem;}
   --top-inset:calc(var(--toolbar-height) + var(--rail-height) + var(--ai-edge));
   padding-inline:var(--canvas-pad);
 }
+
+/* Align the three top-bar surfaces on the same control-height baseline. */
+#identity {position:relative;padding:0;overflow:visible;box-shadow:none;}
+#identity .tw-identity-row {height:var(--tap);box-sizing:border-box;padding:0 .95rem;list-style:none;cursor:pointer;}
+.tw-identity-row::-webkit-details-marker {display:none;}
+.tw-identity-row::after {content:"";width:.38rem;height:.38rem;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);color:var(--text-3);}
+.tw-identity-details[open] .tw-identity-row::after {transform:rotate(225deg);}
+.tw-identity-extra {position:absolute;inset:auto auto auto 0;top:calc(100% + .35rem);width:max-content;max-width:min(24rem,88vw);padding:.6rem .9rem;border-radius:var(--r-inner);background:var(--opaque-bg);}
+body[data-view="home"] .tw-sentence:not(:empty) {min-height:var(--tap);display:grid;align-content:center;padding-block:0;}
+:root:not([data-tier="narrow"]) body[data-view="home"] #dock-left {
+  bottom:auto;overflow:visible;max-height:none;padding-bottom:0;
+  transform-origin:var(--dock-pad) top;scale:var(--overview-fit,1);
+}
+body[data-view="home"] :is(#dock-left,#identity),
+body[data-view="home"] #dock-left > *,
+body[data-view="home"] #dock-left > ::before,
+body[data-view="home"] #dock-left > ::after {box-shadow:none!important;}
+:root:not([data-tier="narrow"]) body[data-home-details]:not([data-showcase]) #indoor-card:not([hidden]) {display:block;}
+:root:not([data-tier="narrow"]) body:not([data-home-details]):not([data-showcase]) #indoor-card {display:none;}
+#dock-left :is(#indoor-card,#outdoor-card) .tw-card-hero {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.5rem;
+}
+#dock-left .tw-hero-side {align-self:center;justify-self:end;align-items:flex-end;padding:0;gap:.1rem;}
+#dock-left .tw-hero-side .tw-pill {padding-inline:0;}
