@@ -139,6 +139,7 @@ function table(headers, rows) {
   );
 }
 const votes = [];
+const renderedContent = new WeakMap();
 export function bindMethods(root) {
   const button = root.querySelector('[data-action="methods"]');
   const panel = root.querySelector("#tw-method-panel");
@@ -229,7 +230,7 @@ export function renderMethods(root) {
     .join("");
   const detailsOpen = panel.querySelector("details")?.open;
   const focused = panel.contains(document.activeElement) ? document.activeElement.dataset : {};
-  panel.innerHTML =
+  const markup =
     "<header><h2>" +
     s.title +
     "</h2></header><h3>" +
@@ -304,7 +305,6 @@ export function renderMethods(root) {
         "</p>"
       : "") +
     "<details" +
-    (detailsOpen ? " open" : "") +
     '><summary data-report="1">' +
     s.report +
     "</summary><p>" +
@@ -337,6 +337,10 @@ export function renderMethods(root) {
       )
       .join("") +
     "</ul></details>";
+  if (renderedContent.get(panel) === markup) return;
+  renderedContent.set(panel, markup);
+  panel.innerHTML = markup;
+  panel.querySelector("details").open = Boolean(detailsOpen);
   if (focused?.report) panel.querySelector("summary").focus({ preventScroll: true });
   else if (focused?.sensation)
     panel.querySelector('[data-sensation="' + focused.sensation + '"]')?.focus({ preventScroll: true });
