@@ -155,9 +155,9 @@ function renderCharts() {
   const plan = (row?.path || []).map(p => ({ t:p.t, v:p.q }));
   const stepPlan = plan.flatMap((p,i) => i && p.v !== plan[i-1].v ? [{t:p.t-1,v:plan[i-1].v},p] : [p]);
   const airSeries = [
-    { label:name, points:stepPlan, color:cssVar("--series-1"), directLabel:name },
-    { label: s.siteHistory, color: cssVar("--text-3"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%`, directLabel: t("recommendedLps") },
-    { label: t("baselineLps"), color: cssVar("--series-2"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.baselineLps })), dashed: true, format: (p) => `${number(p.v)} L/s`, directLabel: t("baselineLps") },
+    { label:name, points:stepPlan, color:cssVar("--series-1") },
+    { label: s.siteHistory, color: cssVar("--text-3"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%` },
+    { label: t("baselineLps"), color: cssVar("--series-2"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.baselineLps })), dashed: true, format: (p) => `${number(p.v)} L/s` },
   ];
   root.querySelector('[data-part="air-title"]').textContent = t("airflowChart");
   // The axis covers the hours that actually have recommendations, and the subtitle says how many.

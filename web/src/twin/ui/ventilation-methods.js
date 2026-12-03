@@ -566,12 +566,12 @@ export function renderMethods(root) {
   }
   const metrics = row ? [[s.first,row.first,"L/s"], [s.peak,row.peak,"ppm"], [s.volume,row.volume,"m³"], [s.over,row.above,"min"]] : [];
   if (valid && rec) metrics.push([t("currentCo2"),rec.co2.current,"ppm"], [rec.occupancy.measured ? t("occupancy") : t("occupancyEstimated"),rec.occupancy.current,""]);
-  const summary = `<header><h2>${name}</h2></header><p>${demo ? s.demo + " · " : ""}${s.simulated} · ${stress ? s.stress : s.scenario}${row ? " · " + fmt(row.duration,0) + " min" : ""}</p>
+  const summary = `<header><h2>${name}</h2><p>${demo ? s.demo + " · " : ""}${s.simulated} · ${stress ? s.stress : s.scenario}${row ? " · " + fmt(row.duration,0) + " min" : ""}</p></header>
     <div class="tw-ai-summary">${metrics.map(([label,val,unit]) => '<article class="tw-tile"><span>' + label + '</span><strong>' + fmt(val,unit ? 1 : 0) + ' <small>' + unit + '</small></strong></article>').join("")}</div>
-    <p>${row ? s.difference + " · " + fmt(row.volume - scenarios[0].volume) + " m³" : s.waiting}</p>
+    <footer class="tw-summary-actions">${!row ? "<p>" + s.waiting + "</p>" : ""}
     ${row?.reason ? "<p>" + s.decision + " · " + s[row.reason] + "</p>" : ""}
-    <div class="tw-seg"><button type="button" data-stress aria-pressed="${stress}">${s.stress}</button></div>`;
-  const signature = JSON.stringify([summary, name, row?.path, scenarios[0]?.path, measured, panel.clientWidth, target, rec?.assumptions?.targetPpm]);
+    <div class="tw-seg"><button type="button" data-stress aria-pressed="${stress}">${s.stress}</button></div></footer>`;
+  const signature = JSON.stringify([summary, name, row?.path, scenarios.map(item => [item.method,item.volume]), scenarios[0]?.path, measured, panel.clientWidth, target, rec?.assumptions?.targetPpm]);
   if (renderedContent.get(panel) === signature) return;
   renderedContent.set(panel, signature);
   panel.querySelector("[data-policy-summary]").innerHTML = summary;

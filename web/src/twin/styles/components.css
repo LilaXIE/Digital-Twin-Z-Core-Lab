@@ -1190,3 +1190,27 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
   .tw-ai-page .tw-card,.tw-policy-rail,.tw-ai-page .tw-ai-top {background:var(--opaque-bg);backdrop-filter:none;-webkit-backdrop-filter:none;}
   .tw-ai-top::before,.tw-ai-top::after {display:none;}
 }
+
+/* Align corresponding values and controls while sizing cards to their contents. */
+.tw-ai-page [data-policy-summary] > header {align-items:baseline;}
+.tw-ai-page [data-policy-summary] > header p {margin:0 0 0 auto;text-align:end;}
+.tw-summary-actions {display:flex;gap:.5rem 1rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:.65rem;}
+.tw-summary-actions p {margin:0;flex:1 1 12rem;color:var(--text-2);font-size:.84rem;}
+.tw-summary-actions .tw-seg {margin-inline-start:auto;}
+.tw-ai-page [data-policy-compare] {align-self:start;}
+.tw-ai-page [data-policy-compare] .tw-caption {text-align:end;margin:.4rem 0 0;}
+.tw-ai-page .tw-analysis-grid .tw-card header > *,
+.tw-ai-page .tw-analysis-grid .tw-card footer > * {min-width:0;max-width:100%;}
+.tw-ai-page .tw-card :is(h2,h3,p,th,small,li) {overflow-wrap:anywhere;}
+.tw-ai-page .tw-card header > [data-part$="-legend"] {margin-inline-start:auto;}
+.tw-ai-page .tw-card .tw-forecast-controls {flex-wrap:wrap;max-width:100%;}
+.tw-ai-page .tw-card .tw-seg {max-width:100%;flex-wrap:wrap;}
+.tw-ai-page .tw-card .tw-table-scroll,.tw-ai-page .tw-method-scroll {max-width:100%;overflow-x:auto;}
+.tw-ai-page .tw-proof-head {grid-template-columns:repeat(auto-fit,minmax(min(100%,7.4rem),1fr));align-items:baseline;gap:.75rem 1rem;}
+.tw-ai-page .tw-proof-head > div {padding:.4rem 0;background:transparent;gap:.25rem;min-width:0;}
+.tw-ai-page .tw-proof-head small {font-size:.78rem;color:var(--text-2);}
+.tw-ai-page .tw-proof-head strong {display:flex;align-items:baseline;gap:.2rem;flex-wrap:wrap;line-height:1.12;}
+.tw-ai-page .tw-proof-head strong .tw-num {font-size:clamp(1.55rem,2.2vw,2.45rem);color:var(--ai-ink);font-weight:600;letter-spacing:-.035em;font-variant-numeric:tabular-nums;}
+.tw-ai-page .tw-proof-head strong .tw-unit {font-size:.8rem;margin:0;}
+.tw-ai-page [data-part="proof-chart"] polygon.area {opacity:.07;}
+.tw-ai-page [data-part="proof-legend"] .area {opacity:.24;}
