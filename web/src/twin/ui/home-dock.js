@@ -270,13 +270,16 @@ export function renderHomeDock() {
 function trackTops() {
   const root = document.documentElement;
   const center = $(".tw-center");
+  const roomTools = $(".tw-room-tools");
   const update = () => {
+    root.style.setProperty("--room-tools-width", `${roomTools.offsetWidth}px`);
     root.style.setProperty("--summary-bottom", Math.ceil(center.getBoundingClientRect().bottom + 8) + "px");
     root.style.setProperty("--dock-left-top", `${Math.round($("#identity").getBoundingClientRect().bottom + 12)}px`);
     root.style.setProperty("--dock-right-top", `${Math.round($(".tw-actions").getBoundingClientRect().bottom + 12)}px`);
   };
   const observer = new ResizeObserver(update);
   observer.observe(center);
+  observer.observe(roomTools);
   observer.observe($("#identity"));
   observer.observe($(".tw-actions"));
   window.addEventListener("resize", update);

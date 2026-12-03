@@ -336,6 +336,17 @@ body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var
 }
 #indoor-card .tw-card-stats {
   grid-template-columns: repeat(3, minmax(0, max-content));
-  justify-content: space-evenly;
+  justify-content: space-between;
 }
-#indoor-card .tw-stat { justify-items: start; text-align: start; }
+#indoor-card .tw-stat { justify-items: start; padding-inline: 0; text-align: start; }
+
+:root:not([data-tier="narrow"]) body[data-view="home"]:not([data-showcase]) #dock-left {
+  width: calc(var(--room-tools-width, 19.25rem) / var(--overview-fit, 1) + 2 * var(--dock-pad));
+}
+:root:not([data-tier="narrow"]) body[data-view="home"]:not([data-showcase]) #dock-left > :is(.tw-card,.tw-ai-card) {
+  padding: .875rem 1.1875rem;
+}
+body[data-view="home"] #dock-right > .tw-card { padding: 1.015625rem 1.25rem 1.09375rem; }
+@media (max-height: 879px) {
+  body[data-view="home"] #dock-right > .tw-card { padding: .859375rem 1.09375rem .9375rem; }
+}
