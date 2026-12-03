@@ -22,20 +22,21 @@ let logEl = null;
 let pending = null; // { id, message } while an answer is streaming
 const thread = [];
 
+const assistantStar = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 1C13.7 8.4 15.6 10.3 23 12C15.6 13.7 13.7 15.6 12 23C10.3 15.6 8.4 13.7 1 12C8.4 10.3 10.3 8.4 12 1Z"/></svg>';
 const SUGGESTIONS = ["askSuggestAir", "askSuggestSaving", "askSuggestAi", "askSuggestSensors"];
 
 function build() {
   // Ask box on the Overview, just above the tab bar.
   document.body.insertAdjacentHTML("beforeend", `
     <form class="tw-ask" id="ask-box" autocomplete="off" role="search">
-      <button type="button" class="tw-ask-orb" data-open-assistant>${icon("ph-sparkle")}</button>
+      <button type="button" class="tw-ask-orb" data-open-assistant>${assistantStar}</button>
       <input id="ask-input" type="text" maxlength="400" enterkeyhint="send">
       <button type="submit" class="tw-ask-send" data-part="send" disabled>${icon("ph-arrow-up")}</button>
       <div class="tw-ask-suggest" id="ask-suggest"></div>
     </form>
     <section class="tw-assistant" id="assistant" role="dialog" aria-labelledby="assistant-title" hidden>
       <header class="tw-assistant-head">
-        <span class="tw-ask-orb" aria-hidden="true">${icon("ph-sparkle")}</span>
+        <span class="tw-ask-orb" aria-hidden="true">${assistantStar}</span>
         <div><h2 id="assistant-title"></h2><p data-part="sub"></p></div>
         <button type="button" class="tw-icon-button" data-action="new">${icon("ph-note-pencil")}</button>
         <button type="button" class="tw-icon-button" data-action="expand">${icon("ph-arrows-out-simple")}</button>
@@ -100,7 +101,7 @@ function relabel() {
 
 function renderEmpty() {
   logEl.innerHTML = `<div class="tw-assistant-empty">
-      <span class="tw-ask-orb is-large" aria-hidden="true">${icon("ph-sparkle")}</span>
+      <span class="tw-ask-orb is-large" aria-hidden="true">${assistantStar}</span>
       <h3>${escapeHtml(t("assistantHello"))}</h3>
       <p>${escapeHtml(t("assistantIntro"))}</p>
       <div class="tw-chips">${SUGGESTIONS.map((key, index) => `<button type="button" class="tw-chip" data-q="${escapeHtml(t(key))}" style="--i:${index}">${escapeHtml(t(key))}</button>`).join("")}</div>

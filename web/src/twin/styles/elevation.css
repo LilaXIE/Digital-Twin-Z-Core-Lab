@@ -296,3 +296,28 @@ body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var
 :root:not([data-transparency="reduced"]) body[data-view="home"] :is(#ask-box,#assistant,#tabbar,#identity,.tw-sentence,.tw-segmented,.tw-toolgroup,#home-details-toggle) {
   background:var(--layer-card);-webkit-backdrop-filter:blur(1.375rem) saturate(1.8) brightness(1.05);backdrop-filter:blur(1.375rem) saturate(1.8) brightness(1.05);
 }
+
+/* The overview cards share a flat edge in both dock columns. */
+#dock-right, #dock-right > *, #dock-right > *::before, #dock-right > *::after,
+#assistant, .tw-panel.glass-thick { box-shadow: none; }
+
+.tw-ask-suggest {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--edge));
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  overflow-x: auto;
+  padding: .25rem;
+}
+.tw-ask-suggest .tw-chip { flex: none; }
+
+.tw-section[data-part="switch"]:has(+ .tw-env-now) { padding-bottom: .125rem; }
+.tw-section + .tw-env-now { margin-top: .25rem; padding-top: 0; }
+.tw-env-now .tw-env-side { padding-top: .125rem; }
+
+.tw-ask-orb { padding: 0; }
+.tw-ask-orb svg { display: block; width: 72%; height: 72%; fill: white; }
+.tw-msg.is-user p { color: var(--layer-card); }
