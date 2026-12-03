@@ -10,9 +10,10 @@
 //   sources   where the answer comes from, as small tags          { kind: "sources", items: [{ label }] }
 //   followups questions to ask next, as chips                     { kind: "followups", items: [string] }
 //   done / error
-// No model is connected yet: the assistant says so plainly and never invents an answer.
+// The live bridge resolves each question against telemetry and versioned model outputs.
 import { t, getLang } from "../i18n.js";
 import { ui, on } from "../state.js";
+import { selectedVentilationMethod } from "./ventilation-methods.js";
 import { provider } from "../data/store.js";
 import { escapeHtml, icon } from "./dom.js";
 
@@ -169,7 +170,7 @@ function ask(question) {
   scrollToEnd();
   const writer = typewriter(message.querySelector('[data-part="text"]'));
   const onEvent = (event) => handle(message, writer, event);
-  const id = provider().askAssistant?.(question, { lang: getLang(), view: ui.view }, onEvent);
+  const id = provider().askAssistant?.(question, { lang: getLang(), view: ui.view, method: ui.view === "ai" ? selectedVentilationMethod() : "hybrid", previous: thread.slice(0,-1).filter(v => v.role === "user").slice(-3).map(v => v.text) }, onEvent);
   pending = { id, message, stop: writer.stop };
   if (id) return;
   // Not connected: show the one honest step and say so.

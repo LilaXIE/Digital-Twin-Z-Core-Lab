@@ -8,8 +8,7 @@ import { escapeHtml } from "./dom.js";
 import {
   adaptiveBlend,
   comfortReference,
-  occupancySensitivity,
-  ventilationScenarios,
+  linkedScenarios,
 } from "../data/method-comparison.js";
 import archive from "../../../../data/forecast/backtest.json";
 
@@ -352,6 +351,7 @@ const stressMode = new WeakMap();
 const renderedContent = new WeakMap();
 const policies = { fixed: "fixed", feedback: "feedback", planned: "plannedName", hybrid: "hybrid" };
 let activePolicy = "hybrid";
+export const selectedVentilationMethod = () => activePolicy;
 export function methodPicker() {
   const s = methodsText();
   const icons = {fixed:"ph-equals",feedback:"ph-wave-sine",planned:"ph-calendar",hybrid:"ph-sliders-horizontal"};
@@ -425,14 +425,7 @@ function policyProjection(extraPeople = 0) {
     Math.abs(Date.now() - observationTime) <= 25 * 60000 && Math.abs(Date.now() - fcTime) <= 25 * 60000;
   const key = [fc, rec, valid, stale, demo, fresh, extraPeople];
   if (lastProjection && key.every((v, i) => v === lastProjection.key[i])) return lastProjection.value;
-  const load =
-    !demo && valid && !stale && fresh ? occupancySensitivity(entry?.history, rec, observationTime) : null;
-  const linked = !demo && fresh && entry?.quality?.grade === "good" &&
-    Math.abs(Date.parse(rec?.generatedAt) - observationTime) <= 25 * 60000;
-  const point = entry?.points?.find((p) => p.leadMinutes === 60);
-  const fit = linked ? adaptiveBlend(entry.track?.[60], 60, observationTime, entry.now.value, point?.value, target) : null;
-  const upper = Number.isFinite(fit?.value) && Number.isFinite(fit?.upperError) ? fit.value + fit.upperError : null;
-  const scenarios = valid && !stale ? ventilationScenarios(rec, {upper, load: linked ? load?.nominal : null}, extraPeople) : [];
+  const scenarios = linkedScenarios({ fc, rec, valid, stale, demo, fresh, extraPeople });
   const value = {rec, valid, demo, entry, target, observationTime, fresh, scenarios};
   lastProjection = {key, value};
   return value;

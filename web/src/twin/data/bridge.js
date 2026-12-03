@@ -203,6 +203,9 @@ export function connect() {
     if (message && typeof message === "object") handle(message);
   });
   socket.addEventListener("close", () => {
+    live.assistantReady = false;
+    for (const listener of assistantListeners.values()) listener({kind:"error"});
+    assistantListeners.clear();
     socket = null;
     live.connection = { ...live.connection, known: true, connected: false, diagnostic: "Browser lost the connection to the data bridge; reconnecting" };
     live.control = { ...live.control, connected: false };

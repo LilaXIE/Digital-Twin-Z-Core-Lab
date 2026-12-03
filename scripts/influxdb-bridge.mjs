@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { planQuestion, groundedAnswer } from "./assistant.mjs";
 import { InfluxDB, Point } from "@influxdata/influxdb-client";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -513,7 +514,7 @@ function rememberRow(rowKey) {
 }
 
 function databaseStatus() {
-  return { type: "bridge-status", connected: databaseConnected, source: "influxdb", bucket,
+  return { type: "bridge-status", features: {assistant: Boolean(process.env.DEEPSEEK_API_KEY)}, connected: databaseConnected, source: "influxdb", bucket,
     startedAt: bridgeStartedAt, lastSuccessAt: lastQuerySuccessAt, error: lastQueryError,
     consecutiveFailures, queryTimeoutMs };
 }
@@ -793,7 +794,67 @@ async function startForecast() {
   console.log(`[Forecast] Indoor-environment forecast running (model trained ${forecast.model.trainedAt}, data ${forecast.model.dataFrom} to ${forecast.model.dataTo}).`);
 }
 
+
+async function assistantHistory(start, stop) {
+  const stepMinutes = stop-start <= 2*86400000 ? 5 : 30;
+  const queries = buildRoomHistoryQueries({bucket, solarBucket, solarMeasurement: SOLAR_MEASUREMENT, start, stop, stepMinutes});
+  const [env, power] = await Promise.all([queryApi.collectRows(queries.env),queryApi.collectRows(queries.power)]);
+  const history = roomHistoryFromRows({env,power});
+  for (const [id, metrics] of Object.entries(history.sensors)) {
+    if (metrics.co2) metrics.co2 = correctCo2Samples(id, metrics.co2, strategyConfig);
+  }
+  return {...history,stepMinutes};
+}
+
+const assistantStarts = [];
+let activeAssistantRequests = 0;
+function bindAssistant(socket) {
+  let current;
+  socket.on("close", () => current?.controller.abort());
+  return async function handleAssistant(message) {
+    const id = String(message.requestId || "").slice(0,100);
+    const emit = event => send(socket,{type:"assistant-event",requestId:id,event});
+    if (message.type === "assistant-cancel") {
+      if (current?.id === id) current.controller.abort();
+      return;
+    }
+    const now = Date.now();
+    while (assistantStarts.length && now-assistantStarts[0]>=60000) assistantStarts.shift();
+    if (!process.env.DEEPSEEK_API_KEY || !id || typeof message.question !== "string" || !message.question.trim() ||
+        message.question.length>2000 || current || activeAssistantRequests>=4 || assistantStarts.length>=20) {
+      emit({kind:"error"});
+      return;
+    }
+    const controller = new AbortController();
+    current = {id,controller};
+    const timeout = setTimeout(()=>controller.abort(),45000);
+    activeAssistantRequests++;
+    assistantStarts.push(now);
+    try {
+      const previous = Array.isArray(message.previous) ? message.previous.slice(-3).filter(v=>typeof v==="string").map(v=>v.slice(0,500)) : [];
+      const method = ["fixed","feedback","planned","hybrid"].includes(message.method) ? message.method : "hybrid";
+      const requests = await planQuestion(message.question, previous, now, controller.signal, method);
+      const result = await groundedAnswer(requests,{
+        connected:databaseConnected, rec:strategy?.latest, fc:forecast?.latest, health:latestSensorHealth, outdoor:latestOutdoor,
+        devices:()=>Array.from(historyByDevice.values(),h=>h.map(v=>correctTelemetry(v,strategyConfig))),
+        history:assistantHistory,
+      },message.lang,now,controller.signal);
+      controller.signal.throwIfAborted();
+      emit({kind:"text",delta:result.text});
+      emit({kind:"sources",items:result.sources});
+      emit({kind:"done"});
+    } catch {
+      emit({kind:"error"});
+    } finally {
+      clearTimeout(timeout);
+      activeAssistantRequests--;
+      current=null;
+    }
+  };
+}
+
 websocketServer.on("connection", (socket) => {
+  const handleAssistant = bindAssistant(socket);
   if (latestSolar) send(socket, latestSolar);
   if (latestOutdoor) send(socket, latestOutdoor);
   if (latestReadingStats) send(socket, latestReadingStats);
@@ -819,6 +880,7 @@ websocketServer.on("connection", (socket) => {
     let message;
     try { message = JSON.parse(data.toString()); } catch { return; }
     if (!message || typeof message !== "object") return;
+    if (["assistant-ask","assistant-cancel"].includes(message.type)) { void handleAssistant(message); return; }
     if (["login", "resume", "logout"].includes(message.type)) { handleSession(socket, message); return; }
     if (message.type === "feedback") { void handleFeedback(socket, message); return; }
     // Every write is checked here on the server: read-only bridges refuse, protected ones need a member.

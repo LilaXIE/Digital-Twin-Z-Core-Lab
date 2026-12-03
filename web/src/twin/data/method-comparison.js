@@ -258,3 +258,18 @@ export function occupancySensitivity(history, rec, at) {
   }
   return { nominal: estimates[1], low: Math.min(...estimates), high: Math.max(...estimates) };
 }
+
+// Used by both the homepage and the server-side assistant.
+export function linkedScenarios({ fc, rec, valid, stale, demo, fresh, extraPeople = 0 }) {
+  const entry = fc?.targets?.co2;
+  const observationTime = Date.parse(entry?.now?.t);
+  const target = rec?.co2?.limit ?? 800;
+  const load =
+    !demo && valid && !stale && fresh ? occupancySensitivity(entry?.history, rec, observationTime) : null;
+  const linked = !demo && fresh && entry?.quality?.grade === "good" &&
+    Math.abs(Date.parse(rec?.generatedAt) - observationTime) <= 25 * 60000;
+  const point = entry?.points?.find((p) => p.leadMinutes === 60);
+  const fit = linked ? adaptiveBlend(entry.track?.[60], 60, observationTime, entry.now.value, point?.value, target) : null;
+  const upper = Number.isFinite(fit?.value) && Number.isFinite(fit?.upperError) ? fit.value + fit.upperError : null;
+  return valid && !stale ? ventilationScenarios(rec, {upper, load: linked ? load?.nominal : null}, extraPeople) : [];
+}

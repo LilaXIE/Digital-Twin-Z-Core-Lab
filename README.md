@@ -114,3 +114,12 @@ Socket control, meeting edits and mode changes on the public site need the acces
 - `data/device-inventory/` contains historical backups for manual reference; it is not the live telemetry source.
 - `node_modules/` contains reinstallable dependencies; `dist/` contains generated build output. Both are ignored by Git.
 - Keep the root Windows/macOS launchers for convenient startup and `web/device.html` for compatibility with legacy links.
+
+
+### DeepSeek assistant
+
+On the Render service running `npm run influx:bridge`, set `DEEPSEEK_API_KEY` under **Environment** and redeploy. Locally, set it in the bridge process environment or the local untracked `.env`. The optional `DEEPSEEK_MODEL` defaults to `deepseek-flash`. Keep the key server-side. The web client discovers availability from the bridge's `features.assistant` status.
+
+The model receives the question, up to three prior user questions, and the clock to plan read-only requests. The bridge renders the answer from calibrated InfluxDB readings, bounded historical queries, sensor-health checks, issued forecasts and the same ventilation scenario calculation used on the homepage. Energy savings are estimates. Historical environmental and socket-power summaries use bin means over a maximum of seven days per interval. Timestamps are shown in Hong Kong time. Missing observations, unsupported scopes and stale predictions are reported explicitly. In demo mode the live assistant is unavailable.
+
+Verify with `node --test tests/assistant.test.mjs tests/method-comparison.test.mjs`. After adding the key, open the live homepage and ask “为什么现在建议这个新风量？” and “昨天上午 9 点到 10 点的 CO₂ 有什么变化？”. Compare the first reply with the homepage at the same issue time, and check the sensor identifiers and time range in the second.
