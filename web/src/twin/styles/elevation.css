@@ -247,3 +247,31 @@ body[data-view="home"] #dock-left > ::after {box-shadow:none!important;}
 }
 #dock-left .tw-hero-side {align-self:center;justify-self:end;align-items:flex-end;padding:0;gap:.1rem;}
 #dock-left .tw-hero-side .tw-pill {padding-inline:0;}
+
+.tw-room-tools {display:flex;align-items:center;gap:.5rem;justify-self:start;}
+.tw-room-tools #home-details-toggle {align-self:center;height:var(--tap);white-space:nowrap;box-shadow:none;}
+body:not([data-view="home"]) .tw-room-tools #home-details-toggle,body[data-replay] .tw-room-tools #home-details-toggle {display:none;}
+:root:not([data-tier="narrow"]) body[data-view="home"] .tw-top {grid-template-columns:max-content minmax(0,1fr) max-content;}
+:root:not([data-tier="narrow"]) body[data-view="home"][data-home-details]:not([data-showcase]) #dock-left {
+  min-height:calc(100dvh - var(--dock-left-top) - var(--edge));gap:.55rem;
+}
+:root:not([data-tier="narrow"]) body[data-view="home"][data-home-details]:not([data-showcase]) #indoor-card:not([hidden]) {
+  display:flex;flex-direction:column;align-items:stretch;flex:1 0 auto;
+}
+#indoor-card .tw-card-spark:not([hidden]) {flex:1 0 6.5rem;}
+#dock-left .tw-ai-note {font-size:var(--fs-caption);line-height:1.4;}
+body details.tw-collapse,body details.tw-collapse > :is(summary,div),
+body :is(.tw-alarm-item,.tw-event-row,.tw-alarm-row,.tw-stats div,.tw-control-rec > div,.tw-key-reading,.tw-menu-row:nth-child(odd),.tw-proof-head > div,.tw-table tr.is-issue td) {
+  background:transparent;box-shadow:none;
+}
+body details.tw-collapse > :is(summary,div) {padding-inline:0;}
+:root {--reading-teal:#26878c;--comparison-blue:#526fab;--issue-pink:#ae497a;}
+:root[data-theme="dark"] {--reading-teal:#76d5d5;--comparison-blue:#a3baff;--issue-pink:#f697bd;}
+#ai-card:not(.is-stale) .tw-ai-value .tw-num,
+#indoor-card .tw-hero-value:not(.is-stale) .tw-num,
+#socket-card .tw-hero-value:not(.is-stale) .tw-num,
+.tw-ai-page .tw-proof-head strong .tw-num,
+.tw-ai-page [data-policy-summary] .tw-tile:first-child strong {color:var(--reading-teal);}
+#outdoor-card .tw-hero-value:not(.is-stale) .tw-num,.tw-ai-page .tw-volume-table tr:not(.is-current) td:last-child {color:var(--comparison-blue);}
+body .tw-pill[data-level="poor"],body .tw-pill[data-level="fault"],body .tw-alarm-row.is-critical strong,
+#indoor-card:has([data-part="co2-status"][data-level="poor"]) [data-part="co2"] {color:var(--issue-pink);}

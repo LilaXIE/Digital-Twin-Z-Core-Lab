@@ -325,7 +325,7 @@ export function initHomeDock() {
   toggle.id = "home-details-toggle";
   toggle.className = "tw-details-toggle glass-thin";
   toggle.innerHTML = '<i class="ph ph-caret-down" aria-hidden="true"></i><span></span>';
-  $("#dock-left").append(toggle);
+  $(".tw-room-tools").append(toggle);
   toggle.addEventListener("click", () => {
     const open = !document.body.hasAttribute("data-home-details");
     storage.set(DETAILS_KEY, open ? "1" : "");

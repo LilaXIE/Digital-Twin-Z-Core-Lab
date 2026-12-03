@@ -73,10 +73,10 @@ export function renderAiCard() {
   card.querySelector('[data-part="peak"]').textContent = row ? s.peak + " " + formatNumber(row.peak, 1) + " ppm" : "";
   card.querySelector('[data-part="reason"]').textContent = row ? s.hybrid : s.waiting;
   valueLine.hidden = !row;
-  valueLine.textContent = row ? s.volume + " " + formatNumber(row.volume, 1) + " m³" : "";
+  valueLine.textContent = row ? `${s.volume} ${formatNumber(row.volume, 1)} m³ · ${s.over} ${formatNumber(row.above, 1)} min` : "";
   card.classList.toggle("is-stale", stale);
-  note.hidden = !stale;
-  note.textContent = stale ? t("aiInterrupted", { time: clockTime(Date.parse(rec.generatedAt)) }) : "";
+  note.hidden = !stale && !row?.reason;
+  note.textContent = stale ? t("aiInterrupted", { time: clockTime(Date.parse(rec.generatedAt)) }) : (row?.reason ? `${s.decision} · ${s[row.reason]}` : "");
   if (lastGenerated && lastGenerated !== rec.generatedAt && !stale) {
     card.classList.remove("is-sweeping");
     void card.offsetWidth;
