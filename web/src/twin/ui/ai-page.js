@@ -1,3 +1,4 @@
+import { intervalSavings } from "../../../../scripts/strategy/energy.mjs";
 // AI details (section 7.2), carried over from the local strategy.html with all of its content:
 // summary tiles, the indoor-environment forecast with its accuracy, estimated savings, CO₂ under the
 // recommendation against existing operation, occupancy timeline, airflow history, the assumptions
@@ -17,7 +18,7 @@ import { exportSavingsCsv, printWeeklyReport } from "./export.js";
 import { controlUnlocked, unlockControl } from "./sockets.js";
 import { updateViewInset } from "./panel.js";
 
-import { bindMethods, renderMethods, methodsText, methodPicker } from "./ventilation-methods.js";
+import { bindMethods, renderMethods, methodsText, methodPicker, selectedScenario } from "./ventilation-methods.js";
 
 const page = () => document.getElementById("ai-page");
 let built = false;
@@ -46,7 +47,7 @@ function build() {
         <section class="tw-card" data-policy-chart="q"></section>
       </div>
     </div>
-    <h2 class="tw-shared-heading">${escapeHtml(methodsText().operations)}</h2>
+    <h2 class="tw-shared-heading">${escapeHtml(methodsText().results)}</h2>
     <section class="tw-card" data-part="forecast" hidden></section>
     <section class="tw-card" data-part="accuracy" hidden></section>
     <section class="tw-card" data-part="energy"></section>
@@ -57,6 +58,7 @@ function build() {
     </div>
     <section class="tw-card" data-part="assumptions" hidden></section>
     <section class="tw-card" data-part="control"></section>
+    <h2 class="tw-shared-heading">${escapeHtml(methodsText().siteRecords)}</h2>
     <section class="tw-card" data-part="calendar"></section>
     <section class="tw-card" data-part="internal" hidden></section>
     <section class="tw-card" data-comfort></section>
@@ -72,7 +74,7 @@ function build() {
     renderForecastCards();
     updateViewInset();
   });
-  bindMethods(page());
+  bindMethods(page(), renderAiPage);
   built = true;
 }
 
@@ -96,7 +98,8 @@ function renderControl() {
   const host = page().querySelector('[data-part="control"]');
   const { rec } = recommendationState();
   const demo = rec?.demo;
-  const recommendedDamper = rec?.airflow?.recommendedDamperPct;
+  const { row, name } = selectedScenario();
+  const s = methodsText();
   // The mode switch can never be used before AHU data and FMO authorisation exist, so customers see
   // a plain statement instead of two disabled buttons; internal mode keeps the full detail.
   const showSwitch = Boolean(demo) || settings.internal;
@@ -107,7 +110,8 @@ function renderControl() {
       </div>` : ""}</header>
     <div class="tw-control-rec">
       ${demo ? `<div><span>${escapeHtml(t("aiSupplySetpoint"))}</span>${demo ? `<strong><span class="tw-num">${demo.supplySetpoint.recommended.toFixed(1)}</span><span class="tw-unit">°C</span></strong><span>${escapeHtml(t("aiCurrentSetpoint", { v: `${demo.supplySetpoint.current.toFixed(1)}°C` }))}</span><br><em class="${demo.supplySetpoint.executed ? "" : "is-waiting"}">${escapeHtml(t(demo.supplySetpoint.executed ? "aiExecuted" : "aiAwaiting"))}</em>` : ""}</div>` : ""}
-      <div><span>${term("damper", t("aiDamperRec"))}</span>${ahuOff(rec) ? `<p class="tw-caption">${escapeHtml(t("ahuOffNoSavings"))}</p>` : Number.isFinite(recommendedDamper) ? `<strong><span class="tw-num">${recommendedDamper}</span><span class="tw-unit">%</span></strong><span>${escapeHtml(t("aiCurrentPosition", { v: `${rec.ahu?.assumedDamperPct ?? rec.airflow.baselineDamperPct}%` }))}</span>` : `<p class="tw-caption">${escapeHtml(t("noData"))}</p>`}</div>
+      <div><span>${escapeHtml(name)} · ${s.projected}</span>${row ? `<strong>${number(row.first, 1)} L/s</strong><span>${escapeHtml(s.first)}</span>` : escapeHtml(s.waiting)}</div>
+      <div><span>${s.siteHistory} · ${term("damper", t("aiDamperRec"))}</span><strong>${Number.isFinite(rec?.airflow?.recommendedDamperPct) ? rec.airflow.recommendedDamperPct + "%" : "—"}</strong></div>
     </div>`;
   if (demo) host.querySelectorAll(".tw-seg button").forEach((button, index) => button.addEventListener("click", () => { demo.autoMode = index === 0; renderControl(); }));
 }
@@ -126,23 +130,28 @@ function renderCharts() {
   const dataset = data();
   root.querySelectorAll('[data-part="table-label"]').forEach((el) => { el.textContent = t("tableView"); });
   const nowT = rec?.generatedAt ? Date.parse(rec.generatedAt) : Date.now();
+  const { name, row, extraPeople } = selectedScenario();
+  const s = methodsText();
   // Occupancy timeline.
   const history = dataset.recHistory.filter((entry) => Date.parse(entry.t) >= nowT - 6 * 3600000).map((entry) => ({ t: Date.parse(entry.t), v: entry.occupancy }));
-  const forecast = rec?.occupancy?.forecast?.map((item) => ({ t: Date.parse(item.t), v: item.n })) || [];
+  const forecast = rec?.occupancy?.forecast?.map((item) => ({ t: Date.parse(item.t), v: item.n + extraPeople })) || [];
   const occSeries = [
     // People are counted in whole numbers everywhere; the curve itself keeps the estimate's shape.
     { label: t("occupancyEstimated"), color: cssVar("--series-1"), points: history, format: (p) => number(p.v, 0) },
     { label: t("occupancyForecast"), color: cssVar("--series-1"), points: forecast, dashed: true, format: (p) => number(p.v, 0), directLabel: t("occupancyForecast") },
   ];
   root.querySelector('[data-part="occ-title"]').textContent = t("occupancyChart");
-  root.querySelector('[data-part="occ-sub"]').textContent = t("occupancySub");
+  root.querySelector('[data-part="occ-sub"]').textContent = name + " · " + s.roomInputs + " · " + (extraPeople ? s.stress : s.scenario);
   root.querySelector('[data-part="occ-legend"]').innerHTML = legend(occSeries);
   lineChart(root.querySelector('[data-part="occ-chart"]'), { label: t("occupancyChart"), yTitle: t("axisPeople"), series: occSeries, nowT, xMin: nowT - 6 * 3600000, xMax: forecast.length ? forecast.at(-1).t : nowT + 3600000, yMin: 0, yMax: Math.max(4, ...history.map((p) => p.v), ...forecast.map((p) => p.v)), bands: meetingBands(), emptyText: t("noData") });
   table(root.querySelector('[data-part="occ-table"]'), [t("time"), t("occupancyEstimated")], [...history, ...forecast].map((p) => [dateTime(p.t), number(p.v, 0)]));
   // Recommended airflow, past 24 hours (hover shows the damper position).
   const entries = dataset.recHistory;
+  const plan = (row?.path || []).map(p => ({ t:p.t, v:p.q }));
+  const stepPlan = plan.flatMap((p,i) => i && p.v !== plan[i-1].v ? [{t:p.t-1,v:plan[i-1].v},p] : [p]);
   const airSeries = [
-    { label: t("recommendedLps"), color: cssVar("--series-1"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%`, directLabel: t("recommendedLps") },
+    { label:name, points:stepPlan, color:cssVar("--series-1"), directLabel:name },
+    { label: s.siteHistory, color: cssVar("--text-3"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%`, directLabel: t("recommendedLps") },
     { label: t("baselineLps"), color: cssVar("--series-2"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.baselineLps })), dashed: true, format: (p) => `${number(p.v)} L/s`, directLabel: t("baselineLps") },
   ];
   root.querySelector('[data-part="air-title"]').textContent = t("airflowChart");
@@ -150,16 +159,25 @@ function renderCharts() {
   const firstT = entries.length ? Date.parse(entries[0].t) : Date.now();
   const airStart = Math.max(Date.now() - 24 * 3600000, firstT);
   const airHours = Math.max(1, Math.round((Date.now() - airStart) / 3600000));
-  root.querySelector('[data-part="air-sub"]').textContent = t("airflowSubHours", { h: airHours });
+  root.querySelector('[data-part="air-sub"]').textContent = name + " · " + (row ? s.flowPlan + " " + number(row.duration) + " min" : s.waiting) + " · " + t("airflowSubHours", { h: airHours });
   root.querySelector('[data-part="air-legend"]').innerHTML = legend(airSeries);
-  lineChart(root.querySelector('[data-part="air-chart"]'), { label: t("airflowChart"), unit: "L/s", series: airSeries, xMin: airStart, xMax: Date.now(), yMin: 0, emptyText: t("noData") });
-  table(root.querySelector('[data-part="air-table"]'), [t("time"), `${t("recommendedLps")} (L/s)`, "%", `${t("baselineLps")} (L/s)`], entries.map((e) => [dateTime(Date.parse(e.t)), e.recommendedLps, e.damperPct, e.baselineLps]));
+  lineChart(root.querySelector('[data-part="air-chart"]'), { label: t("airflowChart"), unit: "L/s", series: airSeries, xMin: Math.min(airStart, nowT), xMax: Math.max(Date.now(), plan.at(-1)?.t || nowT), yMin: 0, emptyText: t("noData") });
+  table(root.querySelector('[data-part="air-table"]'), [t("time"), `${t("recommendedLps")} (L/s)`, "%", `${t("baselineLps")} (L/s)`], [...entries.map((e) => [dateTime(Date.parse(e.t)), e.recommendedLps, e.damperPct, e.baselineLps]), ...plan.map(p => [dateTime(p.t), number(p.v,1), "—", rec.assumptions.existingLps])]);
 }
 
 // Savings (section C1): baseline and recommended operation as two curves, the shaded gap is the saving;
 // totals; today and this week from the bridge. How the saving is calculated is not shown on the page.
 function renderEnergy() {
+  const { row, fixed, name } = selectedScenario();
+  const s = methodsText();
   const energy = recommendationState().rec?.energy;
+  const cop = recommendationState().rec?.assumptions?.plantCop;
+  const seconds = row?.duration * 60;
+  const savings = row && Number.isFinite(cop) && cop > 0 ? intervalSavings({
+    baselineLps:fixed.volume * 1000 / seconds, recommendedLps:row.volume * 1000 / seconds, seconds,
+    outdoor:{temperatureC:27,humidityPct:78}, indoor:{temperatureC:24,humidityPct:60},
+    config:{energy:{airDensityKgM3:1.2,plantCop:cop}}
+  }) : null;
   const review = data().aiReview?.savings;
   const host = page().querySelector('[data-part="energy"]');
   const cell = (value, unit, digits) => (energy && Number.isFinite(value) ? `<span class="tw-num">${number(value, digits)}</span> <span class="tw-unit">${unit}</span>` : `<span class="tw-unit">${escapeHtml(t("noData"))}</span>`);
@@ -179,7 +197,9 @@ function renderEnergy() {
     <p class="tw-caption" data-part="proof-note"></p>` : `<p class="tw-caption">${escapeHtml(t(review ? "proofNoHours" : "loading"))}</p>`;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("energySaved"))}</h2></div>
       <span class="tw-h3-actions"><button type="button" class="tw-button tw-button-small" data-action="savings-csv">${icon("ph-download-simple")}<span>CSV</span></button><button type="button" class="tw-button tw-button-small" data-action="report">${icon("ph-printer")}<span>${escapeHtml(t("weeklyReport"))}</span></button></span></header>
-    ${headline}
+    <h3>${name} · ${s.simulated}</h3><p>${row ? s.saving + " · " + number(fixed.volume - row.volume,1) + " m³ / " + number(row.duration) + " min" : s.waiting}</p>
+    ${savings ? `<p>${s.standardEnergy} · COP ${number(cop,1)} · ${t("savedCooling")} ${number(savings.coolingKwh,2)} kWh · ${t("savedElectric")} ${number(savings.electricKwh,2)} kWh</p>` : ""}
+    <h3>${s.siteHistory}</h3>${headline}
     <table class="tw-energy"><thead><tr><th></th><th>${escapeHtml(t("today"))}</th><th>${escapeHtml(weekLabel)}</th></tr></thead><tbody>
       <tr><th>${escapeHtml(t("savedAir"))}</th><td>${cell(energy?.savedTodayM3, "m³", 0)}</td><td>${cell(energy?.savedWeekM3, "m³", 0)}</td></tr>
       <tr><th>${escapeHtml(t("savedCooling"))}</th><td>${cell(energy?.savedTodayKwhCooling, "kWh", 1)}</td><td>${cell(energy?.savedWeekKwhCooling, "kWh", 1)}</td></tr>
@@ -320,9 +340,13 @@ function renderForecast() {
     <details class="tw-table-view" data-key="points" ${open.has("points") ? "open" : ""}><summary>${escapeHtml(t("tableView"))}</summary><div class="tw-table-scroll" data-part="forecast-table"></div></details>`;
   bindSeg(host, "target", (value) => { view.target = value; });
   bindSeg(host, "range", (value) => { view.rangeHours = Number(value); });
+  const { row, name } = selectedScenario();
+  const s = methodsText();
+  const policyLines = view.target === "co2" && row ? [{label:name + " · " + number(row.duration) + " min",color:cssVar("--series-2"),points:row.path.map(p => ({t:p.t,v:p.ppm}))}] : [];
   const fan = fanData(forecast, view.target, view.rangeHours);
   const forecastColor = cssVar("--series-1");
   host.querySelector('[data-part="forecast-legend"]').innerHTML = legend([
+    ...policyLines,
     { label: t("measured"), color: cssVar("--series-3") },
     { label: t("fcForecast"), color: forecastColor },
     { label: t("fcBands"), color: forecastColor, area: true },
@@ -332,12 +356,20 @@ function renderForecast() {
     label: `${t(view.target)} · ${t("fcTitle")}`, unit: entry.unit, digits: meta.digits, nowT: fan.nowT, xMin: fan.xMin, xMax: fan.xMax, minSpan: meta.minSpan, emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: t("nowLine"),
     measured: { label: t("measured"), color: cssVar("--series-3"), points: fan.measured },
     forecast: { label: t("fcForecast"), color: forecastColor, points: fan.forecast, bandLabels: [95, 80, 50].map((p) => t("fcBand", { p })) },
-    extra: [{ label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
+    extra: [...policyLines, { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
     refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: cssVar("--poor") }] : [],
   });
+  const caption = document.createElement("p");
+  caption.className = "tw-caption";
+  caption.textContent = name + " · " + (view.target !== "co2" ? s.sharedTarget : row ? s.peak + " " + number(row.peak,1) + " ppm · " + s.over + " " + number(row.above) + " min" : s.waiting);
+  host.querySelector("header").after(caption);
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
-  table(host.querySelector('[data-part="forecast-table"]'), [t("fcColLead"), t("time"), `${t("fcForecast")}${unitSuffix}`, `${t("fcBand", { p: 80 })}${unitSuffix}`, t("fcColLevel")],
-    (entry.points || []).map((point) => [leadText(point.leadMinutes), dateTime(Date.parse(point.t)), number(point.value, meta.digits), point.p80 ? `${number(point.p80[0], meta.digits)} – ${number(point.p80[1], meta.digits)}` : "", t(`fcLevel_${point.level}`)]));
+  const simulatedAt = (time) => {
+    if (!row || view.target !== "co2") return [];
+    return [number(row.path.find(p => p.t === Date.parse(time))?.ppm,1) || "—"];
+  };
+  table(host.querySelector('[data-part="forecast-table"]'), [t("fcColLead"), t("time"), `${t("fcForecast")}${unitSuffix}`, `${t("fcBand", { p: 80 })}${unitSuffix}`, t("fcColLevel"), ...(policyLines.length ? [name + " (ppm)"] : [])],
+    (entry.points || []).map((point) => [leadText(point.leadMinutes), dateTime(Date.parse(point.t)), number(point.value, meta.digits), point.p80 ? `${number(point.p80[0], meta.digits)} – ${number(point.p80[1], meta.digits)}` : "", t(`fcLevel_${point.level}`), ...simulatedAt(point.t)]));
 }
 
 // How good the forecast has been (backtest and the past week's replay) and which model each lead
@@ -351,6 +383,10 @@ function renderAccuracy() {
   const { forecast, targets, entry, meta, windowHours } = current;
   const open = openKeys(host);
   const rows = accuracyRows(forecast, view.target);
+  const { row: scenario, name } = selectedScenario();
+  const s = methodsText();
+  const limit = recommendationState().rec?.assumptions?.limitPpm;
+  const assessment = view.target !== "co2" ? s.sharedTarget : scenario ? s.headroom + " · " + number(limit - scenario.peak,1) + " ppm" : s.waiting;
   const weeks = forecast.model?.testWeeks;
   const backtestLabel = weeks ? t("accGroupBacktest", { weeks }) : t("accGroupBacktestPlain");
   const error = (value) => number(value, meta.errorDigits);
@@ -362,6 +398,7 @@ function renderAccuracy() {
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
   host.innerHTML = `<header><div><h2>${escapeHtml(t("accTitle"))}</h2><p>${escapeHtml(t("accSub", { name: t(view.target), backtest: backtestLabel }))}</p></div>
       <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("accLeadLabel"), "lead", TRACK_LEADS.map((minutes) => [minutes, t("accLead", { lead: leadText(minutes) })]), view.trackLead)}</div></header>
+    <p><strong>${name}</strong> · ${assessment}</p><p class="tw-caption">${s.errorScope}</p>
     <div class="tw-today-grid">${stat(t("accTileMae", { lead }), scores ? withUnit(scores.mae, meta.errorDigits, entry.unit) : "")}${stat(t("accTileSkill"), scores ? skillText(scores.skill) : "")}${stat(t("accTileHeld"), scores ? percent(scores.held80) : "")}</div>
     <p class="tw-caption">${escapeHtml(scores ? t(row.live ? "accTilesLive" : "accTilesBacktest", { n: number(scores.samples) }) : t("reviewEmpty"))}</p>
     <div data-part="track-legend"></div>
@@ -408,12 +445,12 @@ function renderAssumptions() {
     t("asMinAir", { pp: a.minPerPersonLps, pa: a.minPerAreaLps, area: a.floorAreaM2, min: rec.airflow.minLps }),
     t("asBaseline", { pct: a.existingDamperPct, lps: a.existingLps, max: a.maxLps }),
     t("asAhu", { hours: ahuHours(a.ahuSchedule) || "—", source: t(a.ahuScheduleSource === "bms" ? "asAhuBms" : "asAhuInferred"), off: a.ahuOffLps }),
-    t("asHorizon", { h: rec.horizonMinutes }),
-    t(a.optimizer === "dp" ? "asMethodDp" : "asMethodBisection"),
+    methodsText().note,
+    selectedScenario().reason,
     t("asEnergy", { cop: a.plantCop }),
     Number.isFinite(calibrated) ? t("asCalibrated", { date: dayDate(calibrated) }) : t("asUncalibrated"),
   ];
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("asTitle"))}</h2><p>${escapeHtml(t("asSub"))}</p></div></header><ul class="tw-basis">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("asTitle"))} · ${selectedScenario().name}</h2><p>${escapeHtml(t("asSub"))}</p></div></header><ul class="tw-basis">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
 }
 
 // Internal mode only: shadow-mode record and control levels L0 / L1 / L2.

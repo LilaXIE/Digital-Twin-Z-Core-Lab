@@ -14,6 +14,16 @@ import {
 import archive from "../../../../data/forecast/backtest.json";
 
 const copy = {
+  results: ["所选方案的运行分析", "所選方案的運行分析", "Selected policy analysis"],
+  siteRecords: ["现场记录、日程与反馈", "現場紀錄、日程與回饋", "Site records, calendar and feedback"],
+  projected: ["本方案模拟", "本方案模擬", "Policy projection"],
+  standardEnergy: ["工况估算（室外 27 °C／78% RH，室内 24 °C／60% RH，空气密度 1.2 kg/m³）", "工況估算（室外 27 °C／78% RH，室內 24 °C／60% RH，空氣密度 1.2 kg/m³）", "Scenario estimate (outside 27 °C / 78% RH, inside 24 °C / 60% RH, air density 1.2 kg/m³)"],
+  siteHistory: ["现场历史记录", "現場歷史紀錄", "Recorded site history"],
+  headroom: ["模拟峰值距 CO₂ 限值", "模擬峰值距 CO₂ 限值", "CO₂ limit minus simulated peak"],
+  errorScope: ["下表误差来自现场已发布的环境预测。各通风方案的实测误差需要相应的执行与浓度记录。", "下表誤差來自現場已發出的環境預測。各通風方案的實測誤差需要相應的執行與濃度紀錄。", "The scores below evaluate issued site forecasts. Field errors for each ventilation policy require matched records of execution and measured CO₂."],
+  sharedTarget: ["该环境量使用现场共用预测模型。", "此環境量採用現場共用預測模型。", "This variable uses the shared site forecasting model."],
+  saving: ["相对固定风量减少的新风", "相對定風量減少的新風", "Air volume saved against fixed flow"],
+  roomInputs: ["预计人数是各方案的共同输入", "預計人數是各方案的共同輸入", "Expected occupancy is a shared policy input"],
   rationale: ["方案思路", "方案思路", "Rationale"],
   window: ["共用环境预测将最近 6 小时的传感器数据按 10 分钟对齐，预测未来 10 分钟至 24 小时。", "共用環境預測將最近 6 小時的感測器資料按 10 分鐘對齊，預測未來 10 分鐘至 24 小時。", "The shared environmental forecast aligns the last six hours of readings to ten-minute intervals and predicts ten minutes to 24 hours ahead."],
   inputs: ["输入与计算", "輸入與計算", "Inputs and calculation"],
@@ -251,7 +261,10 @@ export function methodPicker() {
   const s = methodsText();
   return `<div class="tw-policy-picker"><button type="button" class="tw-button tw-button-small" data-action="methods" aria-controls="tw-policy-menu" aria-expanded="false">${s.button} ▾</button><div class="tw-policy-menu" id="tw-policy-menu" hidden>${Object.entries(policies).map(([id,key]) => `<button type="button" data-policy="${id}" aria-pressed="${id === activePolicy}">${s[key]}</button>`).join("")}</div></div>`;
 }
-export function bindMethods(root) {
+let scenarioView;
+export function selectedScenario() { return scenarioView; }
+
+export function bindMethods(root, refreshDashboard) {
   const picker = root.querySelector(".tw-policy-picker");
   const button = picker.querySelector('[data-action="methods"]');
   const menu = picker.querySelector(".tw-policy-menu");
@@ -282,7 +295,7 @@ export function bindMethods(root) {
     for (const option of menu.children) option.setAttribute("aria-pressed", String(option.dataset.policy === id));
     report.hidden = true;
     reportButton.setAttribute("aria-expanded", "false");
-    show(false); button.focus({preventScroll:true}); renderMethods(root);
+    show(false); button.focus({preventScroll:true}); refreshDashboard();
   };
   reportButton.addEventListener("click", () => {
     report.hidden = !report.hidden;
@@ -293,7 +306,7 @@ export function bindMethods(root) {
   panel.addEventListener("click", (e) => {
     if (e.target.closest("[data-stress]")) {
       stressMode.set(panel, !stressMode.get(panel));
-      renderMethods(root);
+      refreshDashboard();
       panel.querySelector("[data-stress]").focus({preventScroll:true});
       return;
     }
@@ -410,6 +423,7 @@ export function renderMethods(root) {
   const measured = row ? (entry?.history || []).map((p) => ({t:Date.parse(p.t), v:p.v}))
     .filter((p) => Number.isFinite(p.v) && p.t <= row.path[0].t && p.t >= row.path[0].t - 3600000) : [];
   const reason = {fixed:s.fixedWhy, feedback:s.feedbackWhy, planned:s.plannedWhy, hybrid:s.design}[activePolicy];
+  scenarioView = { name, reason, row, fixed: scenarios[0], extraPeople: stress ? 2 : 0 };
   const result = row ? `${s.peak} ${fmt(row.peak)} ppm · ${s.over} ${fmt(row.above, 0)} min · ${s.difference} ${fmt(row.volume - scenarios[0].volume)} m³` : s.waiting;
   if (!report.hidden) {
     const referencesOpen = report.querySelector("details")?.open;
