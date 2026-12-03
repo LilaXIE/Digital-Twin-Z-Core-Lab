@@ -596,7 +596,7 @@ export function renderMethods(root) {
     if (activePolicy !== "fixed") series.push({label:s.fixed,points:scenarios[0].path.map(p => ({t:p.t,v:p[key]})),color:cssVar("--series-2"),dashed:true});
     const points = row.path.map(p => ({t:p.t,v:p[key]}));
     series.push({label:name,color:cssVar("--series-1"),area:key === "q",points:key === "q" ? points.flatMap((p,i) => i && p.v !== points[i-1].v ? [{t:p.t-1,v:points[i-1].v},p] : [p]) : points});
-    host.innerHTML = `<header><div><h2>${title}</h2>${legend(series)}</div></header><div class="tw-chart tw-policy-plot"></div>`;
+    host.innerHTML = `<header><h2>${title}</h2>${legend(series)}</header><div class="tw-chart tw-policy-plot"></div>`;
     lineChart(host.querySelector(".tw-chart"), {label:name + " · " + title, unit, series, nowT:row.path[0].t,
       refs:key === "ppm" ? [rec.assumptions.targetPpm,target].map(v => ({v,label:v+" ppm",color:v === target ? "#e576b4" : cssVar("--text-3")})) : []});
     if (key === "q") {

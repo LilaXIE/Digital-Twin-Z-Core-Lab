@@ -59,8 +59,8 @@ function build() {
     <section class="tw-card" data-part="energy"></section>
     <section class="tw-card" data-part="review"></section>
     <div class="tw-grid-2">
-      <section class="tw-card"><header><div><h2 data-part="occ-title"></h2><p data-part="occ-sub"></p></div><div data-part="occ-legend"></div></header><div class="tw-chart" data-part="occ-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="occ-table"></div></details></section>
-      <section class="tw-card"><header><div><h2 data-part="air-title"></h2><p data-part="air-sub"></p></div><div data-part="air-legend"></div></header><div class="tw-chart" data-part="air-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="air-table"></div></details></section>
+      <section class="tw-card"><header><h2 data-part="occ-title"></h2><div data-part="occ-legend"></div><p class="tw-panel-subtitle" data-part="occ-sub"></p></header><div class="tw-chart" data-part="occ-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="occ-table"></div></details></section>
+      <section class="tw-card"><header><h2 data-part="air-title"></h2><div data-part="air-legend"></div><p class="tw-panel-subtitle" data-part="air-sub"></p></header><div class="tw-chart" data-part="air-chart"></div><details class="tw-table-view"><summary data-part="table-label"></summary><div data-part="air-table"></div></details></section>
     </div>
     <section class="tw-card" data-part="assumptions" hidden></section>
     <section class="tw-card" data-part="control"></section>
@@ -354,7 +354,7 @@ function renderForecast() {
   host.innerHTML = `<header><div><h2>${escapeHtml(t("fcTitle"))}</h2></div>
       <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("fcRangeLabel"), "range", FORECAST_RANGES.map((hours) => [hours, t("fcRange", { h: hours })]), view.rangeHours)}</div></header>
     <div data-part="forecast-legend"></div>
-    <div class="tw-chart" style="height:260px" data-part="forecast-chart"></div>
+    <div class="tw-chart" data-part="forecast-chart"></div>
     <details class="tw-table-view" data-key="quality" ${open.has("quality") ? "open" : ""}><summary>${methodsText().chartDetails}</summary><p>${escapeHtml(t("fcSub", { w: windowHours }))}</p><p class="tw-forecast-quality"><span class="tw-pill" data-level="${{ good: "good", fair: "caution", poor: "poor" }[quality.grade] || "offline"}">${escapeHtml(t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) }))}</span><span>${escapeHtml(t(`fcGradeNote_${quality.grade}`, { w: windowHours }))}${facts ? ` · ${escapeHtml(facts)}` : ""}</span></p><p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(state.stale ? `${t("fcStale", { time: dateTime(state.generatedAt) })} · ${generated}` : generated)}</p></details>
     <details class="tw-table-view" data-key="points" ${open.has("points") ? "open" : ""}><summary>${escapeHtml(t("tableView"))}</summary><div class="tw-table-scroll" data-part="forecast-table"></div></details>`;
   bindSeg(host, "target", (value) => { view.target = value; });

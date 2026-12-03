@@ -2,9 +2,11 @@
 // and the AI page. History, AI forecast, limit lines, "now" line, meeting bands, replay cursor.
 // Data gaps stay gaps.
 import { escapeHtml } from "../dom.js";
-import { t, clockTime, locale } from "../../i18n.js";
+import { t, clockTime, dateTime, locale } from "../../i18n.js";
 
 
+
+const tip = () => document.getElementById("chart-tip");
 
 function niceStep(raw) {
   const power = 10 ** Math.floor(Math.log10(raw || 1));
@@ -42,13 +44,12 @@ function timeBlocks(points, gapMs) {
 }
 
 // Time ↔ pixel for blocks laid side by side, each as wide as its share of the covered time.
-function blockScale(blocks, left, width, gutter) {
+function blockScale(blocks, left, width) {
   const total = blocks.reduce((sum, [from, to]) => sum + Math.max(to - from, 1), 0);
-  const usable = width - gutter * (blocks.length - 1);
   const starts = [];
   let offset = left;
-  for (const [from, to] of blocks) { starts.push(offset); offset += (Math.max(to - from, 1) / total) * usable + gutter; }
-  const widthOf = (index) => (Math.max(blocks[index][1] - blocks[index][0], 1) / total) * usable;
+  for (const [from, to] of blocks) { starts.push(offset); offset += (Math.max(to - from, 1) / total) * width; }
+  const widthOf = (index) => (Math.max(blocks[index][1] - blocks[index][0], 1) / total) * width;
   const x = (time) => {
     let index = blocks.findIndex(([, to]) => time <= to);
     if (index < 0) index = blocks.length - 1;
@@ -57,7 +58,7 @@ function blockScale(blocks, left, width, gutter) {
     return starts[index] + ((clamped - from) / Math.max(to - from, 1)) * widthOf(index);
   };
   const time = (px) => {
-    let index = starts.findIndex((start, i) => px < start + widthOf(i) + gutter / 2);
+    let index = starts.findIndex((start, i) => px < start + widthOf(i));
     if (index < 0) index = blocks.length - 1;
     const [from, to] = blocks[index];
     return from + Math.min(Math.max((px - starts[index]) / (widthOf(index) || 1), 0), 1) * (to - from);
@@ -94,9 +95,9 @@ export function lineChart(container, spec) {
   yMax = Math.ceil(yMax / step) * step;
   if (yMax === yMin) yMax = yMin + step;
   const digits = step < 1 ? (step < 0.1 ? 2 : 1) : 0;
-  const gutter = 14 * k;
-  const scale = blocks ? blockScale(blocks, margin.left, plotW, gutter) : null;
+  const scale = blocks ? blockScale(blocks, margin.left, plotW) : null;
   const x = scale ? scale.x : (time) => margin.left + ((time - xMin) / (xMax - xMin || 1)) * plotW;
+  const timeAt = scale ? scale.time : (px) => xMin + ((px - margin.left) / plotW) * (xMax - xMin);
   const y = (value) => margin.top + (1 - (value - yMin) / (yMax - yMin)) * plotH;
 
   const ticksY = [];
@@ -125,16 +126,16 @@ export function lineChart(container, spec) {
   parts.push(`<g class="grid">${ticksY.map((v) => `<line x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(v)}" y2="${y(v)}"></line>`).join("")}</g>`);
   // Axis lines: value axis on the left, time axis along the bottom.
   parts.push(`<g class="axis-line"><line x1="${margin.left}" x2="${margin.left}" y1="${margin.top}" y2="${margin.top + plotH}"></line><line x1="${margin.left}" x2="${margin.left + plotW}" y1="${margin.top + plotH}" y2="${margin.top + plotH}"></line></g>`);
-  // Compressed time: a dashed divider in each gutter and the date under each block (with its first
+  // Compressed time: a dashed divider at each boundary and the date under each block (with its first
   // and last hour when there is room).
   const blockLabels = [];
   if (blocks) {
     blocks.forEach(([from, to], index) => {
       const left = x(from);
       const right = x(to);
-      if (index > 0) parts.push(`<line class="divider" x1="${left - gutter / 2}" x2="${left - gutter / 2}" y1="${margin.top}" y2="${margin.top + plotH}"></line>`);
+      if (index > 0) parts.push(`<line class="divider" x1="${left}" x2="${left}" y1="${margin.top}" y2="${margin.top + plotH}"></line>`);
       blockLabels.push(`<text x="${(left + right) / 2}" y="${height - 5}" text-anchor="middle">${dayLabel(from)}</text>`);
-      if (right - left > 120 * k) blockLabels.push(`<text class="minor" x="${left}" y="${height - 5}" text-anchor="start">${clockTime(from)}</text><text class="minor" x="${right}" y="${height - 5}" text-anchor="end">${clockTime(to)}</text>`);
+      if (right - left > 120 * k) blockLabels.push(`<text class="minor" x="${left + 3 * k}" y="${height - 5}" text-anchor="start">${clockTime(from)}</text><text class="minor" x="${right - 3 * k}" y="${height - 5}" text-anchor="end">${clockTime(to)}</text>`);
     });
   }
   parts.push(`<g class="axis">${ticksY.map((v) => `<text x="${margin.left - 6}" y="${y(v) + 3.5}" text-anchor="end">${spec.tickFormat ? escapeHtml(spec.tickFormat(v)) : fmt(v, digits)}</text>`).join("")}${ticksX.map((tick) => `<text x="${Math.max(22 * k, Math.min(width - 22 * k, x(tick)))}" y="${height - 5}" text-anchor="middle">${tickLabel(tick)}</text>`).join("")}${blockLabels.join("")}${yTitle ? `<text class="axis-title" x="${margin.left}" y="${13 * k}" text-anchor="start">${escapeHtml(yTitle)}</text>` : ""}</g>`);
@@ -192,6 +193,8 @@ export function lineChart(container, spec) {
   if (Number.isFinite(spec.cursorT) && spec.cursorT >= xMin && spec.cursorT <= xMax) {
     parts.push(`<line x1="${x(spec.cursorT)}" x2="${x(spec.cursorT)}" y1="${margin.top}" y2="${margin.top + plotH}" stroke="var(--replay)" stroke-width="2"></line>`);
   }
+  parts.push(`<line class="crosshair" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotH}" visibility="hidden"></line><g class="dots"></g>`);
+  parts.push(`<rect class="hit" x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}" fill="transparent" tabindex="0" aria-label="${escapeHtml(spec.label || "")}"></rect>`);
   container.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(spec.label || "")}">${parts.join("")}</svg>`;
   // The lines draw themselves the first time a chart shows something (or shows something new),
   // not on every data refresh.
@@ -203,7 +206,53 @@ export function lineChart(container, spec) {
     container._enterTimer = setTimeout(() => container.classList.remove("is-entering"), 1300);
   }
 
-
+  const svg = container.querySelector("svg");
+  const crosshair = svg.querySelector(".crosshair");
+  const dots = svg.querySelector(".dots");
+  const times = [...new Set(all.map((p) => p.t))].sort((a, b) => a - b);
+  const show = (clientX, clientY) => {
+    const box = svg.getBoundingClientRect();
+    const tAt = timeAt((clientX - box.left) * (width / box.width));
+    let nearest = times[0];
+    for (const time of times) if (Math.abs(time - tAt) < Math.abs(nearest - tAt)) nearest = time;
+    crosshair.setAttribute("x1", x(nearest));
+    crosshair.setAttribute("x2", x(nearest));
+    crosshair.setAttribute("visibility", "visible");
+    const element = tip();
+    element.replaceChildren();
+    const heading = document.createElement("time");
+    heading.textContent = dateTime(nearest);
+    element.append(heading);
+    dots.innerHTML = "";
+    const tolerance = (xMax - xMin) / 40;
+    for (const series of spec.series) {
+      let point = null;
+      for (const item of series.points) if (Number.isFinite(item.v) && (!point || Math.abs(item.t - nearest) < Math.abs(point.t - nearest))) point = item;
+      if (!point || Math.abs(point.t - nearest) > tolerance) continue;
+      dots.insertAdjacentHTML("beforeend", `<circle cx="${x(point.t)}" cy="${y(point.v)}" r="3.5" fill="${series.color}"></circle>`);
+      const row = document.createElement("div");
+      const key = document.createElement("i");
+      key.style.color = series.color;
+      const value = document.createElement("b");
+      value.textContent = series.format ? series.format(point) : `${fmt(point.v, series.digits ?? digits)} ${spec.unit || ""}`;
+      const label = document.createElement("span");
+      label.textContent = series.label;
+      row.append(key, value, label);
+      element.append(row);
+    }
+    element.hidden = false;
+    const tipBox = element.getBoundingClientRect();
+    element.style.left = `${Math.min(window.innerWidth - tipBox.width - 8, clientX + 14)}px`;
+    element.style.top = `${Math.max(8, clientY - tipBox.height - 12)}px`;
+  };
+  const hide = () => { tip().hidden = true; crosshair.setAttribute("visibility", "hidden"); dots.innerHTML = ""; };
+  const hit = svg.querySelector(".hit");
+  hit.addEventListener("pointermove", (event) => { if (event.pointerType !== "touch" || hit.hasPointerCapture(event.pointerId)) show(event.clientX, event.clientY); });
+  hit.addEventListener("pointerdown", (event) => { if (event.pointerType === "touch") { hit.setPointerCapture(event.pointerId); show(event.clientX, event.clientY); } });
+  hit.addEventListener("pointerup", (event) => { if (event.pointerType === "touch") hide(); });
+  hit.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch") hide(); });
+  hit.addEventListener("focus", () => { if (!hit.matches(":focus-visible")) return; const box = svg.getBoundingClientRect(); show(box.left + box.width * 0.85, box.top + 20); });
+  hit.addEventListener("blur", hide);
 }
 
 export function legend(items) {

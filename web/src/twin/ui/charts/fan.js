@@ -1,12 +1,14 @@
 // Fan chart for a forecast: measured history, the forecast line and its nested prediction ranges.
 // Shares the look (classes) and the tooltip element of charts/timeline.js.
 import { escapeHtml } from "../dom.js";
-import { clockTime, locale } from "../../i18n.js";
+import { clockTime, dateTime, locale } from "../../i18n.js";
 
 
 // The forecast card rebuilds its markup on every refresh, so the chart element is new each time.
 // Remember what it last drew, and only replay the line-drawing when the target or the range changes.
 const drawnCharts = new Map();
+
+const tip = () => document.getElementById("chart-tip");
 
 function niceStep(raw) {
   const power = 10 ** Math.floor(Math.log10(raw || 1));
@@ -21,7 +23,7 @@ export function fanChart(container, spec) {
   const width = Math.max(1, container.clientWidth || 320);
   const height = container.clientHeight || 220;
   const k = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
-  const margin = { top: 34 * k, right: (spec.refs?.length ? 70 : 12) * k, bottom: 22 * k, left: 49 * k };
+  const margin = { top: 34 * k, right: 12 * k, bottom: 22 * k, left: 49 * k };
   const plotW = width - margin.left - margin.right;
   const plotH = height - margin.top - margin.bottom;
   const { xMin, xMax } = spec;
@@ -75,7 +77,7 @@ export function fanChart(container, spec) {
     parts.push(`<polygon class="fan fan-${b}" fill="${spec.forecast.color}" points="${[...start, ...upper, ...lower].join(" ")}"></polygon>`);
   }
   for (const ref of refs) {
-    parts.push(`<line class="ref" x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(ref.v)}" y2="${y(ref.v)}" stroke="${ref.color}"></line><text class="ref-label" x="${margin.left + plotW + 4}" y="${y(ref.v) + 3.5}" fill="${ref.color}">${escapeHtml(ref.label)}</text>`);
+    parts.push(`<line class="ref" x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(ref.v)}" y2="${y(ref.v)}" stroke="${ref.color}"></line><text class="ref-label" text-anchor="end" x="${margin.left + plotW - 5 * k}" y="${y(ref.v) - margin.top < 15 * k ? y(ref.v) + 13 * k : y(ref.v) - 4 * k}" fill="${ref.color}">${escapeHtml(ref.label)}</text>`);
   }
   if (spec.nowT >= xMin && spec.nowT <= xMax) {
     parts.push(`<line class="now" x1="${x(spec.nowT)}" x2="${x(spec.nowT)}" y1="${margin.top}" y2="${margin.top + plotH}"></line><text class="band-label" x="${x(spec.nowT) + 3}" y="${margin.top + 10}">${escapeHtml(spec.nowLabel || "")}</text>`);
@@ -85,6 +87,8 @@ export function fanChart(container, spec) {
   if (measured.length) parts.push(`<path class="line" stroke="${spec.measured.color}" d="${path(measured)}" pathLength="1"></path>`);
   if (forecast.length) parts.push(`<path class="line" stroke="${spec.forecast.color}" d="${path(anchor ? [anchor, ...forecast] : forecast)}" pathLength="1"></path>`);
   if (anchor) parts.push(`<circle cx="${x(anchor.t)}" cy="${y(anchor.v)}" r="3.5" fill="${spec.measured.color}" stroke="var(--surface-raised)" stroke-width="2"></circle>`);
+  parts.push(`<line class="crosshair" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotH}" visibility="hidden"></line><g class="dots"></g>`);
+  parts.push(`<rect class="hit" x="${margin.left}" y="${margin.top}" width="${plotW}" height="${plotH}" fill="transparent" tabindex="0" aria-label="${escapeHtml(spec.label)}"></rect>`);
   container.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(spec.label)}">${parts.join("")}</svg>`;
   const drawKey = `${spec.label}|${Math.round((spec.xMax - spec.xMin) / 3600000)}`;
   const identity = container.dataset.part || container.id || "fan";
@@ -95,5 +99,53 @@ export function fanChart(container, spec) {
     container._enterTimer = setTimeout(() => container.classList.remove("is-entering"), 1300);
   }
 
-
+  const svg = container.querySelector("svg");
+  const crosshair = svg.querySelector(".crosshair");
+  const dots = svg.querySelector(".dots");
+  const all = [...measured.map((p) => ({ ...p, kind: "measured" })), ...forecast.map((p) => ({ ...p, kind: "forecast" }))];
+  const show = (clientX, clientY) => {
+    const box = svg.getBoundingClientRect();
+    const tAt = xMin + (((clientX - box.left) * (width / box.width) - margin.left) / plotW) * (xMax - xMin);
+    let nearest = all[0];
+    for (const point of all) if (Math.abs(point.t - tAt) < Math.abs(nearest.t - tAt)) nearest = point;
+    crosshair.setAttribute("x1", x(nearest.t));
+    crosshair.setAttribute("x2", x(nearest.t));
+    crosshair.setAttribute("visibility", "visible");
+    const color = nearest.kind === "measured" ? spec.measured.color : spec.forecast.color;
+    dots.innerHTML = `<circle cx="${x(nearest.t)}" cy="${y(nearest.v)}" r="3.5" fill="${color}"></circle>`;
+    const element = tip();
+    element.replaceChildren();
+    const heading = document.createElement("time");
+    heading.textContent = dateTime(nearest.t);
+    element.append(heading);
+    const line = (keyColor, value, label) => {
+      const row = document.createElement("div");
+      const key = document.createElement("i");
+      key.style.color = keyColor;
+      const strong = document.createElement("b");
+      strong.textContent = value;
+      const text = document.createElement("span");
+      text.textContent = label;
+      row.append(key, strong, text);
+      element.append(row);
+    };
+    line(color, `${fmt(nearest.v)} ${spec.unit || ""}`, nearest.kind === "measured" ? spec.measured.label : spec.forecast.label);
+    if (nearest.kind === "forecast") {
+      // Narrowest range first: the reader's eye goes from the likely to the possible.
+      [...(nearest.bands || [])].map((band, index) => ({ band, label: spec.forecast.bandLabels[index] })).reverse()
+        .forEach(({ band, label }) => { if (band) line("transparent", `${fmt(band[0])} – ${fmt(band[1])}`, label); });
+    }
+    element.hidden = false;
+    const tipBox = element.getBoundingClientRect();
+    element.style.left = `${Math.min(window.innerWidth - tipBox.width - 8, clientX + 14)}px`;
+    element.style.top = `${Math.max(8, clientY - tipBox.height - 12)}px`;
+  };
+  const hide = () => { tip().hidden = true; crosshair.setAttribute("visibility", "hidden"); dots.innerHTML = ""; };
+  const hit = svg.querySelector(".hit");
+  hit.addEventListener("pointermove", (event) => { if (event.pointerType !== "touch" || hit.hasPointerCapture(event.pointerId)) show(event.clientX, event.clientY); });
+  hit.addEventListener("pointerdown", (event) => { if (event.pointerType === "touch") { hit.setPointerCapture(event.pointerId); show(event.clientX, event.clientY); } });
+  hit.addEventListener("pointerup", (event) => { if (event.pointerType === "touch") hide(); });
+  hit.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch") hide(); });
+  hit.addEventListener("focus", () => { if (!hit.matches(":focus-visible")) return; const box = svg.getBoundingClientRect(); show(box.left + box.width * 0.7, box.top + 20); });
+  hit.addEventListener("blur", hide);
 }
