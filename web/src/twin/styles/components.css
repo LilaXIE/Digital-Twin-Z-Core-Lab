@@ -1163,27 +1163,36 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
   box-shadow:0 2px 18px rgba(15,23,42,.055),0 14px 36px -10px rgba(15,23,42,.085);
 }
 .tw-policy-rail {background:rgba(var(--ai-glass-rgb),.62);}
+
+/* The scrollport extends behind the toolbar. Only its initial content is inset. */
+.tw-ai-page {--toolbar-height:4rem; --rail-height:3.5rem;}
 .tw-ai-page .tw-ai-top {
-  background:transparent;
-  isolation:isolate;
+  grid-area:1 / 1; align-self:start; background:transparent; isolation:isolate;
 }
+.tw-ai-page .tw-ai-workspace {grid-area:1 / 1 / -1 / 2;}
 .tw-ai-top::before,.tw-ai-top::after {
   content:""; position:absolute; pointer-events:none; z-index:-1;
-  inset:0 -2rem calc(-1 * var(--ai-edge));
-  mask-image:linear-gradient(to bottom,#000 0%,#000 58%,transparent 100%);
-  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 58%,transparent 100%);
+  inset:0 -2rem 0;
 }
 .tw-ai-top::before {
-  background:linear-gradient(to bottom,rgba(var(--ai-glass-rgb),.83),rgba(var(--ai-glass-rgb),.47) 70%,transparent);
-  backdrop-filter:blur(18px) saturate(1.12); -webkit-backdrop-filter:blur(18px) saturate(1.12);
+  background:linear-gradient(to bottom,
+    rgba(var(--ai-glass-rgb),1) 0%,rgba(var(--ai-glass-rgb),.96) 16%,
+    rgba(var(--ai-glass-rgb),.76) 39%,rgba(var(--ai-glass-rgb),.42) 62%,
+    rgba(var(--ai-glass-rgb),.12) 84%,rgba(var(--ai-glass-rgb),0) 100%);
 }
 .tw-ai-top::after {
-  backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px);
-  mask-image:linear-gradient(to bottom,transparent 36%,#000 70%,transparent 100%);
-  -webkit-mask-image:linear-gradient(to bottom,transparent 36%,#000 70%,transparent 100%);
+  backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  mask-image:linear-gradient(to bottom,#000 0%,rgba(0,0,0,.8) 28%,rgba(0,0,0,.27) 59%,transparent 90%);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,rgba(0,0,0,.8) 28%,rgba(0,0,0,.27) 59%,transparent 90%);
 }
-.tw-analysis-grid {padding-top:var(--ai-edge);scroll-padding-top:var(--ai-edge);}
-.tw-policy-rail {margin-top:var(--ai-edge);}
+.tw-analysis-grid {--top-inset:calc(var(--toolbar-height) + var(--ai-edge));padding-top:var(--top-inset);scroll-padding-top:var(--top-inset);}
+.tw-policy-rail {margin-top:calc(var(--toolbar-height) + var(--ai-edge));max-height:calc(100% - var(--toolbar-height) - var(--ai-edge));}
+@container (max-width:780px) {
+  .tw-ai-page .tw-ai-workspace {grid-template-rows:minmax(0,1fr);}
+  .tw-ai-workspace > .tw-policy-rail,.tw-ai-workspace > .tw-analysis-grid {grid-area:1 / 1;}
+  .tw-policy-rail {z-index:2;margin-top:var(--toolbar-height);}
+  .tw-analysis-grid {--top-inset:calc(var(--toolbar-height) + var(--rail-height) + var(--ai-edge));}
+}
 :root[data-transparency="reduced"] .tw-ai-page .tw-ai-top {background:var(--opaque-bg);}
 :root[data-transparency="reduced"] .tw-ai-top::before,:root[data-transparency="reduced"] .tw-ai-top::after {display:none;}
 @media (prefers-reduced-transparency:reduce) {

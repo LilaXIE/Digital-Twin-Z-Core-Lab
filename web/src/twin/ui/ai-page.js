@@ -28,7 +28,9 @@ const part = (name) => page().querySelector(`[data-part="${name}"]`);
 // What the two forecast cards show; kept across re-renders.
 const view = { target: "co2", rangeHours: 24, trackLead: 60 };
 
+let chromeObserver;
 function build() {
+  chromeObserver?.disconnect();
   page().innerHTML = `<div class="tw-ai-inner">
     <header class="tw-ai-top">
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("back"))}">${icon("ph-arrow-left")}</button>
@@ -79,7 +81,18 @@ function build() {
     renderAiPage();
     updateViewInset();
   });
-  bindMethods(page(), renderAiPage);
+  const surface = page();
+  const toolbar = surface.querySelector(".tw-ai-top");
+  const rail = surface.querySelector(".tw-policy-rail");
+  chromeObserver = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight;
+      if (height > 0) surface.style.setProperty(entry.target === toolbar ? "--toolbar-height" : "--rail-height", height + "px");
+    }
+  });
+  chromeObserver.observe(toolbar);
+  chromeObserver.observe(rail);
+  bindMethods(surface, renderAiPage);
   built = true;
 }
 
