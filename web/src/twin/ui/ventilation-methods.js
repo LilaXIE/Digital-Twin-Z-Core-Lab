@@ -24,6 +24,7 @@ const copy = {
   sharedTarget: ["该环境量使用现场共用预测模型。", "此環境量採用現場共用預測模型。", "This variable uses the shared site forecasting model."],
   saving: ["相对固定风量减少的新风", "相對定風量減少的新風", "Air volume saved against fixed flow"],
   roomInputs: ["预计人数是各方案的共同输入", "預計人數是各方案的共同輸入", "Expected occupancy is a shared policy input"],
+  comparison: ["四种方案的累计新风量","四種方案的累計新風量","Outdoor-air volume by policy"],
   rationale: ["方案思路", "方案思路", "Rationale"],
   window: ["共用环境预测将最近 6 小时的传感器数据按 10 分钟对齐，预测未来 10 分钟至 24 小时。", "共用環境預測將最近 6 小時的感測器資料按 10 分鐘對齊，預測未來 10 分鐘至 24 小時。", "The shared environmental forecast aligns the last six hours of readings to ten-minute intervals and predicts ten minutes to 24 hours ahead."],
   inputs: ["输入与计算", "輸入與計算", "Inputs and calculation"],
@@ -350,35 +351,17 @@ const policies = { fixed: "fixed", feedback: "feedback", planned: "plannedName",
 let activePolicy = "hybrid";
 export function methodPicker() {
   const s = methodsText();
-  return `<div class="tw-policy-picker"><button type="button" class="tw-button tw-button-small" data-action="methods" aria-controls="tw-policy-menu" aria-expanded="false">${s.button} ▾</button><div class="tw-policy-menu" id="tw-policy-menu" hidden>${Object.entries(policies).map(([id,key]) => `<button type="button" data-policy="${id}" aria-pressed="${id === activePolicy}">${s[key]}</button>`).join("")}</div></div>`;
+  const icons = {fixed:"ph-equals",feedback:"ph-wave-sine",planned:"ph-calendar",hybrid:"ph-sliders-horizontal"};
+  return `<h2>${s.button}</h2><nav class="tw-policy-options" aria-label="${s.button}">${Object.entries(policies).map(([id,key]) => `<button type="button" data-policy="${id}" aria-pressed="${id === activePolicy}"><i aria-hidden="true" class="ph ${icons[id]}"></i><span>${s[key]}</span></button>`).join("")}</nav>`;
 }
 let scenarioView;
 export function selectedScenario() { return scenarioView; }
 
 export function bindMethods(root, refreshDashboard) {
-  const picker = root.querySelector(".tw-policy-picker");
-  const button = picker.querySelector('[data-action="methods"]');
-  const menu = picker.querySelector(".tw-policy-menu");
+  const menu = root.querySelector(".tw-policy-options");
   const panel = root.querySelector('[data-policy-dashboard]');
   const report = root.querySelector('#tw-method-panel');
   const reportButton = root.querySelector('[data-action="method-report"]');
-  const show = (open) => {
-    menu.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-  };
-  picker.onpointerenter = (e) => { if (e.pointerType === "mouse") show(true); };
-  picker.onpointerleave = (e) => { if (e.pointerType === "mouse" && !menu.contains(document.activeElement)) show(false); };
-  button.onclick = (e) => show(e.pointerType === "mouse" ? true : menu.hidden);
-  picker.onfocusout = (e) => { if (!picker.contains(e.relatedTarget)) show(false); };
-  picker.onkeydown = (e) => {
-    if (e.key === "Escape") { show(false); button.focus(); }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault(); show(true);
-      const options = [...menu.children], index = options.indexOf(document.activeElement);
-      options[(index + (e.key === "ArrowUp" ? -1 : 1) + options.length) % options.length].focus();
-    }
-  };
-  root.onpointerdown = (e) => { if (!picker.contains(e.target)) show(false); };
   menu.onclick = (e) => {
     const id = e.target.closest("[data-policy]")?.dataset.policy;
     if (!Object.hasOwn(policies, id)) return;
@@ -386,13 +369,14 @@ export function bindMethods(root, refreshDashboard) {
     for (const option of menu.children) option.setAttribute("aria-pressed", String(option.dataset.policy === id));
     report.hidden = true;
     reportButton.setAttribute("aria-expanded", "false");
-    show(false); button.focus({preventScroll:true}); refreshDashboard();
+    refreshDashboard();
+    panel.scrollIntoView({ block:"start" });
   };
   reportButton.addEventListener("click", () => {
     report.hidden = !report.hidden;
     reportButton.setAttribute("aria-expanded", String(!report.hidden));
-    show(false);
     renderMethods(root);
+    if (!report.hidden) report.scrollIntoView({block:"start"});
   });
   panel.addEventListener("click", (e) => {
     if (e.target.closest("[data-stress]")) {
@@ -591,6 +575,16 @@ export function renderMethods(root) {
   if (renderedContent.get(panel) === signature) return;
   renderedContent.set(panel, signature);
   panel.querySelector("[data-policy-summary]").innerHTML = summary;
+  const compare = panel.querySelector("[data-policy-compare]");
+  compare.hidden = !row;
+  if (row) {
+    const maxVolume = Math.max(1, ...scenarios.map(item => item.volume));
+    compare.innerHTML = `<header><h2>${s.comparison}</h2><small>${fmt(row.duration,0)} min · m³</small></header>
+      <table class="tw-volume-table"><tbody>${Object.entries(policies).map(([id,key]) => {
+        const item = scenarios.find(candidate => candidate.method === id);
+        return `<tr class="${activePolicy === id ? "is-current" : ""}"><th scope="row">${s[key]}</th><td><span class="tw-volume-track"><i style="width:${item ? 100*item.volume/maxVolume : 0}%"></i></span></td><td>${fmt(item?.volume)}</td></tr>`;
+      }).join("")}</tbody></table><p class="tw-caption">${row.method === "fixed" ? s.fixedWhy : s.difference + " · " + fmt(row.volume - scenarios[0].volume) + " m³"}</p>`;
+  }
   for (const key of ["ppm","q"]) {
     const host = panel.querySelector('[data-policy-chart="' + key + '"]');
     host.hidden = !row;
@@ -601,10 +595,10 @@ export function renderMethods(root) {
     if (key === "ppm" && measured.length) series.push({label:t("measured"), points:measured, color:cssVar("--text-3")});
     if (activePolicy !== "fixed") series.push({label:s.fixed,points:scenarios[0].path.map(p => ({t:p.t,v:p[key]})),color:cssVar("--series-2"),dashed:true});
     const points = row.path.map(p => ({t:p.t,v:p[key]}));
-    series.push({label:name,color:cssVar("--series-1"),points:key === "q" ? points.flatMap((p,i) => i && p.v !== points[i-1].v ? [{t:p.t-1,v:points[i-1].v},p] : [p]) : points});
+    series.push({label:name,color:cssVar("--series-1"),area:key === "q",points:key === "q" ? points.flatMap((p,i) => i && p.v !== points[i-1].v ? [{t:p.t-1,v:points[i-1].v},p] : [p]) : points});
     host.innerHTML = `<header><div><h2>${title}</h2>${legend(series)}</div></header><div class="tw-chart tw-policy-plot"></div>`;
     lineChart(host.querySelector(".tw-chart"), {label:name + " · " + title, unit, series, nowT:row.path[0].t,
-      refs:key === "ppm" ? [rec.assumptions.targetPpm,target].map(v => ({v,label:v+" ppm",color:cssVar("--text-3")})) : []});
+      refs:key === "ppm" ? [rec.assumptions.targetPpm,target].map(v => ({v,label:v+" ppm",color:v === target ? "#e576b4" : cssVar("--text-3")})) : []});
     if (key === "q") {
       const details = document.createElement("details");
       details.dataset.trajectory = "";

@@ -1000,3 +1000,95 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
 .tw-policy-menu { z-index: 5; }
 .tw-shared-heading { margin: 1rem 0 0; }
 #tw-method-panel[hidden], [data-policy-chart][hidden] { display: none; }
+
+/* Ventilation analysis workspace */
+:root:has(body[data-view="ai"]) {
+  --series-1: #00b39f;
+  --series-2: #3b82f6;
+}
+.tw-ai-page {
+  --ai-ground: #f1f2f3;
+  --ai-panel: rgba(255,255,255,.89);
+  --ai-ink: #0f172a;
+  --ai-recess: #e8ebef;
+  --ai-shadow: 0 2px 16px rgba(15,23,42,.055), 0 12px 32px -12px rgba(15,23,42,.12);
+  background: var(--ai-ground);
+  color: var(--ai-ink);
+  container-type: inline-size;
+}
+:root[data-theme="dark"] .tw-ai-page {
+  --ai-ground: #181b20; --ai-panel: rgba(39,43,49,.96); --ai-ink: #f4f6f8; --ai-recess: #181d22;
+}
+.tw-ai-page .tw-ai-inner { max-width: none; padding: 0 clamp(.85rem,1.7vw,2rem) 5rem; }
+.tw-ai-page .tw-ai-top { background: var(--ai-ground); box-shadow:none; min-height:3.75rem; z-index:4; }
+.tw-ai-workspace { display:grid; grid-template-columns: clamp(11.5rem,14vw,15rem) minmax(0,1fr); align-items:start; gap:clamp(.85rem,1.4vw,1.65rem); }
+.tw-policy-rail, .tw-ai-page .tw-card {
+  background: var(--ai-panel); border:0; box-shadow:var(--ai-shadow); border-radius:1rem;
+  backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+}
+.tw-policy-rail { position:sticky; top:4.25rem; padding:1rem; }
+.tw-policy-rail h2 { font-size:.84rem; margin:.3rem .35rem 1rem; color:var(--text-2); }
+.tw-policy-options {display:grid; gap:.55rem;}
+.tw-policy-rail button {width:100%; padding:.75rem .65rem; text-align:start; font:inherit; font-size:.9rem; line-height:1.45; display:flex; align-items:center; gap:.65rem; color:inherit; cursor:pointer; border:0; border-radius:.7rem; background:var(--ai-panel);}
+.tw-policy-options i { color:#00b39f; font-size:1.18rem; }
+.tw-policy-rail [data-action="method-report"] {margin-top:1.35rem; justify-content:center;}
+.tw-ai-page :is(.tw-policy-rail button,.tw-button,.tw-icon-button,.tw-seg button) {
+  box-shadow:0 3px 10px -3px rgba(15,23,42,.19);
+  transition:box-shadow .25s ease, transform .18s ease, background-color .25s ease;
+}
+.tw-ai-page :is(.tw-policy-rail button,.tw-button,.tw-icon-button,.tw-seg button):is(:active,[aria-pressed="true"]),
+.tw-ai-page [data-action="method-report"][aria-expanded="true"] {
+  transform:translateY(1px); color:var(--ai-ink); background:var(--ai-recess);
+  box-shadow:inset 0 2px 5px rgba(15,23,42,.19), inset 0 -1px 0 rgba(255,255,255,.45);
+}
+.tw-policy-options button[aria-pressed="true"] { font-weight:650; }
+.tw-analysis-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:1rem; min-width:0;}
+.tw-analysis-grid > * {min-width:0;grid-column:1/-1;}
+.tw-analysis-grid > :is([data-part="forecast"],[data-part="energy"],[data-part="assumptions"],[data-part="control"],[data-part="calendar"],[data-comfort]) {grid-column:span 1;}
+.tw-analysis-grid > [data-part="energy"] {grid-row:auto;}
+.tw-analysis-grid {grid-template-areas:none;}
+.tw-analysis-grid > [data-part="forecast"] {order:2;}
+.tw-analysis-grid > [data-part="energy"] {order:2;}
+.tw-analysis-grid > [data-part="accuracy"], .tw-analysis-grid > [data-part="review"] {order:3;}
+.tw-analysis-grid > .tw-grid-2,.tw-analysis-grid > [data-part="assumptions"],.tw-analysis-grid > [data-part="control"] {order:4;}
+.tw-analysis-grid > .tw-shared-heading:nth-last-of-type(1),.tw-analysis-grid > [data-part="calendar"],.tw-analysis-grid > [data-part="internal"],.tw-analysis-grid > [data-comfort] {order:5;}
+.tw-ai-page .tw-analysis-grid .tw-card {margin:0; min-width:0; padding:clamp(.9rem,1.25vw,1.5rem);}
+.tw-ai-page .tw-analysis-grid .tw-grid-2 {gap:1rem;}
+[data-policy-dashboard] {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); scroll-margin-top:4.5rem;}
+[data-policy-dashboard] > .tw-grid-2 {grid-column:1/-1;}
+.tw-ai-page .tw-ai-summary {grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;}
+.tw-ai-page .tw-ai-summary .tw-tile {background:transparent;border:0;border-radius:0;padding:.35rem .25rem;}
+.tw-ai-page .tw-tile strong {font-size:clamp(1.35rem,1.9vw,2.25rem);font-weight:550;font-variant-numeric:tabular-nums;}
+.tw-ai-page .tw-tile small {font-size:.7rem;font-weight:450;color:var(--text-2);}
+.tw-ai-page .tw-card > header h2 {font-size:1.02rem;font-weight:650;}
+.tw-ai-page [data-policy-summary] > header h2 {font-size:1.27rem;}
+.tw-ai-page .tw-volume-table {width:100%;border-spacing:0 .65rem;table-layout:fixed;font-size:.82rem;}
+.tw-volume-table th {width:44%;text-align:start;font-weight:450;line-height:1.35;}
+.tw-volume-table td:last-child {width:3.5rem;text-align:end;font-variant-numeric:tabular-nums;}
+.tw-volume-track {height:.55rem;display:block;background:var(--ai-recess);border-radius:1rem;overflow:hidden;}
+.tw-volume-track i {display:block;height:100%;background:#3b82f6;border-radius:inherit;}
+.is-current .tw-volume-track i {background:#00b39f;}
+.tw-volume-table .is-current th,.tw-volume-table .is-current td {font-weight:700;}
+.tw-ai-page .tw-policy-plot {height:clamp(13rem,17vw,20rem);}
+.tw-ai-page #tw-method-panel {scroll-margin-top:4.5rem;}
+.tw-ai-page .tw-analysis-grid [hidden] {display:none;}
+:root[data-transparency="reduced"] .tw-ai-page .tw-card,:root[data-transparency="reduced"] .tw-policy-rail {background:var(--opaque-bg);backdrop-filter:none;}
+@container (max-width:1050px) {
+  .tw-analysis-grid > :is([data-part="forecast"],[data-part="energy"]) {grid-column:1/-1;}
+  [data-policy-dashboard] {grid-template-columns:1fr;}
+}
+@container (max-width:780px) {
+  .tw-ai-workspace {grid-template-columns:1fr;}
+  .tw-policy-rail {position:static; padding:.8rem;}
+  .tw-policy-options {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .tw-policy-rail [data-action="method-report"] {width:auto;margin:.75rem 0 0 auto;}
+  .tw-ai-page .tw-analysis-grid > * {grid-column:1/-1;}
+  .tw-ai-page .tw-analysis-grid .tw-grid-2 {grid-template-columns:1fr;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .tw-volume-track i {transform-origin:left;animation:tw-volume-reveal .32s ease-out both;}
+  @keyframes tw-volume-reveal {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}
+@media (prefers-reduced-motion:reduce) {
+  .tw-ai-page button {transition:none!important;}
+}

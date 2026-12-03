@@ -34,14 +34,18 @@ function build() {
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("back"))}">${icon("ph-arrow-left")}</button>
       <div><p data-part="eyebrow"></p><h1 id="ai-page-title"></h1></div>
       <span class="tw-pill tw-ai-connection" data-part="connection"></span>
-      ${methodPicker()}
-      <button type="button" class="tw-button tw-button-small" data-action="method-report" aria-controls="tw-method-panel" aria-expanded="false">${escapeHtml(methodsText().rationale)}</button>
       <button type="button" class="tw-icon-button" data-action="expand" aria-label="${escapeHtml(t("expand"))}" title="${escapeHtml(t("expand"))}">${icon("ph-arrows-out-simple")}</button>
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
     </header>
+    <div class="tw-ai-workspace">
+      <aside class="tw-policy-rail">${methodPicker()}
+      <button type="button" class="tw-button tw-button-small" data-action="method-report" aria-controls="tw-method-panel" aria-expanded="false">${icon("ph-book-open")} ${escapeHtml(methodsText().rationale)}</button>
+      </aside>
+      <div class="tw-analysis-grid">
     <section class="tw-card tw-method-panel" id="tw-method-panel" hidden></section>
     <div data-policy-dashboard>
       <section class="tw-card" data-policy-summary aria-live="polite"></section>
+      <section class="tw-card" data-policy-compare hidden></section>
       <div class="tw-grid-2">
         <section class="tw-card" data-policy-chart="ppm"></section>
         <section class="tw-card" data-policy-chart="q"></section>
@@ -62,6 +66,8 @@ function build() {
     <section class="tw-card" data-part="calendar"></section>
     <section class="tw-card" data-part="internal" hidden></section>
     <section class="tw-card" data-comfort></section>
+      </div>
+    </div>
   </div>`;
   page().querySelectorAll('[data-action="close"]').forEach((button) => button.addEventListener("click", () => setView("home")));
   page().querySelector('[data-action="expand"]').addEventListener("click", () => {
@@ -70,8 +76,7 @@ function build() {
     button.innerHTML = icon(full ? "ph-arrows-in-simple" : "ph-arrows-out-simple");
     button.setAttribute("aria-label", t(full ? "collapse" : "expand"));
     button.title = t(full ? "collapse" : "expand");
-    renderCharts();
-    renderForecastCards();
+    renderAiPage();
     updateViewInset();
   });
   bindMethods(page(), renderAiPage);
