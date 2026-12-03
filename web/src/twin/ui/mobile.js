@@ -1,3 +1,4 @@
+import { homeProjection, methodsText } from "./ventilation-methods.js";
 // Portrait phones (section B7): a plain 2D page instead of "please rotate". It shows the status line,
 // the four room values, the AI recommendation, the 24-hour CO₂ curve and today's summary, and does not
 // load the 3D model at all (faster on mobile data). Turning the phone sideways opens the 3D twin.
@@ -42,10 +43,12 @@ function aiHtml() {
   const { rec, stale, valid } = recommendationState();
   if (!rec) return `<p class="tw-caption">${escapeHtml(t("aiWaiting"))}</p>`;
   if (!valid) return `<p>${escapeHtml(reasonText(rec))}</p>`;
+  const row = homeProjection();
+  if (!row && !ahuOff(rec)) return `<p>${escapeHtml(methodsText().waiting)}</p>`;
   const main = ahuOff(rec)
     ? `<strong class="tw-m-ai-value">${escapeHtml(t("ahuOffTitle"))}</strong><small>${escapeHtml(rec.ahu.nextStart ? t("ahuNextStart", { when: dayTime(Date.parse(rec.ahu.nextStart)) }) : "")}</small>`
-    : `<strong class="tw-m-ai-value"><span class="tw-num">${rec.airflow.recommendedLps}</span><span class="tw-unit">L/s</span></strong><small>${escapeHtml(t("aiDamper", { pct: rec.airflow.recommendedDamperPct }))}</small>`;
-  return `${main}<p class="${stale ? "is-stale" : ""}">${escapeHtml(ahuOff(rec) ? t("ahuOffNoSavings") : reasonText(rec))}</p>`;
+    : `<strong class="tw-m-ai-value"><span class="tw-num">${formatNumber(row.first, 1)}</span><span class="tw-unit">L/s</span></strong><small>${escapeHtml(methodsText().peak + " " + formatNumber(row.peak, 1) + " ppm")}</small>`;
+  return `${main}<p class="${stale ? "is-stale" : ""}">${escapeHtml(ahuOff(rec) ? t("ahuOffNoSavings") : methodsText().hybrid)}</p>`;
 }
 
 // #sensor=AM103-05 (from a sensor's QR label): that sensor's readings at the top of the page.

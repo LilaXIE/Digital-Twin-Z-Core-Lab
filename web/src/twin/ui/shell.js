@@ -1,3 +1,4 @@
+import { homeProjection } from "./ventilation-methods.js";
 // The home layer (section 4): identity, up to four status capsules, the one-line status,
 // mode badges, the alarm capsule, the language switch, tools and the tab bar.
 import { t, ago, clockTime, formatNumber, getLang, pick } from "../i18n.js";
@@ -128,7 +129,9 @@ function renderSentence() {
   // One line answers "is the room OK, what is the AI doing, what has it saved" (section B1).
   const parts = [sentenceText(result, t, getLang())];
   if (rec && valid && !stale) {
-    parts.push(rec.ahu?.running === false ? t("lineAhuOff") : t("lineAi", { lps: rec.airflow.recommendedLps }));
+    const row = homeProjection();
+    if (rec.ahu?.running === false) parts.push(t("lineAhuOff"));
+    else if (row) parts.push(t("lineAi", { lps: formatNumber(row.first, 1) }));
     const kwh = rec.energy?.savedTodayKwhElectric;
     if (kwh >= 0.01) parts.push(t("lineSaved", { kwh: formatNumber(kwh, kwh < 1 ? 2 : 1), kg: formatNumber(kwh * SITE.carbonKgPerKwh, kwh * SITE.carbonKgPerKwh < 1 ? 2 : 1) }));
   }

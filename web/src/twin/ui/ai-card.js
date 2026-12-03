@@ -1,7 +1,7 @@
 // AI recommendation card (section 7.1): recommended outdoor air and damper, the 60-minute CO₂ peak
 // and the reason. A new recommendation rolls the numbers and sweeps a soft highlight once.
 import { t, clockTime, formatNumber } from "../i18n.js";
-import { SITE } from "../config/site.js";
+import { homeProjection, methodsText, selectHomePolicy } from "./ventilation-methods.js";
 import { ui, setView, on } from "../state.js";
 import { recommendationState } from "../data/derived.js";
 import { escapeHtml, icon, rollNumber } from "./dom.js";
@@ -65,24 +65,18 @@ export function renderAiCard() {
     lastGenerated = rec.generatedAt;
     return;
   }
-  lps.parentElement.hidden = false;
-  rollNumber(lps, rec.airflow.recommendedLps, { digits: 0 });
-  card.querySelector('[data-part="damper"]').textContent = t("aiDamper", { pct: rec.airflow.recommendedDamperPct });
-  card.querySelector('[data-part="peak"]').textContent = `${t("aiPeak")} ${rec.co2.peakRecommended} ppm`;
-  card.querySelector('[data-part="reason"]').textContent = reasonText(rec);
-  // What the recommendation is worth: less outdoor air than the assumed existing operation, and today's saving.
-  const less = rec.airflow.baselineLps - rec.airflow.recommendedLps;
-  const kwh = rec.energy?.savedTodayKwhElectric;
-  const value = [
-    less >= 1 ? t("aiValueLess", { d: Math.round(less) }) : "",
-    kwh >= 0.01 ? t("aiValueSaved", { kwh: formatNumber(kwh, kwh < 1 ? 2 : 1), kg: formatNumber(kwh * SITE.carbonKgPerKwh, 2) }) : "",
-  ].filter(Boolean).join(" · ");
-  valueLine.hidden = !value;
-  valueLine.textContent = value;
-  // Interrupted updates keep the last recommendation, greyed, with its time (never a dash).
+  const row = homeProjection();
+  const s = methodsText();
+  lps.parentElement.hidden = !row;
+  if (row) rollNumber(lps, row.first, { digits: 1 });
+  card.querySelector('[data-part="damper"]').textContent = row ? s.simulated + " · " + row.duration + " min" : "";
+  card.querySelector('[data-part="peak"]').textContent = row ? s.peak + " " + formatNumber(row.peak, 1) + " ppm" : "";
+  card.querySelector('[data-part="reason"]').textContent = row ? s.hybrid : s.waiting;
+  valueLine.hidden = !row;
+  valueLine.textContent = row ? s.volume + " " + formatNumber(row.volume, 1) + " m³" : "";
   card.classList.toggle("is-stale", stale);
-  note.hidden = !stale && !rec.airflow.atMax;
-  note.textContent = stale ? t("aiInterrupted", { time: clockTime(Date.parse(rec.generatedAt)) }) : t("aiAtMax");
+  note.hidden = !stale;
+  note.textContent = stale ? t("aiInterrupted", { time: clockTime(Date.parse(rec.generatedAt)) }) : "";
   if (lastGenerated && lastGenerated !== rec.generatedAt && !stale) {
     card.classList.remove("is-sweeping");
     void card.offsetWidth;
@@ -93,9 +87,10 @@ export function renderAiCard() {
 
 export function initAiCard() {
   const card = document.getElementById("ai-card");
-  card.addEventListener("click", () => setView("ai"));
-  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setView("ai"); } });
-  on("data", (event) => { if (!event || ["recommendation", "dataset", "connection"].includes(event.kind)) renderAiCard(); });
+  const open = () => { selectHomePolicy(); setView("ai"); };
+  card.addEventListener("click", open);
+  card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
+  on("data", (event) => { if (!event || ["recommendation", "forecast", "dataset", "connection"].includes(event.kind)) renderAiCard(); });
   on("settings", renderAiCard);
   on("replay", renderAiCard);
   window.setInterval(renderAiCard, 60000);

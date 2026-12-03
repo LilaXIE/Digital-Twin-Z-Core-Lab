@@ -412,13 +412,51 @@ export function bindMethods(root, refreshDashboard) {
     comfort.querySelector('[data-sensation="' + value + '"]')?.focus({ preventScroll: true });
   });
 }
+let lastProjection;
+function policyProjection(extraPeople = 0) {
+  const fc = data().forecast;
+  const { rec, valid, stale } = recommendationState();
+  const demo = data().kind === "demo";
+  const fcTime = Date.parse(fc?.generatedAt);
+  const entry = fc?.targets?.co2;
+  const target = rec?.co2?.limit ?? 800;
+  const observationTime = Date.parse(entry?.now?.t);
+  const fresh =
+    Math.abs(Date.now() - observationTime) <= 25 * 60000 && Math.abs(Date.now() - fcTime) <= 25 * 60000;
+  const key = [fc, rec, valid, stale, demo, fresh, extraPeople];
+  if (lastProjection && key.every((v, i) => v === lastProjection.key[i])) return lastProjection.value;
+  const load =
+    !demo && valid && !stale && fresh ? occupancySensitivity(entry?.history, rec, observationTime) : null;
+  const linked = !demo && fresh && entry?.quality?.grade === "good" &&
+    Math.abs(Date.parse(rec?.generatedAt) - observationTime) <= 25 * 60000;
+  const point = entry?.points?.find((p) => p.leadMinutes === 60);
+  const fit = linked ? adaptiveBlend(entry.track?.[60], 60, observationTime, entry.now.value, point?.value, target) : null;
+  const upper = Number.isFinite(fit?.value) && Number.isFinite(fit?.upperError) ? fit.value + fit.upperError : null;
+  const scenarios = valid && !stale ? ventilationScenarios(rec, {upper, load: linked ? load?.nominal : null}, extraPeople) : [];
+  const value = {rec, valid, demo, entry, target, observationTime, fresh, scenarios};
+  lastProjection = {key, value};
+  return value;
+}
+
+export function homeProjection() {
+  return policyProjection().scenarios.find(row => row.method === "hybrid");
+}
+
+export function selectHomePolicy() {
+  activePolicy = "hybrid";
+  const panel = document.querySelector("[data-policy-dashboard]");
+  if (panel) stressMode.delete(panel);
+  for (const option of document.querySelectorAll(".tw-policy-options [data-policy]")) {
+    option.setAttribute("aria-pressed", String(option.dataset.policy === activePolicy));
+  }
+}
+
 export function renderMethods(root) {
   const panel = root.querySelector("[data-policy-dashboard]");
   const report = root.querySelector("#tw-method-panel");
   const s = methodsText();
-  const fc = data().forecast;
-  const { rec, valid, stale } = recommendationState();
-  const demo = data().kind === "demo";
+  const stress = !!stressMode.get(panel);
+  const {rec, valid, demo, entry, target, observationTime, fresh, scenarios} = policyProjection(stress ? 2 : 0);
   const scoring = archive.targets.co2.horizons.filter((h) => [30, 60].includes(h.minutes));
   const scores = ["persistence", "boosted"].map((k) => [
     s[k],
@@ -431,26 +469,11 @@ export function renderMethods(root) {
   ])
     scores.push([label, ...scoring.map((h) => fmt(h[key], key === "samples" ? 0 : 2))]);
 
-  const fcTime = Date.parse(fc?.generatedAt);
-  const entry = fc?.targets?.co2;
-  const target = rec?.co2?.limit ?? 800;
   const cadence = SITE.envSensors.flatMap((id) => {
     const interval = data().deviceHealth?.devices?.[id]?.intervalMinutes;
     return !demo && Number.isFinite(interval) && interval > 0 ? [id + " " + fmt(interval) + " min"] : [];
   });
   const sessionVotes = votes.filter((v) => v.kind === data().kind);
-  const observationTime = Date.parse(entry?.now?.t);
-  const fresh =
-    Math.abs(Date.now() - observationTime) <= 25 * 60000 && Math.abs(Date.now() - fcTime) <= 25 * 60000;
-  const load =
-    !demo && valid && !stale && fresh ? occupancySensitivity(entry?.history, rec, observationTime) : null;
-  const linked = !demo && fresh && entry?.quality?.grade === "good" &&
-    Math.abs(Date.parse(rec?.generatedAt) - observationTime) <= 25 * 60000;
-  const point = entry?.points?.find((p) => p.leadMinutes === 60);
-  const fit = linked ? adaptiveBlend(entry.track?.[60], 60, observationTime, entry.now.value, point?.value, target) : null;
-  const upper = Number.isFinite(fit?.value) && Number.isFinite(fit?.upperError) ? fit.value + fit.upperError : null;
-  const stress = !!stressMode.get(panel);
-  const scenarios = valid && !stale ? ventilationScenarios(rec, {upper, load: linked ? load?.nominal : null}, stress ? 2 : 0) : [];
   const blendTables = (demo || report.hidden || activePolicy !== "hybrid" ? [] : [30, 60, 180])
     .map((lead) => {
       const prediction = entry?.points?.find((p) => p.leadMinutes === lead)?.value;

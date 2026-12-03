@@ -44,7 +44,7 @@ const material = (fragmentShader, color) => new THREE.ShaderMaterial({
 });
 
 // sockets: [{ id, anchor (top of the socket), surfaceY (what it stands on) }]
-export function initPowerGlow({ sockets, color = 0xff9f1c }) {
+export function initPowerGlow({ sockets, color = 0x50bcbf }) {
   group = new THREE.Group();
   group.name = "power-glow";
   group.visible = false;
