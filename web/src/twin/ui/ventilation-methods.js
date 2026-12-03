@@ -8,26 +8,26 @@ import {
   adaptiveBlend,
   comfortReference,
   occupancySensitivity,
-  residualReview,
   ventilationScenarios,
 } from "../data/method-comparison.js";
 import archive from "../../../../data/forecast/backtest.json";
 
 const copy = {
+  decision: ["预测控制首步的决定因素", "預測控制首步的決定因素", "First predictive action is governed by"],
+  minimum: ["未来占用下的新风下限", "預計佔用人數下的新風下限", "Minimum ventilation for anticipated occupancy"],
+  capacity: ["可用风量上限", "可用風量上限", "Available airflow capacity"],
+  concentration: ["未来浓度目标", "預測濃度目標", "Projected concentration target"],
+  hybrid: ["负荷校正与误差裕量预测控制", "負荷校正與誤差裕量預測控制", "Load-corrected, error-aware predictive control"],
+  plannedName: ["日程感知的新风优化", "日程感知的新風最佳化", "Schedule-aware ventilation optimisation"],
+  stress: ["假设临时增加两人", "假設臨時增加兩人", "Assume two additional occupants"],
+  scenario: ["按预计人数", "按預計人數", "Expected occupancy"],
+  catalog: ["四种方案共用同一房间和人数情景。固定风量提供参照，比例反馈响应当前浓度，日程优化采用系统已生成的风量计划，第四种方案按预测误差及近期排放负荷调整新风。", "四種方案共用同一房間及人數情境。定風量提供參照，比例回饋按當前濃度調節，日程最佳化沿用系統已產生的風量計劃，第四種方案按預測誤差及近期排放負荷調節新風。", "Four approaches share the room and occupancy scenario. Fixed flow supplies the reference. Proportional feedback responds to concentration. Schedule-aware optimisation uses the issued plan. Load-corrected control adjusts for recent emissions and forecast errors."],
+  design: ["第四种方案每 10 分钟重算未来 30 分钟。本站模型与持续值的融合权重按预测时距单独拟合。过去 24 小时至少有 8 个已验证融合误差时，取其第 90 百分位形成单侧裕量。将 60 分钟浓度上界与既有风量情景比较，按提前量逐步引入正偏差。同时用 CO₂ 变化反演近期负荷，超出预计人数的部分在 30 分钟内衰减。对两种扰动分别检验，搜索满足目标和通风下限的最低风量。", "第四種方案每 10 分鐘重算未來 30 分鐘。本站模型與持續值的融合權重按預測時距分別擬合。過去 24 小時至少有 8 個已驗證融合誤差時，取其第 90 百分位形成單側裕量。將 60 分鐘濃度上界與現有風量情境比較，按預測時距逐步引入正偏差。同時以 CO₂ 變化反演近期負荷，超出預計人數的部分在 30 分鐘內衰減。分別檢驗兩種擾動，搜尋符合目標及通風下限的最低風量。", "Every ten minutes the fourth policy replans thirty minutes ahead. Persistence and the site model are blended separately at each lead. With eight resolved blend errors in the last day, their 90th percentile gives a one-sided allowance. Positive excess over the fixed-flow 60-minute projection enters gradually. Recent CO₂ changes independently estimate excess emission load, which decays over thirty minutes. Both disturbance paths must fit the target within available capacity and minimum ventilation."],
+  status: ["输入不足时按可用的人数轨迹进行物理推演。增员情景在已发布计划之后发生。下表为模拟结果。", "輸入不足時按可用的人數軌跡進行物理推演。增員情境發生於計劃發出後。下表為模擬結果。", "Missing inputs fall back to the available occupancy trajectory and physical model. Extra arrivals occur after the original plan was issued. Results below are simulated."],
+  margin: ["60 分钟融合预测上界（经验估计）", "60 分鐘融合預測上界（經驗估計）", "60-minute blended upper estimate"],
   cadence: ["CO₂ 传感器实际报告间隔", "CO₂ 感測器實際報告間隔", "Observed CO₂ sensor reporting intervals"],
   blend: ["在线加权组合预测", "在線加權組合預測", "Adaptive forecast blending"],
   mlWeight: ["机器学习权重", "機器學習權重", "ML weight"],
-  blendNote: [
-    "以过去 24 小时已揭晓的至少 8 对本站数据拟合权重，融合持续值与机器学习预测。在相同时间点检验误差和漏报。此候选独立于当前控制器。",
-    "以過去 24 小時已觀測的至少 8 對本站數據擬合權重，結合持續值及機器學習預測。以相同時間點檢驗誤差及漏報。此候選獨立於現行控制器。",
-    "Fits a weight on at least eight resolved site observations from the preceding 24 hours. Persistence and ML are blended and compared at identical target times. This candidate runs independently of the active controller.",
-  ],
-  receding: ["滚动时域最小新风控制", "滾動時域最小新風控制", "Receding-horizon minimum outdoor air"],
-  lookahead: [
-    "每 10 分钟用未来 20 分钟的人数轨迹搜索能满足浓度目标和人数新风下限的最小恒定风量，只采用前 10 分钟，再重新计算。预测负荷突增或初始浓度过高时可能达到风量上限。",
-    "每 10 分鐘根據未來 20 分鐘的人數預測搜尋符合濃度目標及人數新風下限的最小定風量，只採用首 10 分鐘再重新計算。負荷突增或初始濃度過高時可能達到風量上限。",
-    "Every ten minutes, the controller searches the next twenty minutes of expected occupancy for the lowest constant flow meeting the concentration target and occupancy minimum. It applies the first ten minutes in simulation, then replans. High initial CO₂ or a sudden load increase can saturate capacity.",
-  ],
   load: [
     "瞬态质量平衡 · 等效人数",
     "瞬態質量平衡 · 等效人數",
@@ -90,20 +90,10 @@ const copy = {
     "Mean absolute error (ppm) at each lead time. Lower is better. Models are evaluated at the same target times.",
   ],
   persistence: ["持续值基准", "持續值基準", "Persistence baseline"],
-  profile: ["典型日时段曲线", "典型日時段曲線", "Day-type profile"],
-  damped: ["衰减偏差模型", "衰減偏差模型", "Damped anomaly model"],
-  ridge: ["多时距岭回归", "多時距嶺迴歸", "Direct multi-horizon ridge regression"],
   boosted: ["岭回归＋残差提升树", "嶺迴歸＋殘差提升樹", "Ridge with boosted residual trees"],
   work: ["入选模型 · 工作时段", "獲選模型 · 工作時段", "Selected model · working hours"],
   off: ["入选模型 · 其他时段", "獲選模型 · 其他時段", "Selected model · other hours"],
-  risk: ["在线残差校正 · 候选预测", "在線殘差校正 · 候選預測", "Online residual correction · challenger"],
-  riskNote: [
-    "用过去 24 小时内已观测到的同提前量误差中位数修正偏差，至少需要 8 个样本。下表按预测发出时可用的信息回放，仅统计两个方案都有结果的样本。",
-    "以過去 24 小時已取得的相同預測時距誤差中位數修正偏差，至少需要 8 個樣本。下表只使用發出預測時已知的資料，比較兩種方法均有結果的樣本。",
-    "Corrects drift using the median error of at least eight resolved forecasts at the same lead over the preceding 24 hours. Replay uses information available at issue time and scores both methods on matched observations.",
-  ],
   base: ["原预测", "原預測", "Original forecast"],
-  adjusted: ["残差校正", "殘差校正", "Residual-corrected"],
   next: ["预测浓度", "預測濃度", "Forecast"],
   miss: ["漏报 / 实际超限", "漏報 / 實際超限", "Misses / observed exceedances"],
   falseAlarm: ["误报", "誤報", "False alarms"],
@@ -111,10 +101,6 @@ const copy = {
   policies: ["新风策略 · 同场景模拟", "新風策略 · 相同情境模擬", "Outdoor-air policies · matched scenarios"],
   fixed: ["固定风量基准", "固定風量基準", "Fixed-flow reference"],
   feedback: ["比例反馈按需通风", "比例回饋按需通風", "Proportional demand-controlled ventilation"],
-  constant: ["恒定风量预测优化", "定風量預測優化", "Constant-flow predictive optimisation"],
-  planned: ["当前推荐计划", "當前建議方案", "Current recommended schedule"],
-  dp: ["约束动态规划预测控制", "約束動態規劃預測控制", "Constrained dynamic-programming MPC"],
-  bisection: ["在线二分风量优化", "在線二分風量優化", "Online bisection airflow optimisation"],
   first: ["起始风量", "起始風量", "Initial flow"],
   peak: ["峰值", "峰值", "Peak"],
   volume: ["累计新风", "累計新風", "Outdoor-air volume"],
@@ -140,11 +126,6 @@ const copy = {
     "房间传感器读数对齐为 10 分钟序列。模型利用最近 6 小时的 CO₂、温湿度、噪声、照度和用电等信号，以及前一天和前一周的同期信息，分别预测未来 10 分钟至 24 小时。持续值、典型日和衰减偏差提供简单对照；岭回归提取线性规律，提升树学习剩余的非线性误差。按提前量比较滚动回测误差，数据不足时可降级。",
     "房間感測器數據按 10 分鐘對齊。模型利用最近 6 小時的 CO₂、溫濕度、噪音、照度和用電等訊號，以及前一天和前一星期的同期資料，分別預測未來 10 分鐘至 24 小時。持續值、典型日及衰減偏差提供簡單對照；嶺迴歸擷取線性規律，提升樹學習餘下的非線性誤差。系統按預測時距比較滾動回測誤差，資料不足時可改用較簡單的方法。",
     "Observations are aligned to ten-minute intervals. Six hours of CO₂, temperature, humidity, sound, light and power, plus same-time daily and weekly lags, inform separate forecasts from ten minutes to 24 hours. Persistence, day profiles and damped anomalies provide references. Ridge regression captures linear effects; boosted trees learn residual structure. Rolling tests rank models by lead, with simpler fallbacks for incomplete data.",
-  ],
-  controlReport: [
-    "单区质量平衡把人员排放、有效容积和室外空气稀释联系起来。预测可用时，由浓度预测区间上沿推算人员负荷，并结合会议日程。固定基准沿用假设风量；反馈策略每 10 分钟读取当下模拟浓度，在控制目标与限值之间按比例加大新风；恒定风量方案用二分搜索找满足目标的风量；动态规划权衡超目标、冷量和开度变化。模型达到送风上限时仍可能超标。",
-    "單區質量平衡連結人員排放、有效容積及室外空氣稀釋作用。如有濃度預測，系統以預測區間上界推算人員負荷，並結合會議日程。固定基準採用假設風量；回饋策略每 10 分鐘讀取當下模擬濃度，在控制目標與限值之間按比例增加新風；定風量方案以二分搜尋找出符合目標的風量；動態規劃權衡超出目標、冷量及閥門開度變化。風量達上限時仍可能超標。",
-    "A single-zone mass balance links occupant emissions, effective volume and outdoor-air dilution. When available, the upper forecast band informs the occupancy path alongside scheduled meetings. The reference holds the assumed airflow. Feedback updates every ten minutes, increasing flow proportionally between target and limit. Bisection searches for a constant flow that meets the target. Dynamic programming balances target violations, cooling and damper movement. Capacity can limit achievable air quality.",
   ],
   validation: [
     "历史误差衡量既有运行条件下的预测能力。替代风量的效果是影子模拟；阀位与实际风量、人员计数、混合程度及冷站 COP 的误差均会影响结果。节电量按室内外焓差和 COP 估算。文献中的节能率仅属于各自的试验。",
@@ -245,6 +226,7 @@ function currentReference(time) {
   const ref = references.get(data().kind);
   return ref?.day === hkDate(time) ? ref.value : 24;
 }
+const stressMode = new WeakMap();
 const renderedContent = new WeakMap();
 export function bindMethods(root) {
   const button = root.querySelector('[data-action="methods"]');
@@ -263,6 +245,12 @@ export function bindMethods(root) {
     panel.querySelector("summary").scrollIntoView({ block: "center" });
   });
   panel.addEventListener("click", (e) => {
+    if (e.target.closest("[data-stress]")) {
+      stressMode.set(panel, !stressMode.get(panel));
+      renderMethods(root);
+      panel.querySelector("[data-stress]").focus({preventScroll:true});
+      return;
+    }
     const value = e.target.closest("[data-sensation]")?.dataset.sensation;
     if (!["cold", "cool", "neutral", "warm", "hot"].includes(value)) return;
     const temperature = roomMetric("temperature"),
@@ -292,7 +280,7 @@ export function renderMethods(root) {
   const { rec, valid, stale } = recommendationState();
   const demo = data().kind === "demo";
   const scoring = archive.targets.co2.horizons.filter((h) => [30, 60].includes(h.minutes));
-  const scores = ["persistence", "profile", "damped", "ridge", "boosted"].map((k) => [
+  const scores = ["persistence", "boosted"].map((k) => [
     s[k],
     ...scoring.map((h) => fmt(h.mae[k], 2)),
   ]);
@@ -302,7 +290,7 @@ export function renderMethods(root) {
     [s.n, "samples"],
   ])
     scores.push([label, ...scoring.map((h) => fmt(h[key], key === "samples" ? 0 : 2))]);
-  const scenarios = valid && !stale ? ventilationScenarios(rec) : [];
+
   const fcTime = Date.parse(fc?.generatedAt);
   const entry = fc?.targets?.co2;
   const target = rec?.co2?.limit ?? 800;
@@ -311,42 +299,18 @@ export function renderMethods(root) {
     return !demo && Number.isFinite(interval) && interval > 0 ? [id + " " + fmt(interval) + " min"] : [];
   });
   const sessionVotes = votes.filter((v) => v.kind === data().kind);
-  const riskTables = (demo ? [] : [30, 60])
-    .map((lead) => {
-      const prediction = entry?.points?.find((p) => p.leadMinutes === lead)?.value;
-      const review = residualReview(entry?.track?.[lead], lead, fcTime, prediction, target);
-      if (!review.n) return "";
-      const observationTime = Date.parse(entry?.now?.t);
-      const fresh =
-        Math.abs(Date.now() - fcTime) <= 25 * 60000 && Math.abs(Date.now() - observationTime) <= 25 * 60000;
-      const rows = [
-        [s.base, review.base, prediction],
-        [s.adjusted, review.adapted, review.adjusted],
-      ].map(([name, result, point]) => [
-        name,
-        fmt(fresh ? point : null),
-        fmt(result.total / review.n, 2),
-        result.misses + " / " + review.positives,
-        result.falseAlarms,
-        fmt(result.worstUnder),
-      ]);
-      return (
-        "<p>" +
-        lead +
-        " min · n = " +
-        review.n +
-        " · " +
-        target +
-        " ppm</p>" +
-        table([s.name, s.next + " (ppm)", "MAE (ppm)", s.miss, s.falseAlarm, s.under + " (ppm)"], rows)
-      );
-    })
-    .join("");
   const observationTime = Date.parse(entry?.now?.t);
   const fresh =
     Math.abs(Date.now() - observationTime) <= 25 * 60000 && Math.abs(Date.now() - fcTime) <= 25 * 60000;
   const load =
     !demo && valid && !stale && fresh ? occupancySensitivity(entry?.history, rec, observationTime) : null;
+  const linked = !demo && fresh && entry?.quality?.grade === "good" &&
+    Math.abs(Date.parse(rec?.generatedAt) - observationTime) <= 25 * 60000;
+  const point = entry?.points?.find((p) => p.leadMinutes === 60);
+  const fit = linked ? adaptiveBlend(entry.track?.[60], 60, observationTime, entry.now.value, point?.value, target) : null;
+  const upper = Number.isFinite(fit?.value) && Number.isFinite(fit?.upperError) ? fit.value + fit.upperError : null;
+  const stress = !!stressMode.get(panel);
+  const scenarios = valid && !stale ? ventilationScenarios(rec, {upper, load: linked ? load?.nominal : null}, stress ? 2 : 0) : [];
   const blendTables = (demo ? [] : [30, 60, 180])
     .map((lead) => {
       const prediction = entry?.points?.find((p) => p.leadMinutes === lead)?.value;
@@ -396,57 +360,17 @@ export function renderMethods(root) {
   const markup =
     "<header><h2>" +
     s.title +
-    "</h2></header><h3>" +
-    s.predictions +
-    "</h3><p>" +
-    s.forecastNote +
-    '</p><p class="tw-caption">' +
-    s.period +
-    " · " +
-    archive.folds[0].from +
-    " – " +
-    archive.folds.at(-1).to +
-    "</p>" +
-    table([s.name, ...scoring.map((h) => h.minutes + " min")], scores) +
-    "<h3>" +
-    s.risk +
-    "</h3><p>" +
-    s.riskNote +
-    "</p><small>" +
-    (demo ? s.demo : s.live) +
-    "</small>" +
-    (riskTables || "<p>" + s.insufficient + "</p>") +
-    "<h3>" +
-    s.blend +
-    "</h3><p>" +
-    s.blendNote +
-    "</p>" +
-    (blendTables || "<p>" + (demo ? s.demo : s.insufficient) + "</p>") +
-    "<h3>" +
-    s.load +
-    "</h3><p>" +
-    s.loadNote +
-    "</p><p>" +
-    (load
-      ? fmt(load.nominal) + " · " + s.sensitivity + " " + fmt(load.low) + " – " + fmt(load.high)
-      : demo
-        ? s.demo
-        : s.waiting) +
-    "</p><h3>" +
-    s.policies +
-    "</h3><p>" +
-    s.note +
-    " " +
-    s.lookahead +
-    "</p>" +
+    "</h2></header><p>" + s.catalog + "</p><ol>" +
+    [s.fixed, s.feedback, s.plannedName, s.hybrid].map((v) => "<li>" + v + "</li>").join("") +
+    "</ol><h3>" + s.policies + "</h3><p>" + s.status + "</p>" +
+    '<div class="tw-seg"><button type="button" data-stress aria-pressed="' + stress + '">' + s.stress + '</button></div><p>' +
+    (stress ? s.stress : s.scenario) + (scenarios.length ? " · " + fmt(scenarios[0].duration,0) + " min" : "") + "</p>" +
     (demo ? "<small>" + s.demo + "</small>" : "") +
     (scenarios.length
       ? table(
           [s.name, s.first + " (L/s)", s.peak + " (ppm)", s.volume + " (m³)", s.over + " (min)"],
           scenarios.map((r) => [
-            r.method === "planned" && ["dp", "bisection"].includes(rec?.airflow?.method)
-              ? s[rec.airflow.method]
-              : s[r.method],
+            r.method === "planned" ? s.plannedName : s[r.method],
             fmt(r.first),
             fmt(r.peak, 0),
             fmt(r.volume),
@@ -498,6 +422,14 @@ export function renderMethods(root) {
     '><summary data-report="1">' +
     s.report +
     "</summary><p>" +
+    s.design + "</p><p>" + s.note +
+    (scenarios.length ? "</p><p>" + s.decision + " · " + s[scenarios.at(-1).reason] : "") +
+    "</p><p>" + s.margin + " · " + fmt(upper) + " ppm</p><p>" + s.load + " · " +
+    (load ? fmt(load.nominal) + " (" + fmt(load.low) + "–" + fmt(load.high) + ")" : "—") +
+    "</p><p>" + s.loadNote + "</p><h3>" + s.predictions + "</h3><p>" + s.forecastNote + "</p><p>" +
+    s.period + " · " + archive.folds[0].from + " – " + archive.folds.at(-1).to + "</p>" +
+    table([s.name, ...scoring.map((h) => h.minutes + " min")], scores) +
+    (blendTables || "<p>" + (demo ? s.demo : s.insufficient) + "</p>") + "<p>" +
     s.forecastReport +
     (cadence.length ? "</p><p>" + s.cadence + " · " + cadence.join(", ") : "") +
     "</p>" +
@@ -511,7 +443,7 @@ export function renderMethods(root) {
         "</p>"
       : "") +
     "<p>" +
-    s.controlReport +
+    s.catalog +
     "</p><p>" +
     s.validation +
     "</p><h3>" +
@@ -541,7 +473,8 @@ export function renderMethods(root) {
   panel.innerHTML = markup;
   panel.querySelector("details").open = Boolean(detailsOpen);
   panel.querySelector("[data-bibliography]").open = Boolean(bibliographyOpen);
-  if (focused?.report) panel.querySelector("summary").focus({ preventScroll: true });
+  if (focused && "stress" in focused) panel.querySelector("[data-stress]").focus({ preventScroll: true });
+  else if (focused?.report) panel.querySelector("summary").focus({ preventScroll: true });
   else if (focused?.sensation)
     panel.querySelector('[data-sensation="' + focused.sensation + '"]')?.focus({ preventScroll: true });
 }

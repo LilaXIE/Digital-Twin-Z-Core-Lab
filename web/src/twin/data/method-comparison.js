@@ -5,12 +5,13 @@ const minute = 60000;
 const finite = Number.isFinite;
 
 // Evaluate only the running interval. Infiltration outside AHU hours is not supplied outdoor air.
-export function ventilationScenarios(rec) {
+export function ventilationScenarios(rec, evidence = {}, extraPeople = 0) {
+  if (!finite(extraPeople) || extraPeople < 0) return [];
   const a = rec?.assumptions;
   const start = Date.parse(rec?.generatedAt);
   const stop = Date.parse(rec?.ahu?.nextStop);
   const duration = Math.min(60, rec?.horizonMinutes, finite(stop) ? (stop - start) / minute : Infinity);
-  if (!a || rec.ahu?.running === false || !(duration > 0) || !finite(start)) return [];
+  if (!a || rec.ahu?.running !== true || !(duration > 0) || !finite(start)) return [];
   const inputs = [
     rec.co2?.current,
     a.volumeM3,
@@ -26,7 +27,7 @@ export function ventilationScenarios(rec) {
   ];
   if (!inputs.every((x) => finite(x) && x >= 0) || !a.volumeM3 || !a.maxLps || a.limitPpm <= a.targetPpm)
     return [];
-  const occupants = (rec.occupancy?.forecast || []).map((p) => ({ t: Date.parse(p.t), n: p.n }));
+  const occupants = (rec.occupancy?.forecast || []).map((p) => ({ t: Date.parse(p.t), n: finite(p.n) ? p.n + extraPeople : NaN }));
   if (
     !occupants.length ||
     occupants[0].t > start ||
@@ -46,7 +47,7 @@ export function ventilationScenarios(rec) {
   const at = (seq, t) => seq.findLast((p) => p.t <= t);
   function run(method, flow) {
     let ppm = rec.co2.current,
-      peak = -Infinity,
+      peak = rec.co2.current,
       volume = 0,
       above = 0,
       first;
@@ -71,38 +72,50 @@ export function ventilationScenarios(rec) {
     const fraction = Math.max(0, Math.min(1, (ppm - a.targetPpm) / (a.limitPpm - a.targetPpm)));
     return low + fraction * (a.maxLps - low);
   });
-  let lo = Math.max(...occupants.filter((p) => p.t < start + duration * minute).map((p) => minimum(p.n)));
-  let hi = a.maxLps;
-  while (hi - lo > 0.25) {
-    const q = (lo + hi) / 2;
-    if (run("constant", () => q).peak <= a.targetPpm) hi = q;
-    else lo = q;
-  }
-  const rows = [fixed, reactive, run("constant", () => hi)];
+  const rows = [fixed, reactive];
   if (hasPlan) rows.push(run("planned", (t) => at(plan, t).lps));
-  // Re-plan one constant action over the next 20 minutes, applying only its first ten.
-  rows.push(
-    run("receding", (t, ppm) => {
-      const span = Math.min(20, (start + duration * minute - t) / minute);
-      const loads = Array.from({ length: Math.ceil(span) }, (_, i) => at(occupants, t + i * minute).n);
-      const withinTarget = (flow) => {
-        let concentration = ppm;
-        return loads.every((people, i) => {
-          concentration = stepCo2(concentration, people, flow, 60 * Math.min(1, span - i), config);
-          return concentration <= a.targetPpm;
-        });
-      };
-      let lower = Math.max(...loads.map(minimum));
-      let upper = a.maxLps;
-      if (withinTarget(lower)) return lower;
-      while (upper - lower > 0.25) {
-        const mid = (lower + upper) / 2;
-        if (withinTarget(mid)) upper = mid;
-        else lower = mid;
-      }
-      return upper;
-    }),
-  );
+
+  // Estimate excess over the same room's fixed-flow forecast. Both estimates describe
+  // the same disturbance, so use their maximum rather than adding them together.
+  const baseline60 = rec.co2?.at60?.baseline;
+  const margin = finite(evidence.upper) && finite(baseline60)
+    ? Math.max(0, evidence.upper - baseline60) : 0;
+  const loadGap = !rec.occupancy.measured && finite(evidence.load)
+    ? Math.max(0, evidence.load - occupants[0].n + extraPeople) : 0;
+  let reason;
+  const hybrid = run("hybrid", (t, ppm) => {
+    const span = Math.min(30, (start + duration * minute - t) / minute);
+    const steps = Array.from({ length: Math.ceil(span) }, (_, i) => {
+      const elapsed = (t - start) / minute + i;
+      const scheduled = at(occupants, t + i * minute).n;
+      return { n: scheduled, stress: scheduled + loadGap * Math.max(0, 1 - elapsed / 30),
+        dt: Math.min(1, span - i), reserve: margin * Math.min(1, (elapsed + 1) / 60) };
+    });
+    const feasible = (q) => {
+      let nominal = ppm, stress = ppm, recovery = ppm;
+      return steps.every(({ n, stress: upperLoad, dt, reserve }) => {
+        nominal = stepCo2(nominal, n, q, 60 * dt, config);
+        stress = stepCo2(stress, upperLoad, q, 60 * dt, config);
+        // When starting above target, require recovery at the maximum achievable
+        // rate until the target can be met.
+        recovery = stepCo2(recovery, upperLoad, a.maxLps, 60 * dt, config);
+        return Math.max(nominal + reserve, stress) <= Math.max(a.targetPpm, recovery + reserve) + 1e-6;
+      });
+    };
+    let lower = Math.max(...steps.map((p) => minimum(p.stress))), upper = a.maxLps;
+    if (feasible(lower)) {
+      if (t === start) reason = "minimum";
+      return lower;
+    }
+    while (upper - lower > 0.25) {
+      const mid = (lower + upper) / 2;
+      if (feasible(mid)) upper = mid;
+      else lower = mid;
+    }
+    if (t === start) reason = upper >= a.maxLps - 0.25 ? "capacity" : "concentration";
+    return upper;
+  });
+  rows.push({...hybrid, reason});
   return rows;
 }
 
@@ -179,23 +192,28 @@ export function adaptiveBlend(track, lead, now, current, prediction, limit) {
   }
   const errors = [0, 0, 0],
     misses = [0, 0, 0];
+  const residuals = [];
   let n = 0,
     positives = 0;
   for (const p of pairs) {
     const w = fit(p.time - lead * minute);
     if (w === null) continue;
     n++;
+    residuals.push({ t: p.time, error: p.observed - (p.base + w * (p.ml - p.base)) });
     if (p.observed > limit) positives++;
     [p.base, p.ml, p.base + w * (p.ml - p.base)].forEach((v, i) => {
       errors[i] += Math.abs(v - p.observed);
       if (p.observed > limit && v <= limit) misses[i]++;
     });
   }
+  const recent = residuals.filter((r) => r.t > now - 1440 * minute).map((r) => r.error).sort((a,b) => a-b);
+  const upperError = recent.length >= 8 ? Math.max(0, recent[Math.ceil(0.9 * recent.length)-1]) : null;
   const w = fit(now);
   return {
     n,
     positives,
     misses,
+    upperError,
     mae: errors.map((sum) => (n ? sum / n : null)),
     w,
     value: w !== null && finite(current) && finite(prediction) ? current + w * (prediction - current) : null,
