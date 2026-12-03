@@ -275,3 +275,7 @@ body details.tw-collapse > :is(summary,div) {padding-inline:0;}
 #outdoor-card .tw-hero-value:not(.is-stale) .tw-num,.tw-ai-page .tw-volume-table tr:not(.is-current) td:last-child {color:var(--comparison-blue);}
 body .tw-pill[data-level="poor"],body .tw-pill[data-level="fault"],body .tw-alarm-row.is-critical strong,
 #indoor-card:has([data-part="co2-status"][data-level="poor"]) [data-part="co2"] {color:var(--issue-pink);}
+
+.tw-card-ok > i.ph,.tw-iaq-badge:is([data-class="excellent"],[data-class="good"]) > i.ph,.tw-today-grid [data-tone="reading"] {color:var(--reading-teal);}
+.tw-today-grid [data-tone="reference"] {color:var(--comparison-blue);}
+.tw-today-grid [data-tone="issue"],.tw-iaq-badge[data-class="below"] :is(i.ph,strong) {color:var(--issue-pink);}

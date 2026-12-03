@@ -42,9 +42,9 @@ export function todayHtml(summary) {
     : "";
   return `${badge}
     <div class="tw-today-grid">
-      <div><small>${escapeHtml(t("todayCompliance"))}</small><strong class="tw-num">${escapeHtml(compliance)}</strong></div>
-      <div><small>${escapeHtml(t("todayExceed"))}</small><strong class="tw-num">${summary.events.length}</strong></div>
-      <div><small>${escapeHtml(t("todayCompleteness"))}</small><strong class="tw-num">${Math.round(summary.completeness * 100)}%</strong></div>
+      <div><small>${escapeHtml(t("todayCompliance"))}</small><strong class="tw-num" data-tone="${summary.compliance === null ? "" : "reading"}">${escapeHtml(compliance)}</strong></div>
+      <div><small>${escapeHtml(t("todayExceed"))}</small><strong class="tw-num" data-tone="${summary.events.length ? "issue" : ""}">${summary.events.length}</strong></div>
+      <div><small>${escapeHtml(t("todayCompleteness"))}</small><strong class="tw-num" data-tone="reference">${Math.round(summary.completeness * 100)}%</strong></div>
     </div>
     ${events ? `<div class="tw-events"><small>${escapeHtml(t("todayEvents", { limit: summary.limit }))}</small>${events}</div>` : ""}`;
 }
