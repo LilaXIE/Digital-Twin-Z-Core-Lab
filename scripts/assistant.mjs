@@ -1,5 +1,6 @@
 import { linkedScenarios } from "../web/src/twin/data/method-comparison.js";
 
+const canonicalDevice = id => String(id || "").toUpperCase().replaceAll("_", "-");
 const minute = 60000;
 const day = 1440 * minute;
 const finite = Number.isFinite;
@@ -32,7 +33,7 @@ export async function groundedAnswer(requests, ctx, lang, now, signal) {
   for (const request of requests) {
     signal?.throwIfAborted();
     const count = lines.length;
-    const r = request || {}, metric = r.metric, device = String(r.device || "").toUpperCase().replaceAll("_","-");
+    const r = request || {}, metric = r.metric, device = canonicalDevice(r.device);
     const label = Object.hasOwn(names, metric) ? names[metric][index] : null;
     const unit = label ? units[metric] : "";
     const {rec,fc,health} = ctx;
@@ -40,11 +41,12 @@ export async function groundedAnswer(requests, ctx, lang, now, signal) {
     if (r.mode === "live" && label) {
       const room = [];
       for (const history of ctx.devices()) {
-        const item = history.findLast(v=>(!device || v.deviceId === device) && finite(v.values?.[metric]));
+        const item = history.findLast(v=>(!device || canonicalDevice(v.deviceId) === device) && finite(v.values?.[metric]));
         if (!item || !finite(Date.parse(item.receivedAt))) continue;
+        const id = canonicalDevice(item.deviceId);
         const mark = ctx.connected && fresh(item.receivedAt,now) ? "" : L("（最近记录）","（最近紀錄）"," (last recorded)");
-        if (!device && !mark && ["co2","temperature","humidity"].includes(metric) && /^AM(103|308)-/.test(item.deviceId) && !(metric==="co2" && health?.sensors?.[item.deviceId]?.state==="suspect")) room.push(item.values[metric]);
-        add(item.deviceId + " · " + label + " " + fmt(item.values[metric]) + " " + unit + mark + " · " + stamp(item.receivedAt),"InfluxDB · " + item.deviceId);
+        if (!device && !mark && ["co2","temperature","humidity"].includes(metric) && /^AM(103|308)-/.test(id) && !(metric==="co2" && health?.sensors?.[id]?.state==="suspect")) room.push(item.values[metric]);
+        add(id + " · " + label + " " + fmt(item.values[metric]) + " " + unit + mark + " · " + stamp(item.receivedAt),"InfluxDB · " + id);
       }
       if (room.length) {
         room.sort((a,b)=>a-b);

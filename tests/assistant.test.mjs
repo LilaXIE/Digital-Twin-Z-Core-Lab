@@ -41,3 +41,10 @@ test("general method explanation remains available without live observations",as
   assert.match(out.text,/occupancy-based minimum/);
   assert.deepEqual(out.sources,[{label:"web/src/twin/data/method-comparison.js"}]);
 });
+
+test("live names match historical IDs and contribute to the room median",async()=>{
+  const actual={...ctx,devices:()=>[[{deviceId:"AM103_05",receivedAt:time,values:{co2:508}}]]};
+  const {text}=await groundedAnswer([{mode:"live",metric:"co2",device:"AM103-05"},{mode:"live",metric:"co2"}],actual,"en",now);
+  assert.match(text,/AM103-05 · CO₂ 508 ppm/);
+  assert.match(text,/Recent sensor median 508 ppm/);
+});
