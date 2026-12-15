@@ -16,11 +16,11 @@
   -webkit-backdrop-filter: blur(1.75rem) saturate(1.9); backdrop-filter: blur(1.75rem) saturate(1.9);
   transition: width 520ms var(--ease-liquid), box-shadow 300ms ease;
 }
-body[data-view="home"][data-phase="ready"]:not([data-replay]):not([data-assistant]) .tw-ask { display: flex; animation: tw-ask-in 640ms var(--ease-liquid) both; }
+body[data-view="home"][data-phase="ready"]:not([data-replay]):not([data-assistant]) .tw-ask { display: flex; animation: tw-ask-in 240ms var(--ease-liquid) both; }
 :root[data-tier="narrow"] .tw-ask { display: none !important; }
 .tw-ask.is-open, .tw-ask:focus-within { width: min(36rem, 52vw); box-shadow: var(--elev-3); }
 .tw-ask input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font-size: 0.9375rem; color: var(--text); user-select: text; -webkit-user-select: text; }
-.tw-ask input::placeholder { color: var(--text-3); }
+.tw-ask input::placeholder { color: var(--text-2); opacity: 1; }
 .tw-ask-send {
   flex: none; display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%;
   background: var(--brand-grad); color: var(--on-brand); font-size: 1rem; box-shadow: 0 0.25rem 0.75rem var(--brand-glow);
@@ -39,7 +39,7 @@ body[data-view="home"][data-phase="ready"]:not([data-replay]):not([data-assistan
 .tw-ask.is-open .tw-ask-suggest .tw-chip { opacity: 1; translate: 0 0; scale: 1; transition: opacity 260ms ease calc(var(--i) * 45ms), translate 560ms var(--ease-jelly) calc(var(--i) * 45ms), scale 560ms var(--ease-jelly) calc(var(--i) * 45ms); }
 /* The reset-view button moves up so the two never overlap. */
 body[data-view="home"]:not([data-assistant]) .tw-reset-view { bottom: calc(var(--edge) + var(--tap) + 5.25rem); }
-@keyframes tw-ask-in { from { opacity: 0; translate: -50% 0.75rem; scale: 0.96; } to { opacity: 1; translate: -50% 0; scale: 1; } }
+@keyframes tw-ask-in { from { translate: -50% 0.25rem; } to { translate: -50% 0; } }
 
 /* ---- Chips (suggestions, follow-ups) ---- */
 .tw-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }

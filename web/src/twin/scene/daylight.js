@@ -14,7 +14,6 @@ let tween = 0;
 function transition(target, duration) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const from = applied;
-  applied = target;
   cancelAnimationFrame(tween);
   if (!from || duration <= 0 || reduced) { stopAnimation("daylight"); push(target, true); return; }
   const start = performance.now();
@@ -36,6 +35,7 @@ function transition(target, duration) {
       tintGround: new THREE.Color(from.tintGround).lerp(new THREE.Color(target.tintGround), e),
       tintIntensity: from.tintIntensity + (target.tintIntensity - from.tintIntensity) * e,
       exposure: from.exposure + (target.exposure - from.exposure) * e,
+      groundDark: from.groundDark + (target.groundDark - from.groundDark) * e,
     };
     // Shadow maps re-render at most every 200 ms while the light moves.
     const shadowDue = now - lastShadow > 200 || x >= 1;
@@ -47,22 +47,25 @@ function transition(target, duration) {
   tween = requestAnimationFrame(step);
 }
 function push(p, updateShadow) {
+  // Rapid theme/replay changes continue from the last rendered values.
+  applied = p;
   setSun({ direction: p.direction, color: p.sunColor, intensity: p.sunIntensity, softness: p.softness, shadowOpacity: p.shadowOpacity, castShadow: p.castShadow, updateShadow });
-  setEnvironment({ intensity: p.envIntensity, tintSky: p.tintSky, tintGround: p.tintGround, tintIntensity: p.tintIntensity, exposure: p.exposure });
+  setEnvironment({ intensity: p.envIntensity, tintSky: p.tintSky, tintGround: p.tintGround, tintIntensity: p.tintIntensity, exposure: p.exposure, groundDark: p.groundDark });
 }
 
 const DEG = Math.PI / 180;
 
-// Sky keyframes by sun altitude: [zenith, horizon] colours, kept light for readable glass text.
+// Neutral studio backdrop. Keep subtle time-of-day shifts in the same range
+// as the matte base so the section never floats in a saturated sky.
 const KEYS = {
-  night: ["#c9d3e6", "#e3e8f2"], // light mode after sunset: the "blue hour" stays bright
-  dawn: ["#c8d6ee", "#f6e2d2"],
-  morning: ["#bcd6f2", "#eef3f8"],
-  noon: ["#b4d3f4", "#eef4fa"],
-  afternoon: ["#bed5ef", "#f3efe6"],
-  dusk: ["#c3cde8", "#f5d9c4"],
+  night: ["#d3d7dc", "#e9ebec"],
+  dawn: ["#dcdad7", "#f0ece5"],
+  morning: ["#dedfdb", "#eeefeb"],
+  noon: ["#dadeda", "#eff0ed"],
+  afternoon: ["#deded9", "#f1f0eb"],
+  dusk: ["#d8d6d3", "#eee9e2"],
 };
-const DARK_SKY = ["#0a0e1c", "#151a2b"];
+const DARK_SKY = ["#11161e", "#212831"];
 
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.min(1, Math.max(0, t)));
 const smooth = (edge0, edge1, x) => { const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0))); return t * t * (3 - 2 * t); };
@@ -111,20 +114,20 @@ export function applyDaylight({ timeMs, radiation, dark, immediate = false, dura
     sky = [0, 1].map((i) => mix(a[0][i], a[1][i], a[2]).getStyle());
     if (cloud > 0) {
       // Cloud pulls the sky towards neutral grey and flattens the gradient.
-      const grey = ["#d3d8de", "#e6e8eb"];
+      const grey = ["#d7dad9", "#e7e9e7"];
       sky = sky.map((color, i) => mix(color, grey[i], cloud * 0.75).getStyle());
     }
   }
   const root = document.documentElement;
   root.style.setProperty("--sky-top", new THREE.Color(sky[0]).getStyle());
   root.style.setProperty("--sky-bottom", new THREE.Color(sky[1]).getStyle());
-  root.classList.toggle("sky-instant", immediate);
+  root.classList.toggle("sky-instant", immediate || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   const lowSun = sun.direction.y > 0.05 ? sun.direction : new THREE.Vector3(sun.direction.x, 0.05, sun.direction.z).normalize();
   if (dark) {
     // Night: no sun, a dim cool environment, and the room lit by its own lamps.
     transition({ direction: lowSun, sunColor: 0x9fb4ff, sunIntensity: 0, castShadow: false, softness: 1, shadowOpacity: 0.04,
-      envIntensity: 0.2, tintSky: 0x8a96c8, tintGround: 0x5a4c3a, tintIntensity: 0.55, exposure: 1.08 }, immediate ? 0 : duration);
+      envIntensity: 0.2, tintSky: 0x90a4cd, tintGround: 0x675442, tintIntensity: 0.48, exposure: 1.08, groundDark: 1 }, immediate ? 0 : duration);
     setLampsOn(true, { immediate });
   } else {
     const daylightFactor = smooth(-1, 12, altitudeDeg);
@@ -132,7 +135,7 @@ export function applyDaylight({ timeMs, radiation, dark, immediate = false, dura
     const strength = [1, 0.55, 0.25][Math.round(cloud * 2)];
     transition({ direction: lowSun, sunColor: mix(0xfff2e2, 0xffb36b, warm), sunIntensity: 2.3 * strength * daylightFactor, castShadow: daylightFactor > 0.02,
       softness: [0.12, 0.55, 0.95][Math.round(cloud * 2)], shadowOpacity: [0.26, 0.15, 0.05][Math.round(cloud * 2)] * daylightFactor,
-      envIntensity: 0.5 + 0.18 * daylightFactor - warm * 0.06, tintSky: mix(0xeef3ff, 0xffe3c8, warm * daylightFactor), tintGround: 0xd8d0c2, tintIntensity: 0.3, exposure: 1 }, immediate ? 0 : duration);
+      envIntensity: 0.5 + 0.18 * daylightFactor - warm * 0.06, tintSky: mix(0xeef3ff, 0xffe3c8, warm * daylightFactor), tintGround: 0xd8d0c2, tintIntensity: 0.3, exposure: 1, groundDark: 0 }, immediate ? 0 : duration);
     // After sunset in light mode the lamps come on but the background stays bright.
     setLampsOn(isNight || altitudeDeg < 2, { immediate });
   }

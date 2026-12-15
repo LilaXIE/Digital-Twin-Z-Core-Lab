@@ -6,7 +6,7 @@
 
 :root {
   color-scheme: light;
-  --font-ui: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ui: "Inter", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --leading: 1.6;
 
@@ -137,7 +137,7 @@
   --dock-width: 19.25rem;
 }
 
-:root:lang(zh-Hant) { --font-ui: "Inter", "Noto Sans HK", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif; }
+:root:lang(zh-Hant) { --font-ui: "Inter", "PingFang HK", "Microsoft JhengHei", "Noto Sans CJK HK", "Noto Sans HK", system-ui, sans-serif; }
 :root:lang(en) { --font-ui: "Inter", "Noto Sans SC", system-ui, sans-serif; --leading: 1.45; }
 
 /* "Follow system" is resolved in JS, so data-theme always holds light or dark. */

@@ -3,7 +3,7 @@
 import { WebSocketServer, WebSocket } from "ws";
 import { pathToFileURL } from "node:url";
 const upstream = "wss://zb202-bridge.onrender.com";
-const origins = new Set(["http://127.0.0.1:5202","http://localhost:5202"]);
+
 // The WS523 plugs report at different offsets on a 20-minute cycle.
 // Request native Flux means on that grid; missing plugs must stay missing.
 import { roomStep, particleHours, withParticles } from "../web/src/shared/room-particles.js";
@@ -384,11 +384,12 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
   };
 }
 
-export function monitor() {
+export function monitor({ port = 8792, uiPort = 5202 } = {}) {
+  const origins = new Set([`http://127.0.0.1:${uiPort}`, `http://localhost:${uiPort}`]);
   const cache = createClosedHistoryCache();
-  const server = new WebSocketServer({ host: "127.0.0.1", port: 8792, maxPayload: 16384,
+  const server = new WebSocketServer({ host: "127.0.0.1", port, maxPayload: 16384,
     verifyClient: ({ origin }) => origins.has(origin) });
-  server.on("listening", () => console.log("ZB202 read-only monitor on 127.0.0.1:8792"));
+  server.on("listening", () => console.log(`ZB202 read-only monitor on 127.0.0.1:${port}`));
   server.on("connection", local => {
     const remote = new WebSocket(upstream, { handshakeTimeout: 65000 });
     const sendLocal = m => { if (local.readyState === WebSocket.OPEN) local.send(JSON.stringify(m)); };

@@ -6,7 +6,7 @@ if not exist node_modules\vite\bin\vite.js (
   pause
   exit /b 1
 )
-call npm.cmd run review -- --open
+call npm.cmd run review:build -- --open
 if errorlevel 1 (
   echo Could not start the local ZB202 preview. Check the message above.
   pause

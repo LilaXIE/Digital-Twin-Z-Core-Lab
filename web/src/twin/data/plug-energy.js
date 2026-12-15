@@ -71,12 +71,45 @@ function usable(history, now) {
 }
 
 export function todayPlugEnergy(history, now = Date.now()) {
-  if (!usable(history, now) || history.kind === "sampled" || history.aggregation === "last"
+  if (!usable(history, now) || history.kind === "sampled" || (history.aggregation != null && history.aggregation !== "mean")
     || history.stepMinutes < 1 || history.stepMinutes > 60) return null;
   const step = history.stepMinutes * 60000;
   const start = Math.floor((now + HK) / DAY) * DAY - HK;
   const stop = Math.max(start, Math.floor(now / step) * step);
   return aggregate(history, start, stop, false);
+}
+
+// Only native closed means are integrable. Full-fleet gaps remain gaps.
+// Split windows at the schedule boundary before calculating the energy share.
+export function afterHoursPlugEnergy(history, schedule, now = Date.now()) {
+  if (!usable(history,now) || history.kind === "sampled" || (history.aggregation != null && history.aggregation !== "mean")
+      || history.stepMinutes < 1 || history.stepMinutes > 60 || !schedule) return null;
+  const step = history.stepMinutes * 60000;
+  const stop = Math.floor(now / step) * step;
+  const start = stop - DAY;
+  const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  const minutes = t => Number(t.slice(0,2))*60 + Number(t.slice(3,5));
+  for (const entries of [schedule.weekday,schedule.weekend]) {
+    if (!Array.isArray(entries) || entries.some(span=> !Array.isArray(span) || span.length!==2 ||
+      !span.every((t,i)=>typeof t==="string" && (time.test(t) || (i===1 && t==="24:00"))) || minutes(span[1])<=minutes(span[0]))) return null;
+  }
+  const { points } = aggregate(history,start,stop,false);
+  let expected = 0, observed = 0, kWh = 0;
+  for (const { t, v } of points) {
+    for (let ms = Math.max(start,t-step); ms < t; ms += 60000) {
+      const hk = new Date(ms + HK);
+      const minute = hk.getUTCHours()*60 + hk.getUTCMinutes();
+      const hours = [0,6].includes(hk.getUTCDay()) ? schedule.weekend : schedule.weekday;
+      if (!Array.isArray(hours)) return null;
+      if (hours.some(([a,b])=>minute >= minutes(a) && minute < minutes(b))) continue;
+      expected++;
+      if (v == null) continue;
+      observed++;
+      kWh += v/60;
+    }
+  }
+  return { start, stop, kWh:observed ? kWh : null, hours:observed / 60,
+    expectedHours:expected / 60, coverage:expected ? observed / expected : null };
 }
 
 export function sampledPlugPower(history, now = Date.now()) {

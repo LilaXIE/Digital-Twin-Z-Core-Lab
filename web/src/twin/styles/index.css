@@ -1,5 +1,5 @@
-@import "@phosphor-icons/web/regular";
-@import "./fonts.css";
+@import "./icons.css";
+@import "./latin.css";
 @import "./tokens.css";
 @import "./glass.css";
 @import "./motion.css";
@@ -7,5 +7,9 @@
 @import "./data-panels.css";
 @import "./assistant.css";
 @import "./elevation.css";
-@import "./diagnostics.css";
+
 @import "./viewpoints.css";
+@import "./workplace.css";
+@import "./profiles.css";
+@import "./startup-details.css";
+@import "./frost.css";

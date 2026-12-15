@@ -9,7 +9,7 @@ const readable = (value) => {
 };
 
 // World-space box projection: the dominant normal axis picks the plane for the UVs.
-function boxProjectUvs(geometry, scale) {
+export function boxProjectUvs(geometry, scale) {
   const position = geometry.attributes.position;
   const normal = geometry.attributes.normal;
   const uv = new Float32Array(position.count * 2);
@@ -23,7 +23,7 @@ function boxProjectUvs(geometry, scale) {
   geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 }
 
-function geometryFromMeshData(data, modelMatrix) {
+export function geometryFromMeshData(data, modelMatrix) {
   if (!data.positions?.length || !data.indices?.length) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(data.positions), 3));
@@ -67,7 +67,8 @@ function splitLampLens(geometry) {
   return lens.length > 0;
 }
 
-export async function extractModel(editor, model) {
+export async function extractModel(editor, model, instances = null) {
+  const originals = instances && new WeakMap();
   const modelId = model.modelId;
   const localIds = await model.getItemsIdsWithGeometry();
   const categories = await model.getItemsOfCategories([/.*/]);
@@ -102,11 +103,13 @@ export async function extractModel(editor, model) {
       boxProjectUvs(geometry, UV_SCALE[key] ?? 1);
       if (!byMaterial.has(key)) byMaterial.set(key, []);
       byMaterial.get(key).push(geometry);
+      originals?.set(geometry, { data, modelMatrix });
     }
     for (const [key, parts] of byMaterial) {
       const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
       if (parts.length > 1) parts.forEach((part) => part.dispose());
       if (!geometry) continue;
+      if (instances) instances.set(geometry, { scale: UV_SCALE[key] ?? 1, parts: parts.map(part => originals.get(part)) });
       const lens = isLamp && splitLampLens(geometry);
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();

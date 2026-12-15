@@ -1,10 +1,10 @@
 // Scene assembly and the API the UI uses (fly to a theme, focus a device, pick, layers, snapshot).
 import * as THREE from "three";
-import { initViewer, scene, camera, getControls, getCanvas, requestRender, onBeforeRender, onAfterRender } from "./viewer.js";
+import { cancelFlight, initViewer, scene, camera, getControls, getCanvas, requestRender, onBeforeRender, onAfterRender } from "./viewer.js";
 import { loadModels, itemDetails, warmFragments } from "./model-loader.js";
-import { initLighting, noteCameraMotion } from "./lighting.js";
+import { initLighting, warmRoomPrograms } from "./lighting.js";
 import { initNight } from "./night.js";
-import { activeHomeView, initPresets, flyToView, focusBox, presetFor, offPreset, startSway, stopSway, jumpToView } from "./camera-presets.js";
+import { activeHomeView, navigationBounds, initPresets, flyToView, focusBox, presetFor, offPreset, startSway, stopSway, jumpToView } from "./camera-presets.js";
 import { initCutaway, fadedWallMeshes } from "./cutaway.js";
 import { initMarkers, addMarker, setDisplayMode } from "./markers.js";
 import { initDigitalLayer } from "./digital-layer.js";
@@ -14,6 +14,7 @@ import { applyTier, initialTier, startMeasuring } from "./quality.js";
 import { registry } from "../data/devices.js";
 import { emit, settings, ui } from "../state.js";
 import { mark } from "../perf.js";
+import { refineVinyl } from "./materials.js";
 
 export const sceneState = {
   ready: false,
@@ -27,7 +28,8 @@ export const sceneState = {
 };
 
 export async function initScene({ canvas, markerLayer, onProgress }) {
-  initViewer(canvas);
+  await initViewer(canvas);
+  warmRoomPrograms();
   const planTask = startPlan(markerLayer).then(() => mark("plan-ready"));
   let result;
   try {
@@ -77,10 +79,11 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
 
   const table = (result.byCategory.get("IFCFURNISHINGELEMENT") || []).find((item) => /Table/i.test(item.name));
   const tableCenter = table ? table.box.getCenter(new THREE.Vector3()).setY(table.box.max.y) : null;
-  const socketAnchors = registry.devices.filter((device) => device.model === "WS523" && sceneState.anchors.has(device.id)).map((device) => ({ id: device.id, anchor: sceneState.anchors.get(device.id) }));
-  const socketCenter = socketAnchors.length ? socketAnchors.reduce((sum, item) => sum.add(item.anchor), new THREE.Vector3()).multiplyScalar(1 / socketAnchors.length) : null;
   mark("sensors-bound");
-  initPresets({ box: archiBox, floorY, tableCenter, socketCenter });
+  initPresets({ box: archiBox, floorY, tableCenter });
+  onBeforeRender(()=>{
+    if (sceneState.userMoved && !ui.selection) navigationBounds(ui.view);
+  });
   initCutaway(result.walls, archiBox.getCenter(new THREE.Vector3()));
 
   // Powered sockets glow in the Energy theme (no wiring is drawn). The ring lies on what the socket stands on.
@@ -103,8 +106,7 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
   }
 
   // Manual orbiting shows "back to default view"; flights do not count.
-  getControls().addEventListener("start", () => { sceneState.userMoved = true; stopSway(); });
-  getControls().addEventListener("change", noteCameraMotion);
+  getControls().addEventListener("start", () => { sceneState.userMoved = true; cancelFlight(); stopSway(); });
   applyTier(initialTier());
   // MEP items for the Devices list.
   registry.mep = (result.byCategory.get("IFCFLOWSEGMENT") || []).concat(result.byCategory.get("IFCFLOWTERMINAL") || [], result.byCategory.get("IFCFLOWFITTING") || [], (result.byCategory.get("IFCBUILDINGELEMENTPROXY") || []).filter((item) => item.modelId === "mep"))
@@ -117,7 +119,11 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
 
 export function runIntro({ onUi, onMarkers }) {
   mark("room-visible"); // the intro starts drawing the room
-  const off = onAfterRender(() => { off(); mark("room-drawn"); }); // its first frame is on screen
+  const off = onAfterRender(() => {
+    off();
+    mark("room-drawn");
+    void refineVinyl().then(requestRender).catch(()=>mark("floor-fallback"));
+  });
   const preset = presetFor(ui.view);
   return playIntro({ box: sceneState.roomBox, floorY: sceneState.floorY, home: preset, onUi, onMarkers }).then(() => startMeasuring());
 }
@@ -130,6 +136,7 @@ export function setLayerVisible(layer, visible) {
     // Lamps stay visible with the MEP layer off (they light the room at night).
     for (const mesh of group.children) mesh.visible = visible || /Lighting Fixture/i.test(sceneState.result.items.get(mesh.name)?.name || "");
   } else group.visible = visible;
+  if (layer === "archi") emit("archi-layer",visible);
   requestRender();
 }
 
@@ -151,7 +158,7 @@ let currentView = "home";
 export function mepDisplay() {
   if (!sceneState.layerVisibility.mep) return "hidden";
   if (mepMode !== "auto") return mepMode;
-  if (currentView === "home" && activeHomeView() === "interior") return "hidden";
+  if (currentView === "ai" || (currentView === "home" && activeHomeView() === "interior")) return "hidden";
   return currentView === "devices" || (currentView === "home" && activeHomeView() === "services") ? "shown" : "faded";
 }
 export function setMepMode(mode) {
@@ -162,7 +169,7 @@ export function setMepMode(mode) {
 function applyMep() {
   const result = sceneState.result;
   if (result) {
-    const roomOnly = currentView === "home" && activeHomeView() === "interior";
+    const roomOnly = currentView === "ai" || (currentView === "home" && activeHomeView() === "interior");
     for (const mesh of result.groups.archi.children) {
       if (mesh.userData.key === "grating") mesh.visible = !roomOnly;
     }

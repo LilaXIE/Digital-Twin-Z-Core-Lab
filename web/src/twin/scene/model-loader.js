@@ -2,6 +2,7 @@
 // same three Fragments models. Keep the full worker path for legacy clients and
 // installations without a valid package.
 import * as THREE from "three";
+import { extractModel } from "./model-geometry.js";
 import { digitalGeometry, fetchBim } from "./model-binary.js";
 import { camera } from "./viewer.js";
 import { materialFor } from "./materials.js";
@@ -113,7 +114,7 @@ export async function loadModels({ onProgress } = {}) {
     mark("bim-displayed");
     return result;
   }
-  const [, { extractModel }] = await Promise.all([ensureFragments(), import("./model-geometry.js")]);
+  await ensureFragments();
   mark("fragments-ready");
   for (const spec of MODELS) {
     const buffer = await downloads.get(spec.id);

@@ -1,6 +1,27 @@
 .tw-views { display:none; position:fixed; z-index:11; bottom:var(--edge); right:var(--edge); padding:.26rem; border-radius:3rem; align-items:center; gap:2px; }
 body[data-view="home"][data-phase="ready"]:not([data-sheet],[data-showcase],[data-assistant],[data-replay]) .tw-views {display:flex}
 .tw-views :is(button,a) { font:inherit; font-weight:540; font-size:.8rem; display:inline-flex; align-items:center; justify-content:center; gap:.35rem; line-height:1; background:none; color:var(--text-2); height:2.45rem; border:0; padding:0 .85rem; border-radius:2rem; cursor:pointer; text-decoration:none; transition:background .2s, color .2s; }
+body:not([data-view="home"]) #sentence {display:none!important}
+body.tw .tw-views .tw-seat-key {
+  display:none; position:absolute; left:.4rem; bottom:calc(100% + .35rem); font-size:.73rem;
+  background:var(--surface-raised); box-shadow:0 1px 9px #13191a14; padding:.34rem .69rem;
+  height:auto; line-height:1.3; color:var(--text-2); width:max-content
+}
+body.tw[data-seating]:not([data-home-details]) .tw-views .tw-seat-key {display:inline-flex}
+body.tw .tw-views .tw-seat-key::after {content:"×";font-size:.9rem}
+@media(min-width:761px) and (max-width:1279px) {
+  body.tw .tw-views .tw-seat-key {right:.5rem;left:auto}
+}
+@media(min-width:761px) and (max-width:940px), (max-height:520px) {
+  body.tw .tw-views .tw-seat-key {bottom:auto;top:calc(100% + .3rem)}
+}
+/* A docked analysis leaves part of the interior visible. Keep the
+   illustration disclosure available without showing the home controls. */
+:root:not([data-tier="narrow"]) body.tw[data-view="ai"][data-seating]:not(:has(#ai-page.is-full)) .tw-views {
+  display:flex;left:var(--edge);right:auto;bottom:var(--edge);top:auto;transform:none;max-width:max-content;
+}
+body.tw[data-view="ai"] .tw-views > :not(.tw-seat-key) {display:none}
+body.tw[data-view="ai"] .tw-views .tw-seat-key {position:static;box-shadow:none;background:transparent}
 .tw-views .ph {font-size:1.07rem}
 .tw-views :is(button,a):hover {background:var(--surface-sunken); color:var(--text)}
 .tw-views [aria-pressed="true"] {background:var(--surface-raised); box-shadow:0 1px 6px #0e26451c; color:var(--text)}
@@ -46,7 +67,7 @@ body[data-view="home"] .tw-marker.has-label {z-index:6}
   :root[data-bim] .tw-views :is(button,a) {height:2.75rem}
   :root[data-bim] .tw-tabbar {max-width:96vw}
   :root[data-bim] .tw-tab {min-width:0;flex:1}
-  :root[data-bim] .tw-tab span {display:none}
+  :root[data-bim] .tw-tab span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   :root[data-bim] .tw-center {max-width:calc(100vw - 2 * var(--edge))}
 }
 @media(max-width:370px) and (orientation:portrait) {

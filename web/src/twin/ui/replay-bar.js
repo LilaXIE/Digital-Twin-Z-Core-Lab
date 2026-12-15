@@ -57,11 +57,16 @@ function sync() {
 
 export function initReplayBar() {
   on("replay", ({ kind }) => {
-    if (kind === "loading") toast(t("replayLoading"), { icon: "ph-clock-counter-clockwise" });
-    if (kind === "failed") toast(t("replayFailed"), { icon: "ph-warning-circle" });
-    if (!ui.replay) { bar().hidden = true; stopAnimation("replay"); document.getElementById("toast").hidden = true; return; }
+    if (!ui.replay) {
+      bar().hidden = true;
+      stopAnimation("replay");
+      if (kind === "loading") toast(t("replayLoading"), { icon: "ph-clock-counter-clockwise" });
+      if (kind === "failed") toast(t("replayFailed"), { icon: "ph-warning-circle" });
+      return;
+    }
     bar().hidden = false;
-    document.getElementById("toast").hidden = true;
+    const notice = document.getElementById("toast");
+    if (kind === "start" && notice.textContent === t("replayLoading")) notice.hidden = true;
     if (["start", "play", "pause", "speed", "ended"].includes(kind)) build();
     // Continuous rendering while playing; the scene follows the replayed time.
     if (ui.replay.playing) startAnimation("replay"); else stopAnimation("replay");

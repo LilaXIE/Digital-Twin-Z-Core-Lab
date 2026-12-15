@@ -5,8 +5,9 @@ import { camera, getControls, onBeforeRender, startAnimation, stopAnimation } fr
 
 const walls = [];
 let center = new THREE.Vector3();
-const FADED = 0.045;
+const FADED = 0;
 let enabled = true;
+let moving = false;
 
 export function initCutaway(wallItems, roomCenter) {
   center = roomCenter.clone();
@@ -16,7 +17,7 @@ export function initCutaway(wallItems, roomCenter) {
     // Outward normal from the wall's thin axis, pointing away from the room centre.
     const outward = size.x < size.z ? new THREE.Vector3(Math.sign(wallCenter.x) || 1, 0, 0) : new THREE.Vector3(0, 0, Math.sign(wallCenter.z) || 1);
     const materials = item.meshes.flatMap((mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material])).filter((m) => m.userData.tw);
-    walls.push({ item, outward, materials, value: 1, target: 1 });
+    walls.push({ item, outward, materials, value: 1, target: 1, plane: wallCenter.dot(outward) });
   }
   onBeforeRender(update);
   getControls().addEventListener("change", retarget);
@@ -29,34 +30,38 @@ export function setCutawayEnabled(value) {
 }
 
 function retarget() {
-  const view = camera.position.clone().sub(center).setY(0).normalize();
+  const offset = camera.position.clone().sub(center).setY(0);
+  const view = offset.clone().normalize();
   let changed = false;
   for (const wall of walls) {
-    const target = enabled && wall.outward.dot(view) > 0.3 ? FADED : 1;
+    // Keep the enclosing walls in a true walk-in view. Use a small deadband
+    // at grazing angles so a slow orbit does not chatter at the threshold.
+    const limit = wall.target === FADED ? 0.18 : 0.24;
+    const target = enabled && wall.outward.dot(view) > limit && offset.dot(wall.outward) > wall.plane ? FADED : 1;
     if (target !== wall.target) { wall.target = target; changed = true; }
   }
-  if (changed) { startAnimation("cutaway"); lastStep = performance.now(); }
+  if (changed) { moving = true; startAnimation("cutaway"); lastStep = performance.now(); }
 }
 
 let lastStep = 0, firstFrame = true;
 function update() {
+  if (!moving) return;
   const now = performance.now();
   const dt = Math.min(0.1, (now - lastStep) / 1000);
   lastStep = now;
-  let moving = false;
+  moving = false;
+  const instant = firstFrame || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   for (const wall of walls) {
     if (wall.value === wall.target) continue;
-    const speed = firstFrame ? 1 : dt / 0.24; // 300 ms
+    const speed = instant ? 1 : dt / 0.21;
     wall.value = wall.target < wall.value ? Math.max(wall.target, wall.value - speed) : Math.min(wall.target, wall.value + speed);
     for (const material of wall.materials) {
-      // Real transparency reads cleaner than dithering at 1× resolution; walls are a single layer.
-      const transparent = wall.value < 1;
-      // Toggling transparency switches the shader's OPAQUE define, so the program must be rebuilt.
-      if (material.transparent !== transparent) { material.transparent = transparent; material.needsUpdate = true; }
-      material.opacity = wall.value;
-      material.depthWrite = wall.value > 0.5;
+      // Keep the same opaque shader throughout the orbit. No ghost film over
+      // the room and no extra fragments once the near wall is out of view.
+      material.userData.tw.uFade.value = wall.value;
+      material.visible = wall.value > 0;
     }
-    moving = true;
+    if (wall.value !== wall.target) moving = true;
   }
   firstFrame = false;
   if (!moving) stopAnimation("cutaway");

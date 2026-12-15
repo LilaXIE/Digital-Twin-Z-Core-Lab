@@ -1,6 +1,6 @@
 import { $, escapeHtml, icon } from "../dom.js";
-import { date } from "../../../review/findings.js";
-import { actionsCsv, reportHtml } from "../../../review/report.js";
+import { getLang } from "../../i18n.js";
+import { date, clock } from "../../../review/findings.js";
 
 const template = "\uFEFFtimestamp,co2 (ppm),pm25 (µg/m³),temp (°C),rh (%),people,watts (W),ahu (0/1)\r\n";
 const alert = '<p role="alert" hidden></p>';
@@ -128,20 +128,38 @@ function importTool(show, loadCSV, L) {
   });
 }
 
-function reportTool(ctx, show, L) {
-  // All three outputs describe the same snapshot, even if new readings arrive.
-  const html = reportHtml(ctx);
-  const csv = actionsCsv(ctx);
+async function reportTool(ctx, show, L) {
+  // Keep the printable chart engine off the diagnostic critical path. Open
+  // the dialog first to freeze this snapshot while the chunk is fetched.
+  const snapshot = { ...ctx, lang:getLang() };
   const base = `ZB202-${date(ctx.a.start)}`;
-  const title = L("运行诊断报告", "運行診斷報告（簡體中文）", "Diagnostic report (Simplified Chinese)");
+  const title = L("运行诊断报告", "運行診斷報告", "Operations diagnostic report");
+  const when = ms => date(ms) + " " + clock(ms);
   const dialog = show(title, `
+    <small class="dg-report-scope">${L("完整周期", "完整週期", "Full period")} · ${when(ctx.a.start)} – ${when(ctx.a.end)}${ctx.sources ? " HKT" : ""}</small>
     <div class="dg-actions">
-      ${button("html", "ph-download-simple", L("报告 HTML", "報告 HTML", "Report HTML"))}
+      ${button("html", "ph-download-simple", L("下载 HTML", "下載 HTML", "Download HTML"))}
       ${button("csv", "ph-file-csv", L("核查清单 CSV", "核查清單 CSV", "Checklist CSV"))}
       ${button("print", "ph-printer", L("打印 / PDF", "列印 / PDF", "Print / PDF"))}
     </div>
     ${alert}
+    <p role="status">${L("正在生成全期报告…", "正在產生全期報告…", "Preparing the full-period report…")}</p>
     <iframe title="${escapeHtml(title)}" sandbox="allow-same-origin allow-modals"></iframe>`, true);
+  const tools = dialog.querySelectorAll("[data-tool]");
+  for (const control of tools) control.disabled = true;
+  let html, csv;
+  try {
+    const { reportHtml, actionsCsv } = await import("../../../review/report.js");
+    if (!dialog.open) return;
+    html = reportHtml(snapshot);
+    csv = actionsCsv(snapshot);
+  } catch {
+    if (dialog.open) message(dialog, L("报告生成失败，请重试。", "報告產生失敗，請重試。", "Could not prepare the report. Please retry."));
+    return;
+  } finally {
+    $('[role="status"]', dialog).hidden = true;
+  }
+  for (const control of tools) control.disabled = false;
   $('[data-tool="html"]', dialog).addEventListener("click", () => download(`${base}-report.html`, html, "text/html"));
   $('[data-tool="csv"]', dialog).addEventListener("click", () => download(`${base}-actions.csv`, csv));
   const frame = $("iframe", dialog);

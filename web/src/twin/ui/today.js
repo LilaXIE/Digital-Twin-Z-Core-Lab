@@ -35,21 +35,28 @@ export function initFeedback() {
 // CO₂ monitoring only. A single sensor metric cannot certify a room.
 const IAQ_BADGE = { excellent: ["ph-chart-line", "iaqExcellent"], good: ["ph-info", "iaqGood"], below: ["ph-warning", "iaqBelow"] };
 
-export function todayHtml(summary) {
+export function todayHtml(summary, { mobile = false } = {}) {
   if (!summary) return `<p class="tw-card-caption">${escapeHtml(t("todayWaiting"))}</p>`;
   const [badgeIcon, badgeKey] = IAQ_BADGE[summary.iaqClass] || [];
   const badge = badgeKey ? `<div class="tw-iaq-badge" data-class="${summary.iaqClass}">${icon(badgeIcon)}<span><strong>${escapeHtml(t(badgeKey))}</strong><small>${escapeHtml(t("iaqBasis", { v: Math.round(summary.average8h) }))}</small></span></div>`
     : `<p class="tw-card-caption">${escapeHtml(t("co2Partial"))}</p>`;
   const compliance = summary.compliance === null ? t("todayNoWorkingData") : `${Math.round(summary.compliance * 100)}%`;
-  const events = summary.events.length
-    ? summary.events.map((event) => `<button type="button" class="tw-event-row" data-replay-at="${event.start}">${icon("ph-trend-up")}<span>${escapeHtml(`${clockTime(event.start)}–${clockTime(event.end + summary.stepMs)}`)}</span><small>${escapeHtml(t("eventPeak", { v: formatNumber(Math.round(event.peak), 0), m: event.minutes }))}</small></button>`).join("")
-    : "";
+  const events = summary.events.map(event => {
+    const interval = escapeHtml(`${clockTime(event.start)}–${clockTime(event.end + summary.stepMs)}`);
+    const peak = escapeHtml(t("eventPeak", { v: formatNumber(Math.round(event.peak), 0), m: event.minutes }));
+    if (mobile) return `<div class="tw-row"><span>${interval}</span><small>${peak}</small></div>`;
+    return `<button type="button" class="tw-event-row" data-replay-at="${event.start}">${icon("ph-trend-up")}<span>${interval}</span><small>${peak}</small></button>`;
+  }).join("");
+  // Portrait offers a single explicit CO₂ drill-down. Only the 3D layout
+  // has a replay bar that can seek to the individual event's timestamp.
+  const heading = mobile ? `CO₂ &gt; ${escapeHtml(summary.limit)} ppm` : escapeHtml(t("todayEvents", { limit: summary.limit }));
+  const action = mobile ? `<button type="button" class="tw-button tw-button-small" data-work-action="diagnose:co2">CO₂ · ${escapeHtml(t("diagTitle"))}</button>` : "";
   return `${badge}
     <div class="tw-today-grid">
       <div><small>${escapeHtml(t("todayCompliance"))}</small><strong class="tw-num" data-tone="${summary.compliance === null ? "" : "reading"}">${escapeHtml(compliance)}</strong></div>
       <div><small>${escapeHtml(t("todayExceed"))}</small><strong class="tw-num" data-tone="${summary.events.length ? "issue" : ""}">${summary.todaySamples ? summary.events.length : "—"}</strong></div>
       <div><small>${escapeHtml(t("todayCompleteness"))}</small><strong class="tw-num" data-tone="reference">${Math.round(summary.completeness * 100)}%</strong></div>
     </div>
-    ${events ? `<div class="tw-events"><small>${escapeHtml(t("todayEvents", { limit: summary.limit }))}</small>${events}</div>` : ""}`;
+    ${events ? `<div class="tw-events"><small>${heading}</small>${events}${action}</div>` : ""}`;
 }
 

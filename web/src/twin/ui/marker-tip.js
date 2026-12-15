@@ -28,10 +28,10 @@ function content(id, kind) {
   if (!device) return null;
   const state = deviceState(id);
   let stateText = t(state.key);
-  if(ui.view==="diagnostics") stateText=pick({zh:"当前状态", "zh-Hant":"目前狀態", en:"Current status"})+" · "+stateText;
+  if(ui.view==="diagnostics" || ui.replay) stateText=pick({zh:"当前状态", "zh-Hant":"目前狀態", en:"Current status"})+" · "+stateText;
   if (kind === "seat" && state.online) {
     const occupied = seatOccupancy(id);
-    stateText = occupied === null ? t(state.key) : t(occupied ? "occupied" : "vacant");
+    stateText = occupied === null ? pick({zh:"座位状态待确认","zh-Hant":"座位狀態待確認",en:"Seat status unknown"}) : t(occupied ? "occupied" : "vacant");
   }
   return `<strong class="tw-num">${escapeHtml(device.id)}</strong>
     <span class="tw-marker-tip-type">${escapeHtml(pick(device.type))}</span>
@@ -65,7 +65,7 @@ function place(card, marker, rect) {
   const y = rect.top + marker.y;
   // Right of the marker by default; left when that would leave the window. Vertically centred.
   const right = x + gap + width <= window.innerWidth - 8;
-  const left = right ? x + gap : x - gap - width;
+  const left = Math.max(8,Math.min(window.innerWidth-8-width,right ? x + gap : x - gap - width));
   const top = Math.min(window.innerHeight - height - 8, Math.max(8, y - height / 2));
   card.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
   card.style.setProperty("--tip-origin", right ? "left center" : "right center");
@@ -74,6 +74,15 @@ function place(card, marker, rect) {
 // A new view or an opened sheet takes over: the card goes.
 on("view", () => hideMarkerTip());
 on("select", () => hideMarkerTip());
+
+function updateText() {
+  if (!shownId || !tip || tip.hidden) return;
+  const marker=hoveredMarker();
+  if (marker?.id!==shownId) return;
+  const html=content(marker.id,marker.kind);
+  if (html && tip.innerHTML!==html) tip.innerHTML=html;
+}
+for (const event of ["data","settings","view","replay","diagnosis"]) on(event, updateText);
 
 // The card follows its marker while the camera eases or sways.
 onAfterRender(() => {

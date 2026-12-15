@@ -1,0 +1,127 @@
+body.tw[data-phase="loading"] .tw-intro:has(#intro-error[hidden]),
+body.tw[data-phase="interactive"] .tw-intro:has(#intro-error[hidden]) {
+  inset:50% auto auto 50%;transform:translate(-50%,-50%);background:none;padding:0;min-width:13rem;
+}
+.tw-loading-name {display:block;font-size:1.8rem;font-weight:590;letter-spacing:-.04em;color:var(--text);margin-bottom:.5rem}
+.tw-intro-status b:empty {display:none}
+body[data-phase="loading"] .tw-intro-bar,body[data-phase="interactive"] .tw-intro-bar {overflow:hidden;position:relative}
+body.tw .tw-intro:has(#intro-percent:empty) .tw-intro-bar::after {position:absolute;inset:0 auto 0 0;content:"";width:36%;background:var(--accent);animation:loadingBim 1.1s ease-in-out infinite}
+@keyframes loadingBim {from{transform:translateX(-105%)}to{transform:translateX(290%)}}
+@media(prefers-reduced-motion:reduce){body.tw .tw-intro:has(#intro-percent:empty) .tw-intro-bar::after{animation:none}}
+/* Cross-panel semantics. A device core never inherits the current chart palette. */
+body.tw .tw-marker[data-status="good"] .tw-marker-core,
+body.tw .tw-marker[data-status="normal"] .tw-marker-core {background:var(--reading-teal)}
+.tw-marker.is-historical .tw-marker-dot { outline:1.5px dashed var(--comparison-blue);outline-offset:2px }
+.tw-marker[data-reading="poor"] .tw-marker-dot { outline:2px solid var(--issue-pink);outline-offset:2px }
+.tw-marker[data-reading="caution"] .tw-marker-dot { outline:2px solid var(--comparison-blue);outline-offset:2px }
+.tw-marker.is-historical[data-reading] .tw-marker-dot {outline-style:dashed}
+.tw-marker[data-reading="offline"] .tw-marker-dot { outline:1px dashed var(--offline);outline-offset:2px }
+.tw-marker.is-selected .tw-marker-dot { box-shadow:0 0 0 6px var(--accent-soft) }
+body.tw .tw-alarm-capsule.glass-thin.has-alarms {color:var(--text);font-weight:600}
+#panel-body[aria-busy=true] {min-height:8rem}
+#panel-body[aria-busy=true]::after { content:"";display:block;margin:24px auto;width:1.25rem;aspect-ratio:1;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:tw-spin .8s linear infinite }
+@keyframes tw-spin {to{transform:rotate(360deg)}}
+body.tw #tabbar .tw-tab { flex:1 1 0;min-width:0;justify-content:center;gap:.34rem;padding-inline:.56rem;white-space:nowrap }
+body.tw #tabbar.glass-thin {width:clamp(23rem,33vw,32rem);max-width:calc(100vw - 2 * var(--edge))}
+:root:lang(en) body.tw #tabbar.glass-thin {width:min(40vw,42rem)}
+:root:lang(en) body.tw #tabbar .tw-tab {font-size:clamp(.73rem,.84vw,.9rem);padding-inline:.2rem}
+body.tw .tw-views {justify-content:stretch}
+body.tw .tw-views :is(button,a) {flex:1 1 0;white-space:nowrap;min-width:0;justify-content:center}
+:root:lang(en) body.tw #tabbar .tw-tab i {display:none}
+body.tw .tw-today-grid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;container-type:inline-size}
+/* Forecast comparisons can carry a unit or a translated qualifier after the number. */
+body.tw .tw-card .tw-today-grid strong.tw-num {font-size:clamp(.94rem,5.2cqi,1.24rem);white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+body.tw .tw-feedback-buttons {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.22rem}
+body.tw .tw-feedback-buttons button {text-align:center;justify-content:center;min-width:0;padding-inline:.18rem}
+body.tw .tw-alarm-row :is(small,strong) {
+  display:block; white-space:normal; overflow:visible; text-overflow:clip; line-height:1.45;
+  text-wrap:pretty; word-break:normal; overflow-wrap:anywhere
+}
+body.tw .tw-alarm-row small {margin-top:2px}
+body.tw .tw-sched {--name-w:clamp(8rem,44%,10.8rem)}
+body.tw .tw-sched-name :is(strong,small) {white-space:normal;overflow:visible;line-height:1.36;text-wrap:pretty;word-break:normal}
+body.tw .tw-sched-name small .tw-dot {flex:none}
+body.tw .tw-sched-row:not(.tw-sched-axis-row) {min-height:2.55rem}
+/* Diagnostic labels have their own timestamp. Do not overlay live
+   capsules or a current forecast on the historical sensor canvas. */
+body.tw[data-view="diagnostics"] :is(#capsules,#ai-card) {display:none!important}
+body.tw[data-view="energy"] .tw-marker.has-label.is-occluded {opacity:1}
+body.tw[data-view="energy"] .tw-marker.has-label.is-occluded .tw-marker-label {display:block}
+body.tw[data-view="energy"] .tw-marker.has-label.is-occluded .tw-marker-dot {opacity:.78}
+body.tw .tw-sentence {max-width:100%;text-wrap:balance;line-height:1.5;}
+.tw-menu-row > span:first-child {min-width:0;text-wrap:pretty}
+.tw-menu-row > :is(.tw-seg,.tw-switch,.tw-h3-actions) {flex-shrink:0}
+body.tw .tw-panel-body :is(p,small,h3,h4,th,td),body.tw :is(.tw-card,.tw-menu-row) :is(span,small) {overflow-wrap:anywhere}
+body.tw :is(.tw-panel-body,.tw-card,.tw-menu-row) :is(.tw-unit,.tw-num) {word-break:normal;white-space:nowrap;overflow-wrap:normal}
+body.tw .tw-button {line-height:1.35;text-align:center;text-wrap:balance;justify-content:center}
+body.tw :is(.tw-seg,.tw-segmented) button {min-width:0;text-wrap:balance;text-align:center}
+.tw-marker-key.tw-popover {display:grid;width:max-content;overflow:auto;max-height:calc(100dvh - 5rem);gap:.7rem;max-width:21rem;color:var(--text);font-size:.9rem;padding:1.15rem}
+.tw-marker-key header {font-weight:650;font-size:1.05rem}
+.tw-marker-key p {margin:0;line-height:1.55;color:var(--text-2);text-wrap:pretty}
+.tw-marker-key .tw-key-row {display:flex;align-items:center;gap:.75rem}
+.tw-key-row i {box-sizing:border-box;height:10px;width:10px;flex:none;border-radius:50%;background:var(--reading-teal)}
+.tw-key-row i[data-key=idle] {background:none;border:2px solid var(--text-3)}
+.tw-key-row i[data-key=offline] {background:var(--offline)}
+.tw-key-row i[data-key=suspect] {background:none;border:2px solid var(--comparison-blue)}
+.tw-key-row i[data-key=fault] {background:var(--issue-pink)}
+.tw-key-row i[data-key=power] {outline:2px solid #e5a136;outline-offset:2px}
+.tw-key-row i[data-key=poor] {outline:2px solid var(--issue-pink);outline-offset:2px}
+.tw-key-row i[data-key=history] {outline:2px dashed var(--comparison-blue);outline-offset:2px}
+@media(min-width:1280px){
+  :root:lang(en) body.tw[data-view="home"] #ask-box {left:42%;width:min(27vw,28rem)}
+}
+@media(max-width:1020px){
+  body.tw[data-view="home"] #ask-box {display:none!important}
+  body.tw .tw-views .tw-seat-key {bottom:auto;top:calc(100% + .35rem)}
+}
+@media(max-width:760px) and (orientation:portrait) {
+  :root[data-bim] body.tw .tw-views .tw-seat-key {top:auto;bottom:calc(100% + .35rem)}
+}
+@media(max-width:940px) and (orientation:landscape) {
+  body.tw #capsules .tw-capsule-label {display:none}
+  body.tw #capsules .tw-capsule {padding-inline:.5rem}
+  body.tw #capsules {gap:.28rem}
+  body.tw[data-view="home"] .tw-views :is(button,a) {padding-inline:.56rem}
+}
+@media(max-width:760px) and (orientation:landscape) {
+  body.tw #ai-card,body.tw #sentence,body.tw #lang-switch {display:none!important}
+  body.tw[data-view="home"] .tw-views button i {display:none}
+}
+@media(max-width:1279px){
+  body.tw #tabbar.glass-thin {width:min(28rem,93vw)}
+  :root:lang(en) body.tw #tabbar.glass-thin {width:min(34rem,95vw)}
+  body.tw #tabbar .tw-tab {padding-inline:.32rem}
+}
+@media(max-width:760px){
+  :root[data-bim] body.tw #live-status span {min-width:0;max-width:none;overflow:visible}
+  :root[data-bim] body.tw #identity .tw-identity-row {gap:.55rem}
+  :root[data-bim] body.tw #capsules {flex-wrap:nowrap;gap:clamp(4px,.97vw,7px);width:100%;justify-content:center;overflow:visible}
+  :root[data-bim] body.tw #capsules .tw-capsule-label {display:none}
+  :root[data-bim] body.tw #capsules .tw-capsule {height:2.15rem;gap:.24rem;padding-inline:clamp(.32rem,1.8vw,.64rem);min-width:0;white-space:nowrap;font-size:.87rem}
+  :root[data-bim] body.tw #capsules .tw-num {font-size:.87rem}
+  :root[data-bim] body.tw #capsules .tw-unit {font-size:.72rem}
+  :root[data-bim] body.tw .tw-top {gap:.3rem}
+  :root[data-bim] body.tw .tw-top #home-details-toggle {display:none}
+  :root[data-bim] body.tw #alarm-capsule {flex:none; width:var(--tap);min-width:var(--tap);padding:0;justify-content:center}
+  :root[data-bim] body.tw #alarm-capsule .tw-alarm-dot {display:grid;place-items:center;width:100%;height:100%;background:none;box-shadow:none}
+  :root[data-bim] body.tw #alarm-capsule .tw-alarm-dot::before {content:"!";font:700 1.12rem/1 system-ui;color:var(--text)}
+  :root[data-bim] body.tw #alarm-capsule:not(.has-alarms) {display:none!important}
+  :root[data-bim] body.tw #tabbar .tw-tab {flex-direction:column;gap:.16rem;line-height:1.2;font-size:.69rem}
+  :root[data-bim]:not(:lang(en)) body.tw #tabbar .tw-tab span {position:static;clip-path:none;width:auto;height:auto;display:block}
+  :root[data-bim] body.tw .tw-menu-row:has(.tw-h3-actions) {display:grid;grid-template-columns:1fr}
+  :root[data-bim] body.tw .tw-menu-row .tw-h3-actions {display:grid;grid-template-columns:1fr 1fr}
+
+  body.tw #tabbar.glass-thin {width:calc(100vw - 2 * var(--edge))}
+  :root:lang(en) body.tw #tabbar .tw-tab i {display:block}
+  :root:lang(en) body.tw #tabbar .tw-tab span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  body.tw #tabbar .tw-tab {font-size:.78rem;padding-inline:0}
+  body.tw .tw-menu-row {gap:.55rem;flex-wrap:wrap}
+  body.tw .tw-menu-row .tw-seg {max-width:100%}
+}
+@media(max-width:500px) {
+  :root[data-bim] body.tw #snapshot-btn {display:none}
+  body.tw #tabbar .tw-tab {flex-direction:column;gap:.1rem;line-height:1.2;font-size:.69rem}
+  :root[data-bim]:not(:lang(en)) body.tw #tabbar .tw-tab span {position:static;clip-path:none;width:auto;height:auto;display:block}
+  :root[data-bim] body.tw .tw-views {width:min(22rem,94vw)}
+  body.tw .tw-marker-key {max-width:calc(100vw - 1.5rem)}
+}

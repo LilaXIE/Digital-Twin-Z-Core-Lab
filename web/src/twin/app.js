@@ -1,6 +1,5 @@
 // ZB202 digital twin: start-up and wiring.
-import "./styles/index.css";
-import { t, setLang, getLang, htmlLang, formatNumber } from "./i18n.js";
+import { t, pick, setLang, getLang, htmlLang, formatNumber } from "./i18n.js";
 import { settings, ui, on, emit, setView, select, readHash, resolvedTheme, updateSetting, coarsePointer, queryParams } from "./state.js";
 import { registerProviders, setDemo, data, provider } from "./data/store.js";
 import { connect, bridgeApi } from "./data/bridge.js";
@@ -10,7 +9,7 @@ import { deviceState, metricStatus, roomMetric, occupancyInfo, seatOccupancy, so
 import { SITE } from "./config/site.js";
 import { stopReplay, clearReplayCache } from "./data/replay.js";
 import { initScene, runIntro, sceneState, flyToView, offPreset, themeLayers, warmFragments } from "./scene/index.js";
-import { getControls, requestRender } from "./scene/viewer.js";
+import { getControls, requestRender, prepareRenderer } from "./scene/viewer.js";
 import { applyDaylight } from "./scene/daylight.js";
 import { updateMarker, updateSeat, flashMarker, revealMarkers, setDisplayMode, refreshOcclusion } from "./scene/markers.js";
 import { initHomeDock, renderHomeDock } from "./ui/home-dock.js";
@@ -20,6 +19,7 @@ import { initPanel, showTheme, relabelTheme, markerReadout } from "./ui/panel.js
 import { initSensorSheet, openSelection } from "./ui/sensor-sheet.js";
 import { initAiCard } from "./ui/ai-card.js";
 import { presentation } from "./scene/intro.js";
+import { shared } from "./scene/materials.js";
 import { jumpToView } from "./scene/camera-presets.js";
 import { initAlarms } from "./ui/alarms.js";
 import { initSettings } from "./ui/settings.js";
@@ -30,6 +30,8 @@ import { initGlossary } from "./ui/glossary.js";
 import { initInternal } from "./ui/internal.js";
 import { initMobile, phoneQuery } from "./ui/mobile.js";
 import { initFeedback } from "./ui/today.js";
+import { initWorkspace } from "./ui/workspace.js";
+import { initLegend } from "./ui/marker-legend.js";
 import { initViewpoints } from "./ui/viewpoints.js";
 import { initMepToggle } from "./ui/mep-toggle.js";
 import { initAssistant } from "./ui/assistant.js";
@@ -39,13 +41,11 @@ import { $, $$, toast, closePopover, popoverOpen } from "./ui/dom.js";
 const root = document.documentElement;
 
 // ---- Language, theme, transparency, layout tier ----
-let hkFonts = null;
 // Switches in place. (A page-wide View Transition used to cross-fade this, but snapshotting the 3D
 // canvas and the glass layers took 0.6–4 s; without it the new language shows within a frame.)
 function applyLanguage(lang) {
   setLang(lang);
   root.lang = htmlLang();
-  if (getLang() === "zh-Hant" && !hkFonts) hkFonts = import("./styles/fonts-hk.css");
   $$("[data-i18n]").forEach((element) => { element.textContent = t(element.dataset.i18n); });
   $$("[data-i18n-aria]").forEach((element) => element.setAttribute("aria-label", t(element.dataset.i18nAria)));
   $$("[data-i18n-title]").forEach((element) => { element.title = t(element.dataset.i18nTitle); });
@@ -92,7 +92,7 @@ function updateSceneBindings() {
     if (device.model === "VS341") {
       const occupied = seatOccupancy(device.id);
       const seatState = occupied === true ? "occupied" : occupied === false ? "vacant" : "unknown";
-      updateSeat(device.id, !["energy", "diagnostics"].includes(ui.view) && !ui.replay ? seatState : null, { selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
+      updateSeat(device.id, !["energy", "environment", "diagnostics"].includes(ui.view) && !ui.replay ? seatState : null, { selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
       continue;
     }
     // The dot is the device's own state, the same colour as in the device list and the sensor sheet.
@@ -129,9 +129,20 @@ function updateSceneBindings() {
       powered = !stale && info.on === true;
       if (label) label = { ...label, level: powered ? "power" : null };
     }
-    const historical = ui.view === "diagnostics";
-    updateMarker(device.id, { status: historical ? label?.level || "normal" : markerStatus,
-      wanted: !historical || Boolean(label), label, halo, stale, powered, selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
+    const historical = ui.view === "diagnostics" || Boolean(ui.replay);
+    // History changes the label and ring, never the meaning of the device core.
+    // No live socket-state glow, warning strike-through or seat status in replay.
+    if (ui.replay && label) {
+      powered = false;
+      stale = Boolean(label.stale);
+      label = { ...label, suspect:false, level:stale ? "offline" : label.status?.level || "normal" };
+      halo = label.level;
+    }
+    const wanted = ui.view === "diagnostics" || ui.replay ? Boolean(label) :
+      ui.view === "energy" ? device.model === "WS523" :
+      ui.view === "environment" ? ENV_MODELS.includes(device.model) && Boolean(label) : true;
+    updateMarker(device.id, { status:markerStatus, historical,
+      wanted, label, halo, stale, powered, selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
   }
   requestRender();
 }
@@ -148,15 +159,27 @@ async function openAnalysis() {
     if (ui.view === "ai") { setView("home"); toast(t("loadFailed")); }
   }
 }
+// A device sheet reports the last real (or demo) uplink, not historical
+// telemetry. Also invalidate a replay that is still fetching its first frame.
+function leaveReplayForDevice() {
+  const active = Boolean(ui.replay);
+  stopReplay();
+  if (active) toast(pick({
+    zh: "已退出回放，设备详情显示最近上报的记录。",
+    "zh-Hant": "已退出回放，裝置詳情顯示最近上報的紀錄。",
+    en: "Replay ended. Devices show their latest reports.",
+  }), { icon: "ph-clock-counter-clockwise" });
+}
 function onView({ view, previous }) {
   document.body.dataset.view = view;
+  if (view === "devices") leaveReplayForDevice();
   if (view === "diagnostics") {
     stopReplay();
     if (ui.selection) select(null, { fromHash: true });
   }
   closePopover();
   if (view === "ai") void openAnalysis(); else analysis?.closeAiPage();
-  if (view === "home" && ui.selection && previous !== "home") select(null);
+  if (ui.selection && previous !== view) select(null, {fromHash:true});
   void showTheme(view, previous);
   sceneState.userMoved = false;
   $("#reset-view").hidden = true;
@@ -165,6 +188,7 @@ function onView({ view, previous }) {
 }
 
 function onSelect(selection) {
+  if (selection?.kind === "sensor") leaveReplayForDevice();
   void openSelection(selection);
   updateSceneBindings();
 }
@@ -192,8 +216,9 @@ async function snapshot() {
   if (occupancy) values.push({ label: t(occupancy.measured ? "occupancy" : "occupancyEstimated"), value: String(occupancy.count), unit: "", status: "", color: getComputedStyle(root).getPropertyValue("--accent").trim() });
   const css = getComputedStyle(root);
   const result = await captureSnapshot({
-    room: "ZB202", subtitle: t("appTitle"), theme: t({ home: "tabHome", environment: "tabEnvironment", energy: "tabEnergy", devices: "tabDevices", ai: "tabAi" }[ui.view]),
+    room: "ZB202", subtitle: t("appTitle"), theme: t({ home: "tabHome", environment: "tabEnvironment", energy: "tabEnergy", devices: "tabDevices", diagnostics: "tabDiagnostics", ai: "tabAi" }[ui.view]),
     values, demo: settings.demo ? t("badgeDemo") : null, replayLabel: ui.replay ? t("badgeReplay", { time: new Date(ui.replay.t).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short", timeZone: "Asia/Hong_Kong" }) }) : null,
+    illustration: document.body.hasAttribute("data-seating") ? pick({zh:"座椅为示意", "zh-Hant":"座椅為示意", en:"Illustrative chairs"}) : null,
     footer: t("snapshotFooter"), timeMs: ui.replay ? ui.replay.t : Date.now(), skyTop: css.getPropertyValue("--sky-top").trim() || "#b9d4f2", skyBottom: css.getPropertyValue("--sky-bottom").trim() || "#eef3f8",
     dark: resolvedTheme() === "dark", font: css.getPropertyValue("--font-ui").trim() || "sans-serif",
   });
@@ -215,14 +240,14 @@ async function snapshot() {
 async function boot() {
   // Start downloading the 3D library and models before anything else. Portrait phones show the 2D
   // page and load nothing until the phone is turned sideways (startScene → loadModels warms then).
-  if (!phoneQuery.matches) warmFragments();
+  if (!phoneQuery.matches) { void prepareRenderer(); warmFragments(); }
   applyTier();
   applyLanguage(settings.lang);
   applyTheme(true);
   root.dataset.transparency = settings.transparency;
   registerProviders({ bridge: bridgeApi, demoFactory });
   if (settings.demo) await setDemo(true);
-  else connect(); // begin the live handshake while the panel handlers are installed
+
 
   initGlossary();
   initShell();
@@ -235,10 +260,12 @@ async function boot() {
   initReplayBar();
   initKiosk();
   initInternal();
+  initWorkspace();
   initMobile();
   initFeedback();
   initMepToggle();
   initViewpoints();
+  initLegend();
   initAssistant();
 
   on("setting:lang", (lang) => applyLanguage(lang));
@@ -279,12 +306,20 @@ async function boot() {
   window.addEventListener("keydown", handleEscape);
   window.addEventListener("resize", applyTier);
   $("#reset-view").addEventListener("click", () => { sceneState.userMoved = false; $("#reset-view").hidden = true; void flyToView(ui.view); });
-  $("#snapshot-btn").addEventListener("click", () => void snapshot());
+  $("#snapshot-btn").addEventListener("click", async event => {
+    const button=event.currentTarget;
+    button.disabled=true;
+    try { await snapshot(); }
+    catch (error) {
+      console.warn("Snapshot unavailable", error);
+      toast(pick({zh:"截图未能完成，请缩小窗口后重试。","zh-Hant":"截圖未能完成，請縮小視窗後重試。",en:"Could not capture the room. Try a smaller window."}));
+    } finally { button.disabled=false; }
+  });
   $("#reload-btn").addEventListener("click", () => window.location.reload());
 
   // A fresh demo tab needs local history immediately and no live connection.
   if (settings.demo) requestHistory(true);
-  else window.setTimeout(() => requestHistory(), 1500);
+  else { connect(); window.setTimeout(() => requestHistory(), 1500); }
   window.setInterval(() => requestHistory(true), 10 * 60000);
   window.setInterval(() => updateDaylight(), 10 * 60000);
 
@@ -343,13 +378,24 @@ async function startScene() {
   mark("intro-done");
   reportTimings(settings.internal);
   emit("scene-ready");
-  if (settings.internal) window.__twin = { sceneState, ui, data, registry, shared: (await import("./scene/materials.js")).shared, requestRender };
+  // Optional virtual surface: never delay the interactive room.
+  void import("./scene/wall-display.js").then(m=>m.initWallDisplay(sceneState))
+    .catch(error=>console.warn("Virtual display unavailable",error));
+  if (settings.internal) window.__twin = { sceneState, ui, data, registry, shared, requestRender };
   // Deep links: twin.html#environment, twin.html#sensor=AM103-05 (device.html and overview.html land here too).
-  const target = readHash();
-  if (target.sensor && deviceById(target.sensor)) { setView(target.view === "home" ? "devices" : target.view, { fromHash: true }); select({ kind: "sensor", id: target.sensor }, { fromHash: true }); }
-  else if (target.view !== ui.view) setView(target.view, { fromHash: true });
-  else { themeLayers(ui.view); updateSceneBindings(); }
+  applyRoute();
+  themeLayers(ui.view);
+  updateSceneBindings();
   refreshOcclusion();
+}
+
+function applyRoute() {
+  const target=readHash();
+  const sensor=target.sensor && deviceById(target.sensor);
+  const view=sensor && target.view==="home" ? "devices" : target.view;
+  if (view!==ui.view) setView(view,{fromHash:true});
+  if (sensor) select({kind:"sensor",id:target.sensor},{fromHash:true});
+  else if (ui.selection?.kind==="sensor") select(null,{fromHash:true});
 }
 
 let lastHistoryRequest = 0;
@@ -364,11 +410,7 @@ function requestHistory(force = false) {
   }
 }
 
-window.addEventListener("hashchange", () => {
-  const target = readHash();
-  if (target.sensor) select({ kind: "sensor", id: target.sensor }, { fromHash: true });
-  else { select(null, { fromHash: true }); setView(target.view, { fromHash: true }); }
-});
+window.addEventListener("hashchange", applyRoute);
 
 void boot();
 export { updateSetting, queryParams };

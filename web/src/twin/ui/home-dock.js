@@ -5,10 +5,11 @@
 // lives in the Devices theme instead of a simulated card here.
 // On Overview these cards replace the status capsules and the alarm capsule (same data, no repeats).
 // Narrow screens keep the capsules; every card also opens its full theme panel.
-import { t, formatNumber, clockTime, getLang } from "../i18n.js";
+import { t, pick, formatNumber, clockTime, getLang } from "../i18n.js";
 import { ui, settings, setView, setFocusMetric, select, on, storage } from "../state.js";
 import { data, setAlarmState } from "../data/store.js";
-import { roomMetric, metricStatus, occupancyInfo, roomSeries, alarms, ALARM_TITLE, ALARM_ICON, healthSummary, socketDevices, socketInfo, totalPowerKw, todaySummary } from "../data/derived.js";
+import { lastReadingAt, roomMetric, metricStatus, occupancyInfo, roomSeries, alarms, ALARM_TITLE, ALARM_ICON, healthSummary, socketDevices, socketInfo, totalPowerKw, todaySummary, silenceLimitMs } from "../data/derived.js";
+import { PLUG_IDS, latestPlugDemand } from "../data/plug-energy.js";
 import { deviceById } from "../data/devices.js";
 import { SITE, thresholds } from "../config/site.js";
 import { startReplay } from "../data/replay.js";
@@ -170,6 +171,16 @@ function renderAlarmCard() {
       <div class="tw-health" data-part="health"></div>`;
     card.querySelector('[data-action="all"]').addEventListener("click", (event) => toggleAlarmPopover(event.currentTarget));
   }
+  const pending = !settings.demo && !ui.replay && !lastReadingAt();
+  card.querySelector('[data-action="all"]').disabled = pending;
+  if (pending) {
+    card.classList.remove("has-alarms", "is-critical");
+    const link = data().connection;
+    const hint = t(!link?.known ? "connecting" : link.connected ? "waitingData" : "disconnected");
+    setHtml(card.querySelector('[data-part="alarms"]'), '<p class="tw-caption">' + escapeHtml(hint) + '</p>');
+    for (const part of ["health","today","feedback"]) setHtml(card.querySelector('[data-part="' + part + '"]'), "");
+    return;
+  }
   const current = alarms();
   const active = current.filter((alarm) => alarm.state === "active");
   const checked = current.find((alarm) => alarm.type.startsWith("pm25") && alarm.state === "acknowledged");
@@ -213,7 +224,30 @@ function applyDetails(open) {
 }
 
 // ---- Sockets: total power first, then each socket with its own switch ----
-function renderSocketCard() {
+// Match the Energy panel's fixed four-meter boundary. A relay can have a
+// newer timestamp than its load, so count known relay states independently.
+function renderSocketSummary(card, infos) {
+  const demo = data().kind === "demo";
+  const meters = demo ? infos : infos.filter(({ device }) => PLUG_IDS.includes(device.id));
+  const total = demo ? totalPowerKw() : latestPlugDemand(meters.map(({ device, info }) =>
+    ({ ...info, maxAgeMs: silenceLimitMs(device) })));
+  const totalEl = card.querySelector('[data-part="total"]');
+  totalEl.textContent = total?.value == null ? "—" : formatNumber(total.value, demo ? 2 : 3);
+  totalEl.parentElement.classList.toggle("is-stale", total?.value == null || Boolean(total.stale));
+  const n = demo ? infos.length : PLUG_IDS.length;
+  const on = meters.filter(({ info }) => info.on === true).length;
+  const unknown = n - meters.filter(({ info }) => typeof info.on === "boolean").length;
+  card.querySelector('[data-part="count"]').textContent = unknown ? pick({
+    zh: `${on} 开启 · ${unknown} 未知`, "zh-Hant": `${on} 開啟 · ${unknown} 未知`, en: `${on} on · ${unknown} unknown`,
+  }) : t("socketsOnCount", { on, n });
+  const note = card.querySelector('[data-part="missing"]');
+  note.hidden = !total?.missing?.length;
+  note.textContent = note.hidden ? "" : pick({
+    zh: "功率缺测或过期", "zh-Hant": "功率缺測或過期", en: "Missing or stale power",
+  }) + " · " + total.missing.join(", ");
+}
+
+export function renderSocketCard() {
   const card = $("#socket-card");
   if (needsBuild(card)) {
     card.innerHTML = `
@@ -223,6 +257,7 @@ function renderSocketCard() {
         <span class="tw-hero-value"><span class="tw-num" data-part="total"></span><span class="tw-unit">kW</span></span>
         <span class="tw-hero-side"><span class="tw-hero-label">${escapeHtml(t("totalPowerShort"))}</span><small data-part="count"></small></span>
       </div>
+      <p class="tw-caption" data-part="missing" hidden></p>
       <div class="tw-socket-grid" data-part="sockets"></div>
       <div class="tw-bulk" data-part="bulk"></div>
       <p class="tw-card-caption" data-part="status" aria-live="polite"></p>`;
@@ -231,22 +266,14 @@ function renderSocketCard() {
   const infos = socketInfos();
   card.hidden = !infos.length;
   if (!infos.length) return;
-  const total = totalPowerKw();
-  card.querySelector('[data-part="hero"]').hidden = !total;
-  if (total) {
-    const totalEl = card.querySelector('[data-part="total"]');
-    rollNumber(totalEl, total.value, { digits: 2 });
-    totalEl.parentElement.classList.toggle("is-stale", total.stale);
-  }
-  const on = infos.filter(({ info }) => info.on).length;
-  card.querySelector('[data-part="count"]').textContent = t("socketsOnCount", { on, n: infos.length });
+  renderSocketSummary(card, infos);
   const interactive = switchesInteractive();
   const pending = pendingSocketIds();
   const host = card.querySelector('[data-part="sockets"]');
   host.innerHTML = infos.map(({ device, info }) => `
     <div class="tw-socket-tile${info.on === false ? " is-off" : ""}${info.stale ? " is-stale" : ""}" data-socket="${device.id}">
       <span class="tw-socket-name">${escapeHtml(device.id)}</span>
-      <span class="tw-socket-power">${info.power !== null ? valueHtml(info.power, info.power >= 100 ? 0 : 1, "W") : ""}</span>
+      <span class="tw-socket-power">${info.power !== null ? valueHtml(info.power, info.power >= 100 ? 0 : 1, "W") : "—"}</span>
       ${interactive ? `<label class="tw-switch${pending.has(device.id) ? " is-pending" : ""}"><input type="checkbox" role="switch" ${info.on ? "checked" : ""} ${pending.has(device.id) || info.on === null ? "disabled" : ""} aria-label="${escapeHtml(device.id)}"><span></span></label>` : socketStateHtml(info)}
     </div>`).join("");
   host.querySelectorAll("input").forEach((input) => input.addEventListener("click", (event) => {

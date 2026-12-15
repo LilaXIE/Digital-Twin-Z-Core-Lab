@@ -2,15 +2,15 @@
 // this visit only (one slow moment must not leave a big screen on "low" for good), and every two
 // minutes the page tries one tier higher; a tier that proves too slow again is not retried.
 import { setPixelRatioCap, stats, onAfterRender, getRenderer } from "./viewer.js";
-import { setShadowMapSize, setAmbientOcclusion } from "./lighting.js";
+import { setShadowMapSize } from "./lighting.js";
 import { setGlassQuality } from "./materials.js";
 import { setOutlineMode } from "./outline.js";
 import { emit, settings, storage } from "../state.js";
 
 export const TIERS = {
-  high: { dpr: 2, scale: 1, shadow: 2048, ao: "always", outline: "soft", glass: true },
-  medium: { dpr: 1.5, scale: 1, shadow: 2048, ao: "static", outline: "soft", glass: true },
-  low: { dpr: 1, scale: 1, shadow: 1024, ao: "off", outline: "lines", glass: false },
+  high: { dpr: 2, scale: 1, shadow: 2048, outline: "soft", glass: true },
+  medium: { dpr: 1.5, scale: 1, shadow: 2048, outline: "soft", glass: true },
+  low: { dpr: 1, scale: 1, shadow: 1024, outline: "lines", glass: false },
 };
 const ORDER = ["high", "medium", "low"];
 const TARGET_FPS = 50;
@@ -35,9 +35,8 @@ export function applyTier(next) {
   const fourK = window.screen.width * (window.devicePixelRatio || 1) >= 3200;
   setPixelRatioCap(config.dpr, next === "low" && fourK ? 0.75 : config.scale);
   setShadowMapSize(config.shadow);
-  // The baked IFC contact layer is available on every GPU. Keep high-cost
-  // screen-space passes opt-in, so orbit and live updates remain responsive.
-  void setAmbientOcclusion(settings.quality === "auto" ? "off" : config.ao);
+  // Contact shading is baked for all tiers. A screen-space AO pass would
+  // double it and reintroduce dark wall/slab seams on high and medium.
   setGlassQuality(config.glass);
   setOutlineMode(config.outline);
   document.documentElement.dataset.quality = next;

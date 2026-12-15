@@ -2,7 +2,8 @@
 // indoor against outdoor now, both over time on one chart, how the chosen range went, where each sensor
 // sits, and finally every indoor and outdoor reading at a glance (pressing one charts it).
 import { t, formatNumber, clockTime } from "../../i18n.js";
-import { ui, settings, setFocusMetric, select, on, setView } from "../../state.js";
+import { ui, settings, setFocusMetric, select, on } from "../../state.js";
+import { diagnose } from "../panel.js";
 import { data, provider } from "../../data/store.js";
 import { roomMetric, metricStatus, occupancyInfo, recommendationState, roomSeries, sensorReading, isSuspect } from "../../data/derived.js";
 import { registry } from "../../data/devices.js";
@@ -121,7 +122,7 @@ export function mount(element) {
     <section class="tw-section"><h3>${escapeHtml(t("indoor"))}<small>${escapeHtml(t("allReadingsHint"))}</small></h3><div class="tw-rows" data-part="indoor"></div></section>
     <section class="tw-section" data-part="outdoor-section"><h3>${escapeHtml(t("outdoor"))}<small>${escapeHtml(t("outdoorSource"))}</small></h3><div class="tw-rows" data-part="outdoor"></div></section>`;
   body.querySelector('[data-action="replay"]').addEventListener("click", () => void startReplay());
-  body.querySelector('[data-action="diagnose"]').addEventListener("click", () => setView("diagnostics"));
+  body.querySelector('[data-action="diagnose"]').addEventListener("click", () => diagnose(focused().key));
   body.querySelector('[data-action="csv"]').addEventListener("click", () => { if (!exportRoomCsv()) toast(t("loading"), { icon: "ph-hourglass" }); });
   // Rows and sensors are redrawn with the data, so their clicks and hovers are delegated here.
   body.addEventListener("click", (event) => {
@@ -373,6 +374,7 @@ function renderOutdoor() {
 export function update() {
   if (!body) return;
   if (!available().some((m) => m.key === ui.focusMetric) && available().length) setFocusMetric(available()[0].key);
+  body.querySelector('[data-action="diagnose"]').hidden = focused().key === "noise";
   renderSwitch();
   renderCompare();
   renderHaloLegend();

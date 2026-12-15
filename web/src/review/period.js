@@ -189,7 +189,8 @@ export function describeIssue(item,a,p,lang){
   const out=localizeIssue(item,a,p,lang);
   if(item.key==="coverage"){
     const ids=item.affected.join(" · ");
-    const missing=item.lost.map(k=>metrics[k][0]).join(" / ");
+    const names={temp:L("温度","溫度","Temperature"),rh:L("相对湿度","相對濕度","RH"),watts:L("插座功率","插座功率","Plug power")};
+    const missing=item.lost.map(k=>names[k] || metrics[k][0]).join(" / ");
     const lack=item.gaps?L(`单项最多缺 ${item.gaps} / ${a.expected} 窗`,`單項最多缺 ${item.gaps} / ${a.expected} 窗`,`Up to ${item.gaps}/${a.expected} windows missing per metric`)
       : L("房间汇总有值，部分设备缺读","房間匯總有值，部分設備缺讀","Room values available. Partial sensor coverage.");
     const hard=item.error||item.lost.length;
@@ -210,7 +211,7 @@ export function describeIssue(item,a,p,lang){
   if(item.key==="shift"){
     const r=item.run;
     const label=({temp:L("温度","溫度","Temperature"),rh:L("湿度","濕度","Humidity"),watts:L("功率","功率","Power")})[r.key]||metrics[r.key][0];
-    const magnitude=(r.delta>0?"+":"")+fmt(r.delta,2)+" "+metrics[r.key][1];
+    const magnitude=(r.delta>0?"+":"")+fmt(r.delta,2)+" "+(r.key==="rh"?L("个百分点","個百分點","pp"):metrics[r.key][1]);
     const when=stamp(r.start)+" – "+stamp(r.end);
     return {...item,title:label+L(" 持续偏离基线"," 持續偏離基線"," baseline shift"),
       short:L(`连续 ${r.count} 个样本 · 最大偏差 ${magnitude}`,`連續 ${r.count} 個樣本 · 最大偏差 ${magnitude}`,`${r.count} samples · largest shift ${magnitude}`),

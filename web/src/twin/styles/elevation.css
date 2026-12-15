@@ -278,9 +278,8 @@ body .tw-pill[data-level="poor"],body .tw-pill[data-level="fault"],body .tw-alar
 .tw-today-grid [data-tone="reference"] {color:var(--comparison-blue);}
 .tw-today-grid [data-tone="issue"],.tw-iaq-badge[data-class="below"] :is(i.ph,strong) {color:var(--issue-pink);}
 
-body[data-view="energy"] {--power:#e5a136;--series-1:#cb881e;--good:#dba036;--power-glow:transparent;}
-body[data-view="energy"] .tw-marker.is-powered .tw-marker-core {background:var(--power);box-shadow:none;}
-body[data-view="energy"] .tw-marker.is-powered .tw-marker-dot {box-shadow:0 0 0 1px var(--power);}
+body[data-view="energy"] {--power:#e5a136;--series-1:#cb881e;--power-glow:transparent;}
+body[data-view="energy"] .tw-marker.is-powered .tw-marker-dot {outline:2px solid var(--power);outline-offset:1px;}
 body[data-view="energy"] .tw-sched-bar:not(.is-cut),body[data-view="energy"] .tw-sched-legend .is-ahu {background:var(--power);}
 body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var(--power);}
 .tw-ask button.tw-ask-orb {border:0;cursor:pointer;}

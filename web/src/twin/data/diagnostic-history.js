@@ -103,42 +103,128 @@ async function readDevice(provider, id, result, job, deadline) {
   }
 }
 
-async function collect(provider, range, job) {
+const PARTICLE = "AM308-01";
+const AIR_FIRST = DEVICES.includes(PARTICLE) ? [PARTICLE,...DEVICES.filter(id => id !== PARTICLE)] : DEVICES;
+const PLUGS_FIRST = [...SOCKETS, ...AIR_FIRST.filter(id => !SOCKETS.includes(id))];
+const TTL = 10 * 60 * 1000;
+const fresh = (record, stop) => {
+  const age = Date.now() - record?.since;
+  return record?.stop === stop && age >= 0 && age < TTL;
+};
+
+// Never interrupt a query on the bridge. The currently selected metric only
+// changes the order of devices that have not been sent yet.
+function orderFor(priority) {
+  let metric;
+  try { metric = typeof priority === "function" ? priority() : priority; }
+  catch { return DEVICES; }
+  if (metric === "watts") return PLUGS_FIRST;
+  return ["pm25","co2","temp","rh"].includes(metric) ? AIR_FIRST : DEVICES;
+}
+
+// Missing channels (e.g. AM308 without PM) require a fresh request. Natural
+// gaps within a valid series are retained exactly as received.
+function completeSensor(id, readings) {
+  return readings?.co2?.length && readings.temperature?.length && readings.humidity?.length &&
+    (id !== PARTICLE || readings.pm25?.length);
+}
+
+function saveInterrupted(state, result, since) {
+  const sensors = {}, sockets = {};
+  for (const [id, readings] of Object.entries(result.sensors)) {
+    if (completeSensor(id,readings)) sensors[id] = readings;
+  }
+  for (const [id, values] of Object.entries(result.sockets)) if (values.length) sockets[id] = values;
+  if (Object.keys(sensors).length || Object.keys(sockets).length) {
+    state.paused.set(result.days, { stop:result.stop, since, sensors, sockets });
+  }
+}
+
+// Previews are a separate channel. The resolved history always represents a
+// finished batch, including explicit failures. Nothing in the preview is a
+// substitute for missing contributors to a room median or a plug total.
+function preparePreviews(job, range, result) {
+  const { sensors, sockets } = result;
+  const offer = (group, metrics, readings, plugs = {}) => {
+    if (!metrics.length || job.previews.has(group)) return;
+    const history = { ...range, kind:"sampled", aggregation:"last", preview:true,
+      sensors:readings, sockets:plugs, requiredSocketIds:[...SOCKETS] };
+    job.previews.set(group,{ metrics, history });
+  };
+  const pm = sensors[PARTICLE]?.pm25;
+  if (pm?.length) offer("pm25", ["pm25"], { [PARTICLE]:{pm25:pm} });
+  if (SITE.envSensors.every(id => sensors[id])) {
+    const channels = { co2:"co2", temp:"temperature", rh:"humidity" };
+    const ready = Object.keys(channels).filter(key => SITE.envSensors.every(id => sensors[id][channels[key]]?.length));
+    offer("room", ready, { ...sensors });
+  }
+  if (SOCKETS.every(id => sockets[id]?.length)) offer("plugs", ["watts"], {}, { ...sockets });
+}
+
+async function collect(provider, range, job, state) {
   const signal = job.controller.signal;
+  if (signal.aborted) throw aborted();
   const deadline = Date.now() + MAX_TIME_MS;
+  // Check at the head of the serial queue: a cancelled predecessor might
+  // still be draining its single outstanding bridge response at enqueue time.
+  const previous = state.paused.get(range.days);
+  state.paused.delete(range.days);
+  const resume = !job.force && fresh(previous, range.stop) ? previous : null;
+  job.since = resume?.since ?? Date.now();
   const result = {
-    ...range, kind: "sampled", aggregation: "last", sensors: {}, sockets: {},
-    requiredSocketIds: [...SOCKETS], failed: [], failureReasons: {},
+    ...range, kind:"sampled", aggregation:"last", sensors:{ ...resume?.sensors }, sockets:{ ...resume?.sockets },
+    requiredSocketIds:[...SOCKETS], failed:[], failureReasons:{},
+  };
+  const pending = new Set(DEVICES.filter(id => !result.sensors[id] && !result.sockets[id]));
+  const reused = DEVICES.length - pending.size;
+  const notify = remaining => {
+    if (remaining.length) preparePreviews(job,range,result);
+    job.progress = { done:DEVICES.length - remaining.length, total:DEVICES.length, deviceId:remaining[0] || null,
+      remaining:remaining.slice(1), failed:[...result.failed], reused };
+    for (const listener of job.listeners) listener(job.progress);
   };
   let offline = false;
-  for (const [index, id] of DEVICES.entries()) {
-    if (signal.aborted) throw aborted();
-    job.progress = { done: index, total: DEVICES.length, deviceId: id };
-    for (const listener of job.listeners) listener(job.progress);
-    const error = offline ? "offline" : await readDevice(provider, id, result, job, deadline);
-    if (error) {
-      if (error === "offline") offline = true;
-      result.failed.push(id);
-      result.failureReasons[id] = error;
+  try {
+    while (pending.size) {
+      if (signal.aborted) throw aborted();
+      const remaining = orderFor(job.priority).filter(id => pending.has(id));
+      const id = remaining[0];
+      notify(remaining);
+      if (signal.aborted) throw aborted();
+      const error = offline ? "offline" : await readDevice(provider, id, result, job, deadline);
+      pending.delete(id);
+      if (error) {
+        if (error === "offline") offline = true;
+        result.failed.push(id);
+        result.failureReasons[id] = error;
+      }
     }
+    if (signal.aborted) throw aborted();
+    notify([]);
+    if (result.failed.length === DEVICES.length) {
+      const reasons = Object.values(result.failureReasons);
+      throw failure(["offline","timeout","busy","unsupported","request","mismatch"].find(code => reasons.includes(code)) || "empty");
+    }
+    result.socketGroupComplete = SOCKETS.every(id => result.sockets[id]?.length > 0);
+    result.capturedAt = new Date(Date.now()).toISOString();
+    return result;
+  } finally {
+    if (signal.aborted && !job.force) saveInterrupted(state,result,job.since);
   }
-  if (signal.aborted) throw aborted();
-  job.progress = { done: DEVICES.length, total: DEVICES.length, deviceId: null };
-  for (const listener of job.listeners) listener(job.progress);
-  if (result.failed.length === DEVICES.length) {
-    const reasons = Object.values(result.failureReasons);
-    throw failure(["offline", "timeout", "busy", "unsupported", "request", "mismatch"].find(code => reasons.includes(code)) || "empty");
-  }
-  result.socketGroupComplete = SOCKETS.every(id => result.sockets[id]?.length > 0);
-  result.capturedAt = new Date().toISOString();
-  return result;
 }
 
 // An aborted viewer detaches immediately. A sent query has no cancel command:
 // drain that single reply (or timeout) before starting another on this bridge.
-function subscribe(job, signal, onProgress) {
+function subscribe(job, signal, onProgress, onPreview) {
   return new Promise((resolve, reject) => {
+    const seen = new Set();
     const listener = progress => {
+      if (onPreview) for (const [group, preview] of job.previews) {
+        if (seen.has(group) || signal?.aborted) continue;
+        seen.add(group);
+        try { onPreview(preview); } catch { /* optional preview, final data unaffected */ }
+      }
+      if (signal?.aborted) return;
       try { onProgress?.(progress); } catch { /* a view must not interrupt shared work */ }
     };
     const cleanup = () => {
@@ -158,30 +244,41 @@ function subscribe(job, signal, onProgress) {
 }
 
 // One serial queue per provider, deduplicated within each closed range.
-// Cache complete batches only, in memory, at most one per supported duration.
-export async function loadRange(provider, days, { onProgress, force = false, signal } = {}) {
+// All caches are per-provider, in memory only, one closed window per duration.
+// Failed batches are never cached. A cancelled batch may contribute individual
+// previously validated responses to the next attempt at that exact window.
+export async function loadRange(provider, days, { onProgress, onPreview, priority, force = false, signal } = {}) {
   if (signal?.aborted) throw aborted();
   if (provider?.kind !== "live" || typeof provider.requestDiagnosticSensor !== "function") throw failure("unsupported");
   const range = plan(days);
-  if (!sessions.has(provider)) sessions.set(provider, { saved: new Map(), jobs: new Map(), tail: Promise.resolve() });
+  if (!sessions.has(provider)) sessions.set(provider, { saved: new Map(), paused: new Map(), jobs: new Map(), tail: Promise.resolve() });
   const state = sessions.get(provider);
   const key = days + "/" + range.stop;
   const active = state.jobs.get(key);
-  if (active && !active.controller.signal.aborted && (!force || active.force)) return subscribe(active, signal, onProgress);
+  if (active && !active.controller.signal.aborted && (!force || active.force)) {
+    active.priority ??= priority;
+    return subscribe(active, signal, onProgress, onPreview);
+  }
   const saved = state.saved.get(days);
-  if (!force && saved?.stop === range.stop && Date.now() - Date.parse(saved.capturedAt) < 600000) {
-    onProgress?.({ done: DEVICES.length, total: DEVICES.length, deviceId: null });
-    return saved;
+  if (!force && fresh(saved, range.stop)) {
+    try {
+      onProgress?.({ done:DEVICES.length, total:DEVICES.length, deviceId:null, remaining:[], failed:[], reused:DEVICES.length });
+    } catch { /* a detached progress view cannot invalidate the saved data */ }
+    if (signal?.aborted) throw aborted();
+    return saved.history;
   }
   state.saved.delete(days);
-  const job = { listeners: new Set(), controller: new AbortController(), force };
+  const job = { listeners:new Set(), previews:new Map(), controller:new AbortController(), force, priority };
   state.jobs.set(key, job);
-  job.promise = state.tail.then(() => collect(provider, range, job)).then(result => {
-    if (state.jobs.get(key) === job && !job.controller.signal.aborted && !result.failed.length) state.saved.set(days, result);
+  job.promise = state.tail.then(() => collect(provider, range, job, state)).then(result => {
+    if (state.jobs.get(key) === job && !job.controller.signal.aborted && !result.failed.length &&
+        result.socketGroupComplete && SITE.envSensors.every(id=>completeSensor(id,result.sensors[id]))) {
+      state.saved.set(days,{ stop:range.stop, since:job.since, history:result });
+    }
     return result;
   }).finally(() => {
     if (state.jobs.get(key) === job) state.jobs.delete(key);
   });
   state.tail = job.promise.then(() => {}, () => {});
-  return subscribe(job, signal, onProgress);
+  return subscribe(job, signal, onProgress, onPreview);
 }

@@ -1,13 +1,12 @@
 // Export and sharing (section D3): CSV downloads, a printable weekly report (save as PDF from the
 // print dialog), and QR codes that open a sensor or the current view on a phone.
 import qrcode from "qrcode-generator";
-import { t, clockTime, dateTime, formatNumber } from "../i18n.js";
+import { t, pick } from "../i18n.js";
 import { data, provider } from "../data/store.js";
 import { deviceById } from "../data/devices.js";
 import { roomSeries, todaySummary, healthSummary } from "../data/derived.js";
 import { SITE } from "../config/site.js";
 import { escapeHtml, icon, openAsPopover, closePopover } from "./dom.js";
-import { pick } from "../i18n.js";
 import { savingsEvidence } from "./savings-evidence.js";
 
 const iso = (ms) => new Date(ms + 8 * 3600000).toISOString().slice(0, 16).replace("T", " ");
@@ -95,50 +94,23 @@ const waitFor = (check, ms = 4000) => new Promise((resolve) => {
   tick();
 });
 
-// One page for the week: air quality today, the AI's savings and forecast accuracy, standby power and data health.
+// Start the report-only chart code and the existing read requests together.
+// Do not replace an active room-history request (e.g. another panel's query).
 export async function printWeeklyReport() {
   const dataset = data();
-  if (!dataset.aiReview) provider().requestAiReview?.(7, 24);
-  if (!dataset.standby) provider().requestStandbyReport?.();
-  if (!dataset.deviceHealth) provider().requestDeviceHealth?.();
-  await waitFor(() => data().aiReview && data().standby && data().deviceHealth);
+  const bundle = import("./weekly-report.js");
+  const api = provider();
+  if (!dataset.aiReview) api?.requestAiReview?.(7, 24);
+  if (!dataset.standby) api?.requestStandbyReport?.();
+  if (!dataset.deviceHealth) api?.requestDeviceHealth?.();
+  if (!dataset.roomHistory && !dataset.roomHistoryLoading) void api?.requestRoomHistory?.(24,20);
+  const [{ weeklyReportHtml }] = await Promise.all([bundle, waitFor(() => data() !== dataset ||
+    (dataset.aiReview && dataset.standby && dataset.deviceHealth && !dataset.roomHistoryLoading))]);
   if (data() !== dataset) return; // A mode switch invalidates an in-flight report.
-  const summary = todaySummary();
-  const savings = data().aiReview?.savings;
-  const evidence = savingsEvidence(dataset);
-  const forecast = data().aiReview?.forecast;
-  const standby = data().standby;
-  const health = data().deviceHealth;
-  const h = healthSummary();
-  const row = (label, value) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`;
-  const issues = Object.entries(health?.devices || {}).filter(([, item]) => item.completeness !== null && item.completeness < 95).map(([id]) => id);
-  const html = `<article class="tw-print-report">
-    <header><h1>${escapeHtml(t("reportTitle"))}${dataset.kind === "demo" ? " · " + escapeHtml(t("badgeDemo")) : ""}</h1><p>${escapeHtml(evidence.period)}</p></header>
-    <h2>${escapeHtml(t("todayTitle"))}</h2><table>
-      ${row(t("iaqBasisShort"), summary?.iaqClass && Number.isFinite(summary.average8h) ? `${Math.round(summary.average8h)} ppm · ${t({ excellent: "iaqExcellent", good: "iaqGood", below: "iaqBelow" }[summary.iaqClass])}` : t("noData"))}
-      ${summary ? row(t("todayCompliance"), summary.compliance === null ? t("todayNoWorkingData") : `${Math.round(summary.compliance * 100)}%`) : ""}
-      ${summary?.todaySamples ? row(t("todayExceed"), `${summary.events.length}${summary.events.length ? ` (${summary.events.map((e) => `${clockTime(e.start)} · ${Math.round(e.peak)} ppm`).join("; ")})` : ""}`) : ""}
-    </table>
-    <h2>${escapeHtml(t("energySaved"))}</h2>
-    <p>${escapeHtml([evidence.schedule, evidence.disclaimer].filter(Boolean).join(" · "))}</p>
-    <table>
-      ${evidence.available ? row(t("proofSaved", { d: evidence.days }), `${formatNumber(savings.totals.savedKwh, 1)} kWh`) : row(t("savedElectric"), t("noData"))}
-      ${evidence.share !== null ? row(t("proofShare"), `${evidence.share}%`) : ""}
-      ${evidence.available ? row(t("proofCarbon"), `${formatNumber(savings.totals.savedKwh * SITE.carbonKgPerKwh, 1)} kg CO₂e`) : ""}
-      ${evidence.range ? row(evidence.sensitivity || t("savedElectric"), evidence.range) : ""}
-      ${forecast ? row(t("reviewMae60"), forecast.mae60 === null ? "" : `${forecast.mae60} ppm (n=${forecast.samples60})`) : ""}
-    </table>
-    <h2>${escapeHtml(t("standbyTitle"))}</h2><table>
-      ${(standby?.sockets || []).map((item) => row(item.id, t("standbyRow", { w: formatNumber(item.standbyW ?? 0, 1), kwh: item.yearKwh ?? 0 }))).join("")}
-      ${standby ? row(t("reportTotal"), t("standbyTotal", { kwh: standby.totalYearKwh, kg: Math.round(standby.totalYearKwh * SITE.carbonKgPerKwh) })) : ""}
-    </table>
-    <h2>${escapeHtml(t("healthTitle"))}</h2><table>
-      ${row(t("devicesOnline"), `${h.online} / ${h.total}`)}
-      ${row(t("healthIssues", { n: issues.length }), issues.join(", ") || t("healthNoIssues"))}
-      ${h.batteryLow ? row(t("batteryStatus"), t("batteryLowCount", { n: h.batteryLow })) : ""}
-    </table>
-    <footer>${escapeHtml(t("snapshotFooter"))} · ${escapeHtml(dateTime(Date.now()))}</footer></article>`;
-  printHtml(html);
+  const now = Date.now();
+  printHtml(weeklyReportHtml({
+    dataset, now, summary: todaySummary(now), observations: roomSeries(dataset.roomHistory,"co2"), state: healthSummary(),
+  }));
 }
 
 export const sensorTitle = (id) => { const device = deviceById(id); return device ? pick(device.name) : id; };

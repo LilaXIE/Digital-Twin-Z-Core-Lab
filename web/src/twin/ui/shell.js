@@ -1,3 +1,4 @@
+import { visibleViews } from "../data/workspaces.js";
 import { homeProjection } from "./ventilation-methods.js";
 // The home layer (section 4): identity, up to four status capsules, the one-line status,
 // mode badges, the alarm capsule, the language switch, tools and the tab bar.
@@ -107,6 +108,7 @@ function renderSentence() {
   const element = $("#sentence");
   if (ui.replay) { element.textContent = ""; return; }
   const co2 = roomMetric("co2");
+  const pm = roomMetric("pm25");
   const history = data().roomHistory;
   let rise = null;
   const series = roomSeries(history, "co2");
@@ -116,9 +118,11 @@ function renderSentence() {
     if (Number.isFinite(earlier)) rise = recent - earlier;
   }
   const { rec, stale, valid } = recommendationState();
+  const count = occupancyInfo();
   const result = roomState({
     working: isWorkingTime(),
-    occupancy: occupancyInfo(),
+    // Partial seat coverage cannot establish that the whole room is vacant.
+    occupancy: count?.totalSeats && count.seats < count.totalSeats && !count.count ? null : count,
     co2: co2.stale ? null : co2.value,
     co2Rise30: rise,
     sockets: socketDevices().map((device) => socketInfo(device.id)),
@@ -127,6 +131,15 @@ function renderSentence() {
   });
   ui.roomState = result;
   // One line answers "is the room OK, what is the AI doing, what has it saved" (section B1).
+  if (!lastReadingAt()) {
+    element.textContent = t(data().connection?.known ? data().connection.connected ? "waitingData" : "disconnected" : "connecting");
+    return;
+  }
+  if (!pm.stale && pm.sources === 1 && pm.value != null && metricStatus("pm25", pm.value)?.level === "poor") {
+    const unit = formatNumber(pm.value,0) + " µg/m³";
+    element.textContent = pick({zh:"PM2.5 单点读数偏高 · " + unit + " · 请复核 AM308-01", "zh-Hant":"PM2.5 單點讀數偏高 · " + unit + " · 請覆核 AM308-01", en:"High PM2.5 · " + unit + " · Check AM308-01"});
+    return;
+  }
   const parts = [sentenceText(result, t, getLang())];
   if (rec && valid && !stale) {
     const row = homeProjection();
@@ -159,6 +172,16 @@ function renderIdentity() {
   } else {
     label.textContent = `${t(dataset.kind === "demo" ? "badgeDemo" : "live")} · ${t("updatedAgo", { ago: ago(last) })}`;
   }
+  live.title = label.textContent;
+  if (window.innerWidth<=760 && document.documentElement.hasAttribute("data-bim")) {
+    live.setAttribute("aria-label",label.textContent);
+    label.textContent = ui.replay ? clockTime(ui.replay.t) : !last ?
+      pick({zh:"连接中","zh-Hant":"連接中",en:"Linking"}) :
+      live.classList.contains("is-delayed")?t("stale"):t(dataset.kind==="demo"?"badgeDemo":"live");
+    if (!dataset.connection.connected && dataset.connection.known && !last) {
+      label.textContent = pick({zh:"离线","zh-Hant":"離線",en:"Offline"});
+    }
+  } else live.removeAttribute("aria-label");
   const outdoor = dataset.outdoor;
   const daylight = daylightState();
   const temperature = Number.isFinite(outdoor?.temperature) ? `${formatNumber(outdoor.temperature, 0)}°` : null;
@@ -192,7 +215,9 @@ function renderAlarmCapsule() {
   const button = $("#alarm-capsule");
   button.classList.toggle("has-alarms", active.length > 0);
   button.classList.toggle("is-critical", active.some((alarm) => alarm.level === "critical"));
-  $("#alarm-text").textContent = active.length ? t("alarmsCount", { n: active.length }) : t("allClear");
+  const pending = !settings.demo && !lastReadingAt();
+  button.disabled = pending;
+  $("#alarm-text").textContent = pending ? t(data().connection?.known ? data().connection.connected ? "waitingData" : "disconnected" : "connecting") : active.length ? t("alarmsCount", { n: active.length }) : t("allClear");
 }
 
 // ---- Tab bar with a sliding glass thumb (drag it to another tab on touch or mouse) ----
@@ -220,7 +245,19 @@ function moveThumb(container, target, thumb) {
 
 function renderTabs() {
   const tabbar = $("#tabbar");
-  for (const tab of $$(".tw-tab", tabbar)) tab.setAttribute("aria-selected", String(tab.dataset.view === ui.view));
+  const views = visibleViews(settings.role,ui.view,ui.showAllPanels);
+  const order = views.join(" ");
+  if (tabbar.dataset.order !== order) {
+    tabbar.dataset.order = order;
+    tabbar.style.setProperty("--tab-count",String(views.length));
+    for (const tab of $$(".tw-tab",tabbar)) tab.hidden = !views.includes(tab.dataset.view);
+    for (const name of views) tabbar.append(tabbar.querySelector('[data-view="' + name + '"]'));
+  }
+  for (const tab of $$(".tw-tab", tabbar)) {
+    tab.setAttribute("aria-selected", String(tab.dataset.view === ui.view));
+    tab.setAttribute("aria-label",tab.querySelector("span").textContent);
+    tab.tabIndex = tab.dataset.view === ui.view ? 0 : -1;
+  }
   moveThumb(tabbar, tabbar.querySelector(`[data-view="${ui.view}"]`), tabbar.querySelector(".tw-tab-thumb"));
   document.body.dataset.view = ui.view;
 }
@@ -232,6 +269,8 @@ function bindTabs() {
   tabs.forEach((tab) => tab.addEventListener("click", () => setView(tab.dataset.view)));
   tabbar.addEventListener("keydown", (event) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const tabs = $$(".tw-tab:not([hidden])",tabbar);
     const index = tabs.findIndex((tab) => tab.dataset.view === ui.view);
     const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
     tabs[next].focus();
@@ -239,15 +278,19 @@ function bindTabs() {
   });
   let drag = null;
   tabbar.addEventListener("pointerdown", (event) => {
+    if (drag?.moved || event.isPrimary === false || event.button !== 0) return;
     const box = tabbar.getBoundingClientRect();
     drag = { id: event.pointerId, startX: event.clientX, moved: false, box };
   });
   tabbar.addEventListener("pointermove", (event) => {
     if (!drag || drag.id !== event.pointerId) return;
-    if (!drag.moved && Math.abs(event.clientX - drag.startX) < 8) return;
-    drag.moved = true;
-    tabbar.classList.add("is-dragging");
-    tabbar.setPointerCapture(event.pointerId);
+    if (event.buttons === 0) { finish(event); return; }
+    if (!drag.moved) {
+      if (Math.abs(event.clientX - drag.startX) < 8) return;
+      tabbar.setPointerCapture(event.pointerId);
+      drag.moved = true;
+      tabbar.classList.add("is-dragging");
+    }
     const width = thumb.getBoundingClientRect().width;
     const x = Math.max(5, Math.min(drag.box.width - width - 5, event.clientX - drag.box.left - width / 2));
     thumb.style.transition = "none";
@@ -255,13 +298,17 @@ function bindTabs() {
     thumb.dataset.x = String(x);
   });
   const finish = (event) => {
-    if (!drag || drag.id !== event.pointerId) return;
+    if (!drag || (event.type !== "blur" && drag.id !== event.pointerId)) return;
+    // Touch can transfer implicit capture from a child tab to the bar mid-drag.
+    if (event.type === "lostpointercapture" && event.target !== tabbar) return;
     const moved = drag.moved;
     drag = null;
     tabbar.classList.remove("is-dragging");
     thumb.style.transition = "";
     if (!moved) return;
-    const nearest = tabs.reduce((best, tab) => {
+    // A cancellation has no drop position. Its clientX often defaults to zero.
+    if (event.type !== "pointerup") { renderTabs(); return; }
+    const nearest = tabs.filter(tab=>!tab.hidden).reduce((best, tab) => {
       const rect = tab.getBoundingClientRect();
       const distance = Math.abs(rect.left + rect.width / 2 - event.clientX);
       return !best || distance < best.distance ? { tab, distance } : best;
@@ -271,7 +318,9 @@ function bindTabs() {
   };
   tabbar.addEventListener("pointerup", finish);
   tabbar.addEventListener("pointercancel", finish);
-  window.addEventListener("resize", renderTabs);
+  tabbar.addEventListener("lostpointercapture", finish);
+  window.addEventListener("blur", finish);
+  window.addEventListener("resize", renderShell);
 }
 
 function renderLang() {

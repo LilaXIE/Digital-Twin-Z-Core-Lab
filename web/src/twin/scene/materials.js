@@ -1,7 +1,10 @@
-// IFC style → PBR material mapping, procedural textures (no downloads, no licences to track),
+// IFC styles → PBR finishes, including the Revit floor texture and local fallback swatches,
 // and the shader hook shared by every realistic material: dithered cut-away, the ripple/lens
 // that reveals the digital layer, and the opening section plane.
 import * as THREE from "three";
+import { mark } from "../perf.js";
+import { brushed, speckle, zinc } from "./finishes.js";
+import { addRoomField } from "./room-light.js";
 
 // Uniforms shared by realistic and digital-layer materials.
 export const shared = {
@@ -44,20 +47,30 @@ float twDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.0
 `;
 
 let materialSerial = 0;
+const seenPrograms = new Set();
+const finishId = { wallPaint: 1, columnPaint: 1, floor: 2, glass: 3, tvBlack: 4 };
+const neutral = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+neutral.needsUpdate = true;
 
 // flags: { revealable: walls/grating become see-through in the ripple; frontGlow: ripple ring drawn on the surface }
 export function enhance(material, { revealable = false, frontGlow = false } = {}) {
-  const wallBase = material.name === "wallPaint" || material.name === "columnPaint";
-  const own = { uFade: { value: 1 }, uRevealable: { value: revealable ? 1 : 0 }, uFrontGlow: { value: frontGlow ? 1 : 0 } };
+  // Keep a single PBR program for solid surfaces plus the transparency variant.
+  // Neutral one-pixel defaults give every surface the same map/UV defines.
+  material.map ||= neutral;
+  material.roughnessMap ||= neutral;
+  const own = { uFinish: { value: finishId[material.name] ?? 0 }, uFade: { value: 1 }, uRevealable: { value: revealable ? 1 : 0 }, uFrontGlow: { value: frontGlow ? 1 : 0 } };
   material.userData.tw = own;
+  material.defaultAttributeValues = { twLight: [0, 0], twMargins: [1, 1, 1, 1] };
   const id = ++materialSerial;
   material.onBeforeCompile = (shader) => {
+    const pass = material.transparent ? "transparent" : "solid";
+    if (!seenPrograms.has(pass)) { seenPrograms.add(pass); mark("shader-" + pass); }
     Object.assign(shader.uniforms, shared, own);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vTwWorld;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvTwWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vTwWorld;\nuniform float uFade; uniform float uRevealable; uniform float uFrontGlow;\n${MASK_GLSL}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vTwWorld;\nuniform float uFinish; uniform float uFloorLevel; uniform float uFade; uniform float uRevealable; uniform float uFrontGlow;\n${MASK_GLSL}`)
       .replace("void main() {", `void main() {
   if (vTwWorld.y > uIntroCut) discard;
   if (uIntroActive > 0.5 && distance(vTwWorld.xz, uRealCenter.xz) > uRealRadius) discard;
@@ -66,114 +79,34 @@ export function enhance(material, { revealable = false, frontGlow = false } = {}
   if (twKeep < 0.999 && twDither() > twKeep) discard;`)
       .replace("#include <dithering_fragment>", `#include <dithering_fragment>
   gl_FragColor.rgb += uAccent * twFront(vTwWorld) * uFrontGlow * 0.9;`);
-    if (wallBase) {
-      shader.fragmentShader = "uniform float uFloorLevel;\n" + shader.fragmentShader.replace(
-        "#include <aomap_fragment>", `#include <aomap_fragment>
-        // Less diffuse bounce at the floor junction. No added geometry.
-        reflectedLight.indirectDiffuse *= 0.74 + 0.26 * smoothstep(0.0, 0.22, vTwWorld.y - uFloorLevel);`);
-    }
+    addRoomField(shader);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        if (uFinish == 2.0) {
+          // Structural cut face below the polished finish.
+          float twSurface = smoothstep(-0.016, -0.010, vTwWorld.y - uFloorLevel);
+          diffuseColor.rgb = mix(vec3(0.254, 0.264, 0.274), diffuseColor.rgb, twSurface);
+          roughnessFactor = mix(0.91, roughnessFactor, twSurface);
+        }`)
+      .replace("#include <opaque_fragment>", `
+        if (uFinish == 3.0) {
+          // Thin glass with Fresnel edges, without a separate transmission pass.
+          float twGrazing = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+          float twFresnel = pow(clamp(twGrazing, 0.0, 1.0), 3.0);
+          diffuseColor.a = mix(diffuseColor.a, 0.68, twFresnel);
+          outgoingLight = mix(0.57 * totalDiffuse + 1.85 * totalSpecular,
+            vec3(0.07, 0.14, 0.15) + totalSpecular, twFresnel);
+        } else if (uFinish == 4.0) {
+          // This IFC's screen panel belongs to tvBlack. Retain the reflected
+          // room under neutral tone mapping, which compresses low luminances.
+          vec3 twFilm = vec3(0.009, 0.016, 0.027) * (0.6 + 0.32 * (vTwWorld.y - uFloorLevel));
+          outgoingLight = twFilm + 2.96 * reflectedLight.indirectSpecular + reflectedLight.directSpecular;
+        }
+        #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `tw-${revealable ? 1 : 0}${frontGlow ? 1 : 0}-${material.type}-${wallBase ? 1 : 0}`;
+  material.customProgramCacheKey = () => "tw-room-pbr";
   material.userData.twId = id;
   return material;
-}
-
-// ---- Procedural textures ----
-function canvasTexture(size, draw, { repeat = 1, color = true } = {}) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  draw(canvas.getContext("2d"), size);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeat, repeat);
-  texture.anisotropy = 4;
-  if (color) texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function seeded(seed) {
-  let s = seed;
-  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-}
-
-const textures = {};
-function terrazzo() {
-  return textures.terrazzo ||= canvasTexture(512, (ctx, size) => {
-    const random = seeded(7);
-    ctx.fillStyle = "#dedfdc";
-    ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 3600; i += 1) {
-      const shade = 150 + Math.floor(random() * 90);
-      ctx.fillStyle = random() < 0.12 ? `rgba(${shade - 40},${shade - 44},${shade - 50},0.75)` : `rgba(${shade},${shade},${shade + 4},0.55)`;
-      const r = 0.45 + random() ** 2 * 2.6;
-      const x = random() * size, y = random() * size;
-      ctx.beginPath();
-      const start = random() * Math.PI;
-      for (let j = 0; j < 5; j++) {
-        const angle = start + j * 2 * Math.PI / 5;
-        const d = r * (0.58 + 0.62 * random());
-        ctx.lineTo(x + d * Math.cos(angle), y + d * Math.sin(angle));
-      }
-      ctx.fill();
-    }
-  });
-}
-function speckle(name, base, spread, seed) {
-  return textures[name] ||= canvasTexture(256, (ctx, size) => {
-    const random = seeded(seed);
-    const image = ctx.createImageData(size, size);
-    for (let i = 0; i < image.data.length; i += 4) {
-      const value = base + (random() - 0.5) * spread;
-      image.data[i] = image.data[i + 1] = image.data[i + 2] = value;
-      image.data[i + 3] = 255;
-    }
-    ctx.putImageData(image, 0, 0);
-  }, { color: false });
-}
-function grating() {
-  // Pressed-in grating, 33 × 11 mm mesh: bearing bars one way, cross bars the other.
-  return textures.grating ||= canvasTexture(128, (ctx, size) => {
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = "#fff";
-    const bars = 4;
-    for (let i = 0; i < bars; i += 1) ctx.fillRect((i * size) / bars, 0, size / 22, size);
-    for (let i = 0; i < bars * 3; i += 1) ctx.fillRect(0, (i * size) / (bars * 3), size, size / 40);
-  }, { color: false });
-}
-function brushed() {
-  return textures.brushed ||= canvasTexture(256, (ctx, size) => {
-    const random = seeded(23);
-    ctx.fillStyle = "#d5d5d5";
-    ctx.fillRect(0, 0, size, size);
-    for (let y = 0; y < size; y += 1) {
-      const v = Math.floor(176 + random() * 76);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(0, y, size, 1);
-    }
-  }, { color: false });
-}
-
-function veneer() {
-  // Periodic long fibres follow the loader's world-space UVs across panels.
-  return textures.veneer ||= canvasTexture(512, (ctx, size) => {
-    const random = seeded(37);
-    const pixels = ctx.createImageData(size, size);
-    for (let x = 0; x < size; x++) {
-      const t = 2 * Math.PI * x / size;
-      for (let y = 0; y < size; y++) {
-        const s = 2 * Math.PI * y / size;
-        const grain = s * 49 + 1.2 * Math.sin(t + 3 * s) + 1.8 * Math.cos(2 * t - s * 5);
-        const v = 231 + 7 * Math.cos(grain) + 5 * Math.sin(3 * grain) + 9 * random();
-        const i = 4 * (y * size + x);
-        pixels.data[i] = v + 5;
-        pixels.data[i + 1] = v;
-        pixels.data[i + 2] = v - 5;
-        pixels.data[i + 3] = 255;
-      }
-    }
-    ctx.putImageData(pixels, 0, 0);
-  });
 }
 
 // UV scale (texture repeats per metre) is applied by the loader's box projection.
@@ -181,33 +114,33 @@ const library = {};
 function make(name, create) { return () => (library[name] ||= create()); }
 
 export const MATERIALS = {
-  wallPaint: make("wallPaint", () => new THREE.MeshStandardMaterial({ color: 0xe9e4db, roughness: 0.92, metalness: 0, roughnessMap: speckle("paintRough", 228, 40, 3) })),
+  wallPaint: make("wallPaint", () => new THREE.MeshStandardMaterial({ color: 0xeae7e0, map: speckle("plaster", 245, 19, 61), roughness: 0.95, metalness: 0, roughnessMap: speckle("paintRough", 228, 40, 3) })),
   columnPaint: make("columnPaint", () => new THREE.MeshStandardMaterial({ color: 0xece9e3, roughness: 0.88, metalness: 0 })),
-  floor: make("floor", () => new THREE.MeshStandardMaterial({ color: 0xcac6bc, map: terrazzo(), roughness: 0.68, metalness: 0, roughnessMap: speckle("floorRough", 169, 50, 11) })),
+  floor: make("floor", () => new THREE.MeshStandardMaterial({ color: 0x5f7387, roughness: 0.64, metalness: 0, roughnessMap: speckle("floorRough", 169, 50, 11) })),
   concrete: make("concrete", () => new THREE.MeshStandardMaterial({ color: 0xc4c4c2, roughness: 0.85, metalness: 0, roughnessMap: speckle("concreteRough", 210, 50, 13) })),
-  hplWhite: make("hplWhite", () => new THREE.MeshStandardMaterial({ color: 0xeeede8, roughness: 0.67, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
-  hplBlack: make("hplBlack", () => new THREE.MeshStandardMaterial({ color: 0x303234, roughness: 0.72, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
+  hplWhite: make("hplWhite", () => new THREE.MeshStandardMaterial({ color: 0xebe9e1, roughness: 0.56, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
+  hplBlack: make("hplBlack", () => new THREE.MeshStandardMaterial({ color: 0x373c40, roughness: 0.64, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
   aluminium: make("aluminium", () => new THREE.MeshStandardMaterial({ color: 0xd2d6d8, roughness: 0.43, roughnessMap: brushed(), metalness: 0.86 })),
-  blackAluminium: make("blackAluminium", () => new THREE.MeshStandardMaterial({ color: 0x363a3e, roughness: 0.48, roughnessMap: brushed(), metalness: 0.62 })),
+  blackAluminium: make("blackAluminium", () => new THREE.MeshStandardMaterial({ color: 0x484d52, roughness: 0.42, roughnessMap: brushed(), metalness: 0.62 })),
   chrome: make("chrome", () => new THREE.MeshStandardMaterial({ color: 0xeef0f2, roughness: 0.18, metalness: 1 })),
   paintedMetal: make("paintedMetal", () => new THREE.MeshStandardMaterial({ color: 0x6d7074, roughness: 0.5, metalness: 0.35 })),
-  galvanized: make("galvanized", () => new THREE.MeshStandardMaterial({ color: 0xc0bfbb, roughness: 0.42, metalness: 0.85, roughnessMap: speckle("galvRough", 170, 70, 17) })),
-  grating: make("grating", () => new THREE.MeshStandardMaterial({ color: 0xbdbcb8, roughness: 0.45, metalness: 0.8, alphaMap: grating(), transparent: true, depthWrite: false, side: THREE.DoubleSide })),
-  lacquer: make("lacquer", () => new THREE.MeshStandardMaterial({ color: 0x786650, map: veneer(), roughness: 0.38, metalness: 0 })),
-  tvBlack: make("tvBlack", () => new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.3, metalness: 0.1 })),
-  screen: make("screen", () => new THREE.MeshPhysicalMaterial({ color: 0x0b0c0e, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, reflectivity: 0.6 })),
-  glass: make("glass", () => new THREE.MeshPhysicalMaterial({ color: 0xf2f7f6, roughness: 0.05, metalness: 0, transmission: 0.9, thickness: 0.006, ior: 1.5, transparent: true, opacity: 1, depthWrite: false })),
+  galvanized: make("galvanized", () => new THREE.MeshStandardMaterial({ color: 0xbabcbe, map: zinc(), roughness: 0.45, metalness: 0.83, roughnessMap: speckle("galvRough", 170, 70, 17) })),
+  grating: make("grating", () => new THREE.MeshStandardMaterial({ color: 0xa0a5a6, roughness: 0.47, metalness: 0.75, transparent: true, opacity: 0.2, depthWrite: false })),
+  lacquer: make("lacquer", () => new THREE.MeshStandardMaterial({ color: 0x16191c, roughnessMap: speckle("satinLacquer", 219, 17, 52), roughness: 0.38, metalness: 0.12 })),
+  tvBlack: make("tvBlack", () => new THREE.MeshStandardMaterial({ color: 0x14202b, roughness: 0.09, metalness: 0.04 })),
+  screen: make("screen", () => new THREE.MeshStandardMaterial({ color: 0x12161b, roughness: 0.16, metalness: 0.23 })),
+  glass: make("glass", () => new THREE.MeshStandardMaterial({ color: 0x98b2b4, roughness: 0.11, metalness: 0.08, transparent: true, opacity: 0.2, depthWrite: false })),
   insulation: make("insulation", () => new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 0.95 })),
   plainWhite: make("plainWhite", () => new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.7 })),
   plainGrey: make("plainGrey", () => new THREE.MeshStandardMaterial({ color: 0x8a8a88, roughness: 0.7 })),
-  duct: make("duct", () => new THREE.MeshStandardMaterial({ color: 0xc2c7c9, roughness: 0.56, metalness: 0.72, roughnessMap: speckle("galvRough", 170, 70, 17) })),
+  duct: make("duct", () => new THREE.MeshStandardMaterial({ color: 0xbac0c6, map: zinc(), roughness: 0.47, metalness: 0.69, roughnessMap: speckle("galvRough", 170, 70, 17) })),
   copper: make("copper", () => new THREE.MeshStandardMaterial({ color: 0xc9845a, roughness: 0.35, metalness: 1 })),
   powderWhite: make("powderWhite", () => new THREE.MeshStandardMaterial({ color: 0xf5f5f3, roughness: 0.55, metalness: 0.1 })),
   lampFrame: make("lampFrame", () => new THREE.MeshStandardMaterial({ color: 0xf6f6f4, roughness: 0.5, metalness: 0.1 })),
   lampLens: make("lampLens", () => new THREE.MeshStandardMaterial({ color: 0xf9f8f4, roughness: 0.4, emissive: new THREE.Color(0xfff1dc), emissiveIntensity: 0 })),
-  ahu: make("ahu", () => new THREE.MeshStandardMaterial({ color: 0xa8acb0, roughness: 0.45, metalness: 0.5 })),
+  ahu: make("ahu", () => new THREE.MeshStandardMaterial({ color: 0x9ba3a8, roughness: 0.43, metalness: 0.5 })),
   sensorPlastic: make("sensorPlastic", () => new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: 0.42, metalness: 0 })),
-  sensorGlass: make("sensorGlass", () => new THREE.MeshPhysicalMaterial({ color: 0x0f1012, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 })),
+  sensorGlass: make("sensorGlass", () => new THREE.MeshStandardMaterial({ color: 0x17212b, roughness: 0.13, metalness: 0.1 })),
 };
 
 // UV repeats per metre for box projection.
@@ -276,14 +209,40 @@ export function materialFor(key, { unique = null, revealable = false, frontGlow 
   return instances.get(cacheKey);
 }
 
+// The original image binding is present in the RVT/FBX appearance asset
+// but absent from the IFC colour table. Keep the original UV projection.
+// Load it *after* frame one, without changing shader defines or the model.
+export async function refineVinyl() {
+  const floors = [...instances.values()].filter(m=>m.name==="floor");
+  if (!floors.length) return;
+  const image = new Image();
+  image.decoding="async";
+  image.fetchPriority="low";
+  image.src="./models/fragments/zb202-floor.jpg";
+  await image.decode();
+  if (image.naturalWidth!==768 || image.naturalHeight!==768) throw new Error("Unexpected floor map dimensions");
+  const map=new THREE.Texture(image);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=8;
+  map.needsUpdate=true;
+  // The small neutral fallback uses the sampled sRGB mean of the source.
+  // The real bitmap is already in colour. A white multiplier preserves
+  // the Revit diffuse appearance under the same light as the rest of ZB202.
+  for (const floor of floors) {
+    floor.color.setHex(0xffffff);
+    floor.map=map;
+  }
+  mark("floor-texture");
+}
+
 export function allMaterials() { return [...instances.values()]; }
 
-// Low tier: glass without the transmission pass.
+// The low tier softens small, bright reflected details to avoid subpixel flicker.
 export function setGlassQuality(high) {
   for (const material of instances.values()) {
     if (material.name !== "glass") continue;
-    material.transmission = high ? 0.9 : 0;
-    material.opacity = high ? 1 : 0.22;
-    material.needsUpdate = true;
+    material.roughness = high ? 0.11 : 0.24;
+    material.opacity = high ? 0.2 : 0.235;
   }
 }

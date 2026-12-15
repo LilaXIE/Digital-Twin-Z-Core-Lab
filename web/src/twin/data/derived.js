@@ -1,5 +1,6 @@
 // Values derived from the active dataset: room representative values, statuses, occupancy, alarms.
 // During a replay the replay values take precedence (data/replay.js fills ui.replay).
+import { validValue } from "./sensor-window.js";
 import { SITE, isWorkingTime, thresholds } from "../config/site.js";
 import { data, alarmStates } from "./store.js";
 import { deviceById, deviceStatusFromValues, registry } from "./devices.js";
@@ -13,10 +14,6 @@ const median = (values) => {
 };
 const now = () => (ui.replay ? ui.replay.t : Date.now());
 const PARTICLE_SENSOR = "AM308-01";
-const validValue = (key, value) => Number.isFinite(value)
-  && (key !== "co2" || value > 0)
-  && (!["pm25", "pm10"].includes(key) || value >= 0)
-  && (key !== "humidity" || (value >= 0 && value <= 100));
 
 export function deviceStatus(id, dataset = data()) {
   if (dataset.faults?.has(id)) return "fault";
@@ -38,7 +35,7 @@ export function sensorReading(id, key) {
   if (ui.replay) {
     const value = ui.replay.sensors?.[id]?.[key];
     if (value !== undefined) return { value, at: ui.replay.t, stale: value === null, replay: true };
-    if (["co2", "temperature", "humidity", "activePower"].includes(key)) return { value: null, at: ui.replay.t, stale: true, replay: true };
+    if (["co2", "temperature", "humidity", "activePower", "socketStatus", "pm2_5", "pm25", "pm10"].includes(key)) return { value: null, at: ui.replay.t, stale: true, replay: true };
   }
   const dataset = data();
   if (dataset.offline?.has(id)) return { value: null, at: null, stale: true };
@@ -70,12 +67,14 @@ export function deviceState(id) {
   if (status === "fault") return { ...base, level: "poor", key: "statusFault", online: true };
   if (status === "offline") return { ...base, level: "offline", key: "statusOffline", online: false };
   if (status === "unavailable") return { ...base, level: "offline", key: lastAt ? "statusNoSource" : "statusNoData", online: false };
-  if (!ui.replay && device && Date.now() - lastAt > silenceLimitMs(device)) return { ...base, level: "offline", key: "statusSilent", online: false };
+  if (device && Date.now() - lastAt > silenceLimitMs(device)) return { ...base, level: "offline", key: "statusSilent", online: false };
   if (isSuspect(id)) return { ...base, level: "caution", key: "readingSuspect", online: true };
   if (device?.model === "WS523") {
     // Green only when the socket's own latest report in InfluxDB (socketStatus) says its relay is on.
-    const relay = data().snapshots.get(id)?.values.socketStatus;
-    const on = Number.isFinite(relay) ? relay > 0 : null;
+    const relay = snapshot?.values.socketStatus;
+    const stamp = snapshot?.metricUpdatedAt?.socketStatus;
+    const fresh = Number.isFinite(stamp) && stamp <= Date.now() && Date.now() - stamp <= silenceLimitMs(device);
+    const on = fresh && (relay === 0 || relay === 1) ? relay === 1 : null;
     if (on !== true) return { ...base, level: "idle", key: on === false ? "socketOffState" : "statusNormal", online: true, on };
     return { ...base, level: "good", key: "socketOnState", online: true, on };
   }
@@ -146,7 +145,7 @@ export function recommendationState() {
 export function occupancyInfo() {
   if (ui.replay) return null;
   const seats = registry.devices.filter((device) => device.model === "VS341");
-  const live = seats.filter((device) => deviceState(device.id).online).map((device) => sensorReading(device.id, "occupancy")).filter((reading) => reading.value !== null);
+  const live = seats.map(device => seatSample(device.id)).filter(Boolean);
   if (live.length) return { count: live.filter((reading) => reading.value > 0).length, measured: true, seats: live.length, totalSeats: seats.length, at: Math.max(...live.map((r) => r.at || 0)) };
   const { rec, stale, valid } = recommendationState();
   if (rec && valid && !stale && Number.isFinite(rec.occupancy?.current)) {
@@ -155,10 +154,20 @@ export function occupancyInfo() {
   return null;
 }
 
+function seatSample(id) {
+  if (ui.replay) return null;
+  const device = deviceById(id);
+  const state = deviceState(id);
+  if (!device || device.model !== "VS341" || !state.online || state.level==="poor") return null;
+  const sample = sensorReading(id,"occupancy");
+  if (sample.value !== 0 && sample.value !== 1) return null;
+  const age = Date.now() - sample.at;
+  return Number.isFinite(sample.at) && age>=0 && age<=silenceLimitMs(device) ? sample : null;
+}
+
 export function seatOccupancy(deviceId) {
-  const reading = sensorReading(deviceId, "occupancy");
-  if (!isOnline(deviceId) || reading.value === null) return null;
-  return reading.value > 0;
+  const reading = seatSample(deviceId);
+  return reading ? reading.value === 1 : null;
 }
 
 export function socketDevices() {
@@ -170,11 +179,13 @@ export function socketInfo(id) {
   const power = sensorReading(id, "activePower");
   const relay = sensorReading(id, "socketStatus");
   const state = ui.replay ? { online: true, level: "good", key: "statusNormal" } : deviceState(id);
-  const lastOn = relay.value === null ? null : relay.value > 0;
+  const lastOn = !ui.replay && (relay.value === 0 || relay.value === 1) ? relay.value === 1 : null;
   // Freshness follows the socket's own reporting interval (most report every 20 minutes), not the
   // 15-minute rule for room readings, so a socket does not flicker to "stale" between reports.
-  const stale = ui.replay ? power.stale : !state.online;
-  return { id, power: power.value, powerAt: power.at, relayAt: relay.at, stale, online: state.online, state, on: state.online ? lastOn : null, lastOn, hasData: power.value !== null || relay.value !== null };
+  const device = deviceById(id);
+  const stale = ui.replay ? power.stale : !state.online || !device || state.level === "poor" ||
+    !Number.isFinite(power.at) || power.at > Date.now() || Date.now() - power.at > silenceLimitMs(device);
+  return { id, power: stale || power.value < 0 ? null : power.value, powerAt: power.at, relayAt: relay.at, stale, online: state.online, state, on: !ui.replay && state.online ? state.on : null, lastOn, hasData: power.value !== null || relay.value !== null };
 }
 
 // Total demand of the sockets reporting now; only when none is, the last known total (shown as stale).

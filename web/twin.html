@@ -18,13 +18,14 @@
       if (matchMedia("(orientation: portrait) and (max-width: 760px)").matches) root.dataset.phone = "";
       if (!root.hasAttribute("data-phone") || new URLSearchParams(location.search).get("bim") === "1") {
         const preload = document.createElement("link");
-        preload.rel = "preload"; preload.as = "fetch"; preload.crossOrigin = "anonymous";
-        preload.href = "./models/fragments/zb202.bim";
+        preload.fetchPriority = "low"; preload.rel = "preload"; preload.as = "fetch"; preload.crossOrigin = "anonymous";
+        preload.href = "./models/fragments/zb202.bim?v=2";
         document.head.append(preload);
       }
       root.dataset.touch = String(matchMedia("(pointer: coarse)").matches || matchMedia("(hover: none)").matches);
     })();
   </script>
+  <link rel="preload" href="fonts/twin-icons.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="src/twin/styles/index.css" />
 </head>
@@ -38,7 +39,7 @@
   </main>
 
   <section class="tw-intro" id="intro" role="status" aria-live="polite">
-    <p class="tw-intro-status"><span id="intro-text" data-i18n="introLoading">正在载入 BIM 模型</span> <b id="intro-percent">0%</b></p>
+    <p class="tw-intro-status"><strong class="tw-loading-name">ZB202</strong><span id="intro-text" data-i18n="introLoading">正在载入 BIM 模型</span> <b id="intro-percent"></b></p>
     <div class="tw-intro-bar" aria-hidden="true"><i id="intro-bar"></i></div>
     <p class="tw-intro-skip" id="intro-skip" data-i18n="introSkip" hidden>点击或按任意键跳过</p>
     <div class="tw-intro-error glass-thick" id="intro-error" role="alert" hidden>
@@ -149,6 +150,6 @@
   <div class="tw-coordinate glass-thin" id="coordinate" hidden><span id="coordinate-value"></span><button type="button" class="tw-button tw-button-small" id="coordinate-copy" data-i18n="copy">复制</button></div>
 
   <section class="tw-mobile" id="mobile-view" aria-label="ZB202" hidden></section>
-  <script type="module" src="src/twin/app.js"></script>
+  <script type="module" src="src/twin/launch.js"></script>
 </body>
 </html>

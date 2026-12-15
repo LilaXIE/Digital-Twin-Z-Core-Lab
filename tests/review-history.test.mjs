@@ -150,9 +150,155 @@ test("cancelling one viewer leaves a shared query alive; detaching the last stop
   await assert.rejects(loadRange(provider, 30, {
     signal: lastViewer.signal, onProgress: p => { if (p.done === 1) lastViewer.abort(); },
   }), { name: "AbortError" });
-  const resumed = await loadRange(provider, 30);
-  assert.equal(calls, 19);
+  const progress = [];
+  const resumed = await loadRange(provider, 30, { onProgress:p => progress.push(p) });
+  // The first validated reply was already acquired before cancellation.
+  // The second attempt sends only the remaining eight queries.
+  assert.equal(progress[0].reused, 1);
+  assert.equal(progress[0].done, 1);
+  assert.equal(calls, 18);
   assert.equal(resumed.days, 30);
+});
+
+test("selected channel gets its own preview before the batch, without parallel requests or a partial room total", async t => {
+  at(t);
+  for (const metric of ["pm25", "co2", "watts"]) {
+    const calls=[], previews=[], progress=[];
+    let loading=false;
+    const provider=source(async (id,hours) => {
+      assert.equal(loading,false);
+      loading=true;
+      calls.push(id);
+      await tick();
+      loading=false;
+      return complete(id,hours);
+    });
+    const finished=await loadRange(provider,7,{
+      priority:metric,
+      onPreview:({metrics,history})=>previews.push({metrics,history,at:calls.length}),
+      onProgress:p=>progress.push(p),
+    });
+    assert.equal(calls.length,9);
+    assert.equal(new Set(calls).size,9);
+    assert.equal(progress[0].deviceId,calls[0]);
+    assert.deepEqual(progress[0].remaining,calls.slice(1));
+    assert.deepEqual(progress.at(-1).remaining,[]);
+    const early=previews.find(p=>p.metrics.includes(metric));
+    assert.equal(early.history.preview,true);
+    assert.equal(early.at,metric==="pm25"?1:metric==="watts"?4:5);
+    assert.equal(early.history.stop,finished.stop);
+    assert.equal(early.history.expected,504);
+    if (metric==="pm25") {
+      assert.equal(calls[0],"AM308-01");
+      assert.deepEqual(early.metrics,["pm25"]);
+      assert.deepEqual(Object.keys(early.history.sensors["AM308-01"]),["pm25"]);
+    }
+    if (metric==="co2") assert.equal(Object.keys(early.history.sensors).length,5);
+    if (metric==="watts") assert.equal(Object.keys(early.history.sockets).length,4);
+    assert.equal(finished.preview,undefined);
+    assert.deepEqual(finished.failed,[]);
+  }
+});
+
+test("only successful responses containing every required channel can be resumed", async t=>{
+  at(t);
+  const calls=[], previews=[];
+  const provider=source((id,hours)=>{
+    const first=!calls.includes(id);
+    calls.push(id);
+    const reply=complete(id,hours);
+    if (first && id==="AM308-01") delete reply.trends.pm25;
+    if (first && id==="AM103-05") delete reply.trends.co2;
+    if (first && id==="AM103-06") return {error:"timeout"};
+    return reply;
+  });
+  const signal=new AbortController();
+  await assert.rejects(loadRange(provider,7,{
+    priority:"pm25",signal:signal.signal,onPreview:p=>previews.push(p),
+    onProgress:p=>{if(p.done===5)signal.abort();},
+  }),{name:"AbortError"});
+  assert.equal(calls.length,5);
+  assert.deepEqual(previews,[]);
+  const resume=[];
+  const result=await loadRange(provider,7,{priority:"pm25",onProgress:p=>resume.push(p)});
+  assert.equal(resume[0].reused,2);
+  assert.equal(resume[0].deviceId,"AM308-01");
+  for(const id of ["AM308-01","AM103-05","AM103-06"])assert.equal(calls.filter(v=>v===id).length,2);
+  assert.equal(calls.length,12);
+  assert.deepEqual(result.failed,[]);
+  assert.equal(result.sensors["AM308-01"].pm25.length,1);
+});
+
+test("an in-flight reply drains before resumption without leaking a stale preview or duplicating completed devices",async t=>{
+  at(t);
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const sent=[], previews=[], resumed=[];
+  const provider=source(async (id,hours)=>{
+    sent.push(id);
+    if(sent.length===2)await gate;
+    return complete(id,hours);
+  });
+  const controller=new AbortController();
+  const first=loadRange(provider,7,{signal:controller.signal,priority:"pm25",onPreview:p=>previews.push(...p.metrics)});
+  await tick();
+  assert.equal(sent.length,2);
+  assert.deepEqual(previews,["pm25"]);
+  controller.abort();
+  await assert.rejects(first,{name:"AbortError"});
+  const next=loadRange(provider,7,{priority:"watts",onProgress:p=>resumed.push(p)});
+  await tick();
+  assert.equal(sent.length,2);
+  release();
+  assert.equal((await next).socketGroupComplete,true);
+  assert.equal(resumed[0].reused,1);
+  assert.equal(sent.filter(id=>id==="AM308-01").length,1);
+  assert.ok(sent.slice(2,6).every(id=>id.startsWith("WS523-")));
+  assert.equal(sent.length,10);
+  assert.deepEqual(previews,["pm25"]);
+});
+
+test("changing priority affects unsent devices only, and a missing channel cannot poison a later full batch",async t=>{
+  at(t);
+  let metric="pm25";
+  const sent=[];
+  const provider=source((id,hours)=>{
+    sent.push(id);
+    const reply=complete(id,hours);
+    if(sent.length===1){
+      metric="watts";
+      delete reply.trends.pm25;
+    }
+    return reply;
+  });
+  const partial=await loadRange(provider,7,{priority:()=>metric});
+  assert.equal(sent[0],"AM308-01");
+  assert.ok(sent.slice(1,5).every(id=>id.startsWith("WS523-")));
+  assert.equal(new Set(sent).size,9);
+  assert.equal(partial.sensors["AM308-01"].pm25,undefined);
+  const fresh=await loadRange(provider,7);
+  assert.equal(sent.length,18);
+  assert.equal(fresh.sensors["AM308-01"].pm25.length,1);
+  assert.equal(await loadRange(provider,7,{onProgress(){throw new Error("detached");}}),fresh);
+});
+
+test("resumption is isolated by provider, period, cutoff and freshness, and force always reissues every request", async t=>{
+  const advance=at(t);
+  for(const change of ["provider","period","cutoff","expired","force"]){
+    if(change==="cutoff")advance(weekStep-2000);
+    const sent=[];
+    const read=(id,hours,options)=>{sent.push({id,hours,force:options.force});return complete(id,hours);};
+    const provider=source(read);
+    const abort=new AbortController();
+    await assert.rejects(loadRange(provider,7,{
+      priority:"watts", signal:abort.signal, onProgress:p=>{if(p.done===4)abort.abort();},
+    }),{name:"AbortError"});
+    if(change==="cutoff")advance(2000); // pre-TTL expiry but across a closed window
+    if(change==="expired")advance(600000);
+    await loadRange(change==="provider"?source(read):provider,change==="period"?30:7,{force:change==="force"});
+    assert.equal(sent.length,13,change);
+    assert.equal(sent.filter(c=>c.force).length,change==="force"?9:0);
+  }
 });
 
 test("busy replies back off, disconnects end the batch and partial batches are not cached", async t => {

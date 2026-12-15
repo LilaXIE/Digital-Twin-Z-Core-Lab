@@ -1,7 +1,7 @@
 // Renderer, camera and the on-demand frame loop. Nothing renders unless the camera moves,
 // data changes or an animation has asked for frames (requestRender / startAnimation).
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
 
 export const scene = new THREE.Scene();
 export const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 400);
@@ -17,16 +17,21 @@ const animations = new Set();
 const beforeRender = new Set();
 const cameraSteps = new Set(); // camera motion runs before anything that projects with the camera
 const afterRender = new Set();
-let customRender = null;
 let pixelRatioCap = 2;
 let renderScale = 1;
 
 // Frame timing for the quality controller and the internal FPS readout.
 export const stats = { fps: 0, frames: 0, windowStart: 0, lastFrameMs: 0 };
 
-export function initViewer(canvasElement) {
+let driver;
+export function prepareRenderer() {
+  driver ??= import("./renderer.js");
+  return driver;
+}
+export async function initViewer(canvasElement) {
+  const { WebGLRenderer, OrbitControls } = await prepareRenderer();
   canvas = canvasElement;
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance", stencil: false });
+  renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance", stencil: false });
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -59,10 +64,12 @@ export function setPixelRatioCap(cap, scale = 1) {
 }
 
 // Panels cover part of the screen; the projection centre shifts so the room stays in the free area.
-const inset = { right: 0, bottom: 0, current: { x: 0, y: 0 } };
-export function setViewInset({ right = 0, bottom = 0 } = {}) {
+const inset = { right: 0, bottom: 0, labelBottom:0, current: { x: 0, y: 0 } };
+export const viewInset = () => ({ right:inset.right, bottom:inset.bottom, labelBottom:inset.labelBottom });
+export function setViewInset({ right = 0, bottom = 0, labelBottom=bottom } = {}) {
   inset.right = right;
   inset.bottom = bottom;
+  inset.labelBottom=labelBottom;
   startAnimation("inset");
   requestRender();
 }
@@ -104,14 +111,13 @@ export function requestRender() {
 }
 
 export function startAnimation(name) { animations.add(name); requestRender(); }
-export function stopAnimation(name) { animations.delete(name); requestRender(); }
+export function stopAnimation(name) { if (animations.delete(name)) requestRender(); }
 export const isAnimating = () => animations.size > 0;
 export const activeAnimations = () => [...animations];
 
 export const onBeforeRender = (fn) => { beforeRender.add(fn); return () => beforeRender.delete(fn); };
 export const onCameraStep = (fn) => { cameraSteps.add(fn); return () => cameraSteps.delete(fn); };
 export const onAfterRender = (fn) => { afterRender.add(fn); return () => afterRender.delete(fn); };
-export function setCustomRender(fn) { customRender = fn; requestRender(); }
 
 function frame(now) {
   frameRequested = false;
@@ -126,8 +132,7 @@ function frame(now) {
   const moving = controls.update(delta);
   if (animations.has("inset")) { applyViewOffset(canvas.clientWidth, canvas.clientHeight); camera.updateProjectionMatrix(); }
   for (const fn of beforeRender) fn(delta, now);
-  if (customRender) customRender(renderer, scene, camera);
-  else renderer.render(scene, camera);
+  renderer.render(scene, camera);
   for (const fn of afterRender) fn(delta, now);
   measure(now);
   if (moving || animations.size) requestRender();
@@ -148,8 +153,7 @@ function measure(now) {
 export function renderNow() {
   controls.update();
   for (const fn of beforeRender) fn(0, performance.now());
-  if (customRender) customRender(renderer, scene, camera);
-  else renderer.render(scene, camera);
+  renderer.render(scene, camera);
 }
 
 // Smooth camera flight: position and target interpolate together.

@@ -1,5 +1,6 @@
 // WebSocket connection to the data bridge (scripts/influxdb-bridge.mjs, port 8787).
 // The protocol is unchanged; room-history-request and reading-stats are the only additions.
+import { takeBridge } from "./handshake.js";
 import { bridgeUrl } from "../../shared/bridge-url.js";
 import { roomStep, particleHours, withParticles } from "../../shared/room-particles.js";
 import { forgetBridgeKey, memberToken, promptForKey, setMemberToken } from "../../shared/bridge-key.js";
@@ -111,6 +112,7 @@ function handle(message) {
       emit("data", { kind: "connection" });
       return;
     case "control-status":
+      if (message.monitor && message.readOnly) live.localReadOnly = true;
       live.control = { connected: Boolean(message.connected), readOnly: Boolean(message.readOnly ?? live.control.readOnly), writeProtected: Boolean(message.writeProtected ?? live.control.writeProtected) };
       emit("data", { kind: "control" });
       return;
@@ -126,8 +128,8 @@ function handle(message) {
       emit("data", { kind: "recommendation" });
       return;
     case "recommendation-history":
-      live.recHistory = (message.entries || []).filter((entry) => Number.isFinite(Date.parse(entry.t)));
-      live.recRoom = (message.room || []).filter((point) => Number.isFinite(Date.parse(point.t)) && Number.isFinite(point.ppm));
+      live.recHistory = (Array.isArray(message.entries) ? message.entries : []).filter((entry) => Number.isFinite(Date.parse(entry?.t)));
+      live.recRoom = (Array.isArray(message.room) ? message.room : []).filter((point) => Number.isFinite(Date.parse(point?.t)) && Number.isFinite(point.ppm));
       emit("data", { kind: "rec-history" });
       return;
     case "calendar": live.meetings = message.meetings || []; emit("data", { kind: "calendar" }); return;
@@ -167,16 +169,15 @@ function handle(message) {
         return;
       }
       const state = live.sensorHistory;
-      if (message.requestId !== state.requestId) return;
+      if (!state.loading || !state.requestId || message.requestId !== state.requestId) return;
       state.loading = false;
-      state.error = message.error || null;
-      if (!message.error) {
-        const snapshot = snapshotFor(live, message.deviceId);
-        for (const [key, samples] of Object.entries(message.trends || {})) {
-          snapshot.trends[key] = samples.filter((sample) => Number.isFinite(sample.time) && Number.isFinite(sample.value)).sort((a, b) => a.time - b.time);
-        }
-      }
-      emit("data", { kind: "sensor-history", deviceId: message.deviceId });
+      const mismatch = message.deviceId !== state.deviceId || message.hours !== state.hours;
+      const invalid = !message.trends || Array.isArray(message.trends) || typeof message.trends !== "object";
+      state.error = message.error || (mismatch || invalid ? "mismatch" : null);
+      // Viewing a one-hour trend must not truncate the live environment buffer.
+      state.trends = state.error ? null : message.trends;
+      state.asOf = Date.now();
+      emit("data", { kind: "sensor-history", deviceId: state.deviceId });
       return;
     }
     case "room-history":
@@ -224,27 +225,35 @@ function confirmSocketControl({ device, snapshot }) {
 
 export function connect() {
   if (socket && socket.readyState < WebSocket.CLOSING) return;
+  let queued;
   try {
-    socket = new WebSocket(bridgeUrl());
+    const url = bridgeUrl();
+    queued = takeBridge(url);
+    socket = queued?.ws ?? new WebSocket(url);
   } catch (error) {
     console.warn("Data bridge unavailable", error);
     scheduleReconnect();
     return;
   }
   const owner = socket;
-  socket.addEventListener("open", () => {
+  const onOpen = () => {
     if (owner !== socket) return;
     retryAttempt = 0;
     // A member stays logged in across reconnects for this tab (the token expires after 12 hours).
     if (memberToken()) send({ type: "resume", token: memberToken(), requestId: requestId("resume") });
     emit("data", { kind: "socket-open" });
-  });
-  socket.addEventListener("message", (event) => {
+  };
+  const onMessage = (event) => {
     if (owner !== socket) return;
     let message;
     try { message = JSON.parse(event.data); } catch { return; }
-    if (message && typeof message === "object") handle(message);
-  });
+    if (message && typeof message === "object") {
+      try { handle(message); }
+      catch (error) { console.warn("Ignored malformed bridge message", error?.name); }
+    }
+  };
+  socket.addEventListener("message", onMessage);
+  socket.addEventListener("open", onOpen);
   socket.addEventListener("close", () => {
     if (owner !== socket) return;
     if (diagnosticQuery) finishDiagnostic({ requestId: diagnosticQuery.id, error: "offline" });
@@ -264,11 +273,16 @@ export function connect() {
     for (const pending of live.pendingControls.values()) window.clearTimeout(pending.timeoutId);
     live.pendingControls.clear();
     live.demandLoading.clear();
+    if (live.sensorHistory.loading) live.sensorHistory.error = "offline";
     live.sensorHistory.loading = false;
     scheduleReconnect();
     emit("data", { kind: "connection" });
   });
   socket.addEventListener("error", () => owner.close());
+  if (queued && socket.readyState === WebSocket.OPEN) {
+    onOpen();
+    for (const event of queued.events) onMessage(event);
+  }
 }
 
 function signedOut() {
@@ -349,6 +363,8 @@ export const bridgeApi = {
     const state = live.sensorHistory;
     state.requestId = `${deviceId}:${Date.now()}:${Math.random()}`;
     state.deviceId = deviceId;
+    state.hours = hours;
+    state.trends = null;
     state.loading = true;
     state.error = null;
     const id = state.requestId;

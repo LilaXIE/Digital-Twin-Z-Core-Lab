@@ -1,0 +1,148 @@
+/* One translucent outer surface. Controls inside use a fine light-catching
+   edge, with no second backdrop blur. Data colours belong to plots and pins. */
+:root {
+  --control-well:rgba(23,25,29,.058);
+  --control-face:linear-gradient(168deg,rgba(255,255,255,.57),rgba(255,255,255,.31));
+  --control-selected:linear-gradient(165deg,rgba(255,255,255,.97),rgba(255,255,255,.78));
+  --control-rim:inset 0 1px 0 rgba(255,255,255,.85),0 0 0 .5px rgba(10,12,16,.075),0 1px 4px rgba(10,12,16,.055);
+  --control-shadow:0 2px 7px rgba(12,15,19,.09);
+  --control-on:#55575a;
+  --frost-card:linear-gradient(145deg,rgba(255,255,255,.69),rgba(248,248,249,.5));
+  --frost-panel:linear-gradient(161deg,rgba(254,254,255,.8),rgba(247,247,248,.68));
+  --frost-hairline:inset 0 1px .65px rgba(255,255,255,.85),inset 0 0 0 .65px rgba(255,255,255,.46),0 0 0 .5px rgba(20,22,27,.09);
+}
+:root[data-theme="dark"] {
+  --control-well:rgba(8,8,9,.23);
+  --control-face:linear-gradient(168deg,rgba(255,255,255,.13),rgba(255,255,255,.07));
+  --control-selected:linear-gradient(158deg,rgba(255,255,255,.26),rgba(255,255,255,.18));
+  --control-rim:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 .5px rgba(255,255,255,.09),0 1px 4px rgba(0,0,0,.09);
+  --control-shadow:0 2px 7px rgba(0,0,0,.2);
+  --control-on:#797a7e;
+  --frost-card:linear-gradient(145deg,rgba(32,32,34,.72),rgba(17,17,19,.57));
+  --frost-panel:linear-gradient(157deg,rgba(38,38,40,.82),rgba(23,23,25,.75));
+  --frost-hairline:inset 0 1px .5px rgba(255,255,255,.25),inset 0 0 0 .65px rgba(255,255,255,.12),0 0 0 .5px rgba(0,0,0,.18);
+}
+:root:not([data-transparency="reduced"]) body.tw :is(#work-hub .wp-card,#theme-panel,#sensor-sheet,.dg-dialog.glass-thick,.tw-marker-key,#settings-menu) {
+  background:var(--frost-panel);
+  -webkit-backdrop-filter:blur(35px) saturate(1.32);
+  backdrop-filter:blur(35px) saturate(1.32);
+  box-shadow:var(--frost-hairline),0 8px 32px rgba(20,21,27,.085);
+}
+:root:not([data-transparency="reduced"]) body.tw #work-hub .wp-card {
+  background:var(--frost-card);
+  -webkit-backdrop-filter:blur(32px) saturate(1.26);
+  backdrop-filter:blur(32px) saturate(1.26)
+}
+:root[data-transparency="reduced"] body.tw :is(.wp-card,.dg-dialog.glass-thick) {background:var(--surface)}
+body.tw :is(.wp-card,.tw-diag,.dg-modal) h2 {letter-spacing:-.015em}
+body.tw :is(.wp-card,.tw-diag,.dg-modal) h3 {font-weight:575;letter-spacing:-.01em}
+body.tw .wp-figure strong {font-variant-numeric:tabular-nums}
+body.tw .wp-actions {gap:.55rem}
+body.tw :is(.wp-choose, .wp-rate>div, .dg-tabs,.dg-weeks,.dg-source-info,.tw-tag[aria-pressed="true"],.tw-device.is-selected,.tw-env-spot.is-selected,.tw-row.is-chartable[aria-pressed="true"]) {
+  background:var(--control-well);color:var(--text)
+}
+body.tw :is(.wp-rate>div,.dg-tabs) {box-shadow:inset 0 .7px 1px rgba(10,12,16,.055);padding:.2rem;gap:2px}
+body.tw :is(button,.tw-switch,[role="button"],.tw-chip,.tw-link,.tw-m-actions a) {
+  --accent:var(--text-2);--accent-strong:var(--text);--accent-soft:var(--control-well);
+  --brand-ink:var(--text);--brand-line:var(--text-2);--brand-2:var(--text-2);
+  --brand-glow:transparent;--brand-50:var(--control-well);--brand-100:var(--control-well)
+}
+body.tw :is(.tw-button,.wp-action,.wp-more,.dg-actions .tw-button[type=submit],.dg-workflow button,.tw-button-danger,.tw-button-primary,.tw-m-actions a,.tw-chip,.tw-ask-send:enabled,.tw-assistant-fab,.zb-key-dialog button[value=ok],.wp-choose select) {
+  color:var(--text);background:var(--control-face);box-shadow:var(--control-rim);border:0;
+}
+body.tw :is(.wp-action,.dg-workflow button,.dg-actions .tw-button,.tw-m-actions a) {
+  min-height:2.34rem;border-radius:1.24rem;font-weight:530;letter-spacing:0;
+}
+body.tw :is(.tw-button,.dg-workflow button,.wp-action,.tw-chip,.wp-more,.tw-link,.tw-tab) i.ph,
+body.tw .tw-mep-button[data-state="shown"] i,
+body.tw .tw-feedback-buttons button i,
+body.tw .tw-ask-orb i {color:inherit}
+body.tw .tw-tab[aria-selected=true] {color:var(--text);font-weight:600}
+body.tw :is(.tw-seg-thumb,.tw-tab-thumb,.tw-views button[aria-pressed=true],.wp-rate button[aria-pressed=true],.dg-range button[aria-pressed=true],.dg-tabs button[aria-pressed=true],.dg-tabs label:has(:checked),.tw-tag[aria-pressed=true]) {
+  color:var(--text);background:var(--control-selected);font-weight:590;
+  box-shadow:var(--control-rim),var(--control-shadow)!important
+}
+body.tw :is(.tw-seg,.tw-segmented) button[aria-pressed=true] {color:var(--text);font-weight:580}
+body.tw :is(button,input,select,summary,textarea,a):focus-visible {outline:2px solid var(--text-2);outline-offset:2px}
+body.tw :is(input[type=range],input[type=checkbox],input[type=radio],progress) {accent-color:var(--text-2)}
+body.tw .tw-switch input:checked+span,body.tw .tw-switch.is-pending span {background:var(--control-on)}
+body.tw .tw-switch input:checked+span {box-shadow:inset 0 1px 2px rgba(0,0,0,.16)}
+body.tw #alarm-capsule.glass-thin {background:var(--glass-thin-bg);color:var(--text);box-shadow:var(--frost-hairline),var(--control-shadow)}
+body.tw #alarm-capsule .tw-alarm-dot {background:currentColor;box-shadow:none}
+body.tw #alarm-capsule.is-critical {font-weight:650}
+body.tw .tw-ask-send:disabled {background:var(--control-well);color:var(--text-3);box-shadow:none}
+body.tw .tw-ask-orb {color:var(--text);box-shadow:var(--control-rim);background:var(--control-selected)}
+body.tw .tw-ask-orb svg {fill:currentColor}
+body.tw #ai-card {background-image:none}
+body.tw #ai-card .tw-ai-value {color:var(--text);background:none;-webkit-text-fill-color:currentColor}
+body.tw .dg-workflow button b {color:var(--text-2);background:var(--control-well)}
+body.tw .dg-workflow button b.is-late {font-weight:700;text-decoration:underline;text-underline-offset:.12rem}
+body.tw .dg-tabs .pending {background:var(--control-face);color:var(--text)}
+body.tw .tw-diag button[data-pin] {color:var(--text-2)}
+body.tw .tw-diag button[data-pin][aria-pressed="true"] {background:var(--control-selected);color:var(--text)}
+body.tw .tw-diag .dg-progress progress::-webkit-progress-value {background:var(--text-2)}
+body.tw .dg-modal .di-compare button[aria-pressed=true] {background:var(--control-well)}
+body.tw .dg-dialog .dc-row :is(.dc-late,.dc-state,[data-state]) {background:var(--control-well);color:var(--text)}
+body.tw .dg-dialog .dc-late {font-weight:650}
+body.tw #ai-page button {
+  color:var(--text);background:var(--control-face);box-shadow:var(--control-rim);
+}
+body.tw #ai-page button:is(:active,[aria-pressed=true],[aria-checked=true],[aria-expanded=true],.is-active,.is-pressed) {
+  background:var(--control-selected);color:var(--text);box-shadow:var(--control-rim),var(--control-shadow)
+}
+body.tw #ai-page button i.ph {color:inherit}
+body.tw #ai-page :is(.tw-policy-options button,.tw-policy-rail [data-action="method-report"]) {
+  text-align:center;justify-content:center;text-wrap:balance;overflow-wrap:break-word;min-height:2.55rem;
+}
+body.tw #ai-page:not(.is-full) .tw-policy-options {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;align-items:stretch;
+}
+body.tw #ai-page:not(.is-full) .tw-policy-options button {width:100%;min-width:0}
+body.tw #ai-page .tw-proof-head > div {background:var(--control-well)}
+@media(max-width:710px) {
+  body.tw #ai-page:not(.is-full) .tw-policy-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.tw #ai-page:not(.is-full) .tw-policy-rail [data-action="method-report"] {max-width:5rem;white-space:normal}
+}
+@media (hover:hover) {
+  body.tw :is(.wp-action,.wp-more,.tw-button,.dg-workflow button,.tw-chip,.tw-ask-send,.tw-m-actions a):not(:disabled):hover {
+    color:var(--text);background:var(--control-selected);filter:none;box-shadow:var(--control-rim),var(--control-shadow)
+  }
+}
+body.tw .tw-history-head {display:flex;justify-content:space-between;align-items:center;gap:.65rem}
+body.tw .tw-history-head select {max-width:65%;padding:.4rem .65rem;border:0;border-radius:2rem;background:var(--control-face);box-shadow:var(--control-rim);color:var(--text);font-size:.88rem;font-weight:520}
+body.tw .tw-sheet-trend {margin-top:.55rem;height:11.5rem}
+body.tw .tw-particle-pair {display:flex;flex-wrap:wrap;gap:.35rem .65rem;align-items:baseline;margin-top:.7rem;border-radius:1rem;padding:.75rem;background:var(--control-well);font-size:.84rem;font-variant-numeric:tabular-nums}
+body.tw .tw-particle-pair span {margin-left:auto}
+body.tw .tw-particle-pair small {width:100%;color:var(--text-2);font-size:.8rem;line-height:1.52}
+/* Seats are projected onto a light worktop in both themes. Keep their
+   silhouettes independent of the application text palette. */
+body.tw .tw-marker-seat .tw-seat {color:#3b414a;filter:drop-shadow(0 .5px 1.1px rgba(255,255,255,.9))}
+body.tw .tw-marker-seat .tw-seat i.ph {color:inherit}
+body.tw .tw-marker-seat[data-state="occupied"] .tw-seat {color:white;background:#282b30;border-radius:50%;font-size:.92rem}
+body.tw .tw-marker-seat[data-state="unknown"] .tw-seat {opacity:1;background:#ffffffa8;border-radius:50%;border:1px dashed #6c7076}
+body.tw .tw-marker-seat[data-state="unknown"] .tw-seat i {display:none}
+body.tw .tw-marker-seat[data-state="unknown"] .tw-seat::after {content:"?";font-size:.83rem;font-weight:650}
+body.tw .tw-marker-seat:is(.is-hovered,.is-selected) .tw-seat {outline:1.5px solid #292d32;outline-offset:2px;border-radius:50%}
+body.tw #ai-card:not(.is-stale) .tw-ai-value .tw-num {color:var(--text);-webkit-text-fill-color:currentColor}
+body.tw .tw-diag .dg-tabs button[aria-pressed="true"]:is([data-period],[data-metric]) {background:var(--control-selected); color:var(--text)}
+body.tw .tw-diag .dg-tabs button[aria-pressed="true"].pending {background:var(--control-face)}
+body.tw[data-view=diagnostics] #reset-view {left:var(--edge);bottom:calc(var(--edge) + .32rem);transform:none}
+@media(max-width:1279px) {
+  body.tw[data-view=home]:not([data-assistant]) #reset-view {bottom:calc(var(--edge) + 7.5rem)}
+  body.tw[data-view=diagnostics] #reset-view {bottom:auto;top:calc(var(--edge) + 3rem);left:var(--edge)}
+}
+@media(max-width:760px) and (orientation:portrait){
+  body.tw[data-view=home]:not([data-assistant]) #reset-view {left:auto;right:calc(50% - min(11rem, 46vw) + .4rem);bottom:calc(var(--edge) + 7.8rem);transform:none;padding-inline:.74rem;font-size:.76rem}
+  body.tw[data-view=home]:has(#reset-view:not([hidden])) .tw-views .tw-seat-key {display:none}
+  body.tw:is([data-view=environment],[data-view=devices],[data-view=energy]) #reset-view {top:calc(var(--edge) + 6rem); bottom:auto;height:2rem}
+}
+@media(max-width:899px) and (max-height:540px){
+  body.tw #reset-view span {position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+  body.tw #reset-view {padding:.45rem;min-width:2rem;justify-content:center}
+}
+@media(max-width:1020px) {
+  :root[data-tier=narrow] body.tw[data-view="home"][data-phase="ready"]:not([data-replay]) #ask-box {display:none!important}
+}
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))) {
+  :root {--frost-panel:var(--surface);--frost-card:var(--surface)}
+}

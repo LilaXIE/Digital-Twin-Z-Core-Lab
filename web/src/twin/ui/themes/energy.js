@@ -1,14 +1,14 @@
 // Energy theme (section 5.3). Socket switches really switch lab sockets over MQTT, so every
 // switch asks for confirmation first and then shows queued → sent → applied (or the failure).
 import { t, pick, formatNumber, clockTime, dateTime } from "../../i18n.js";
-import { settings, ui, setView } from "../../state.js";
+import { settings, ui } from "../../state.js";
+import { diagnose } from "../panel.js";
 import { SITE } from "../../config/site.js";
 import { data, provider } from "../../data/store.js";
 import { deviceById } from "../../data/devices.js";
 import { loadRange } from "../../data/diagnostic-history.js";
 import { PLUG_IDS, latestPlugDemand, sampledPlugPower, todayPlugEnergy } from "../../data/plug-energy.js";
 import { socketDevices, socketInfo, totalPowerKw, silenceLimitMs } from "../../data/derived.js";
-import { sceneState } from "../../scene/index.js";
 import { lineChart, cssVar } from "../charts/timeline.js";
 import { escapeHtml, icon, term, rollNumber, closePopover } from "../dom.js";
 import { scheduleHtml } from "../energy-schedule.js";
@@ -56,7 +56,7 @@ export function mount(element) {
       <button type="button" data-part="refresh" class="tw-button tw-button-small" style="margin-top:.5rem" hidden>${icon("ph-arrows-clockwise")}${L("刷新历史", "重新整理歷史", "Refresh history")}</button>
     </section>
     <section class="tw-section"><h3>${escapeHtml(t("standbyTitle"))}<small>${escapeHtml(t("standbyWindow"))}</small></h3><div data-part="standby"></div></section>`;
-  body.querySelector('[data-part="diagnose"]').addEventListener("click", () => setView("diagnostics"));
+  body.querySelector('[data-part="diagnose"]').addEventListener("click", () => diagnose("watts"));
   body.querySelector('[data-part="refresh"]').addEventListener("click", () => { requestDemand(true); update(); });
   body.querySelectorAll("[data-range]").forEach(button => button.addEventListener("click", () => {
     demandRange = button.dataset.range;
@@ -184,10 +184,9 @@ function renderSockets() {
   const infos = devices.map((device) => ({ device, info: socketInfo(device.id) })).filter(({ info }) => info.hasData || settings.internal);
   const interactive = switchesInteractive();
   const pending = pendingSocketIds();
-  const placed = new Set(sceneState.anchors.keys());
   const rows = infos.map(({ device, info }) => `
     <div class="tw-socket${info.on === false ? " is-off" : ""}" data-socket="${device.id}">
-      <span><strong>${escapeHtml(device.id)}</strong><small>${escapeHtml(placed.has(device.id) || !settings.internal ? t("catSocket") : t("notPlaced"))}</small></span>
+      <span><strong>${escapeHtml(device.id)}</strong><small>${escapeHtml(device.sensorGuid ? t("catSocket") : t("notPlaced"))}</small></span>
       <span class="tw-socket-power">${info.power !== null ? `<span class="tw-num">${formatNumber(info.power, info.power >= 100 ? 0 : 1)}</span><span class="tw-unit">W</span>` : ""}</span>
       ${interactive ? `<label class="tw-switch${pending.has(device.id) ? " is-pending" : ""}"><input type="checkbox" role="switch" ${info.on ? "checked" : ""} ${pending.has(device.id) || info.on === null ? "disabled" : ""} aria-label="${escapeHtml(device.id)}"><span></span></label>` : socketStateHtml(info)}
     </div>`).join("");

@@ -4,7 +4,7 @@ import { intervalSavings } from "../../../../scripts/strategy/energy.mjs";
 // recommendation against existing operation, occupancy timeline, airflow history, the assumptions
 // behind the recommendation, the former AI card's control mode and supply-air setpoint, meeting
 // schedule, and the internal shadow-mode section. The card grows into this page (View Transition).
-import { t, getLang, clockTime, dateTime, locale } from "../i18n.js";
+import { t, pick, getLang, clockTime, dateTime, locale } from "../i18n.js";
 import { ui, settings, setView, on } from "../state.js";
 import { data, provider } from "../data/store.js";
 import { recommendationState } from "../data/derived.js";
@@ -28,6 +28,8 @@ const number = (value, digits = 0) => (Number.isFinite(value) ? value.toLocaleSt
 const part = (name) => page().querySelector(`[data-part="${name}"]`);
 // What the two forecast cards show; kept across re-renders.
 const view = { target: "co2", rangeHours: 24, trackLead: 60 };
+const L = (zh, traditional, en) => pick({ zh, "zh-Hant": traditional, en });
+const measuredLabel = () => data().kind === "demo" ? L("演示读数", "示範讀數", "Demo reading") : t("measured");
 
 let chromeObserver;
 function build() {
@@ -269,7 +271,7 @@ function renderReview() {
   if (chart) {
     const points = review.points.map((p) => ({ t: Date.parse(p.t), actual: p.actual, predicted: p.predicted }));
     const series = [
-      { label: t("measured"), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 25 * 60000 },
+      { label: measuredLabel(), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 25 * 60000 },
       { label: t("reviewPredicted"), color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs: 25 * 60000 },
     ];
     host.querySelector('[data-part="review-legend"]').innerHTML = legend(series);
@@ -361,29 +363,32 @@ function renderForecast() {
   const quality = entry.quality || { grade: "none" };
   const facts = quality.grade === "none" ? "" : t("fcQualityFacts", { age: quality.ageMinutes, w: windowHours, pct: Math.round((quality.completeness ?? 0) * 100), n: quality.sensors ?? 1, total: quality.sensorsTotal ?? 1 });
   const generated = t("fcGenerated", { time: clockTime(state.generatedAt), date: dayDate(Date.parse(forecast.model?.trainedAt)), from: forecast.model?.dataFrom ?? "", to: forecast.model?.dataTo ?? "" });
+  const stamp = dateTime(state.generatedAt) + " HKT";
+  const source = state.stale ? t("fcStale", { time: stamp }) : L("生成于", "產生於", "Issued") + " " + stamp;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("fcTitle"))}</h2></div>
       <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("fcRangeLabel"), "range", FORECAST_RANGES.map((hours) => [hours, t("fcRange", { h: hours })]), view.rangeHours)}</div></header>
+    <p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(source)} · ${escapeHtml(t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) }))}</p>
     <div data-part="forecast-legend"></div>
     <div class="tw-chart" data-part="forecast-chart"></div>
-    <details class="tw-table-view" data-key="quality" ${open.has("quality") ? "open" : ""}><summary>${methodsText().chartDetails}</summary><p>${escapeHtml(t("fcSub", { w: windowHours }))}</p><p class="tw-forecast-quality"><span class="tw-pill" data-level="${{ good: "good", fair: "caution", poor: "poor" }[quality.grade] || "offline"}">${escapeHtml(t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) }))}</span><span>${escapeHtml(t(`fcGradeNote_${quality.grade}`, { w: windowHours }))}${facts ? ` · ${escapeHtml(facts)}` : ""}</span></p><p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(state.stale ? `${t("fcStale", { time: dateTime(state.generatedAt) })} · ${generated}` : generated)}</p></details>
+    <details class="tw-table-view" data-key="quality" ${open.has("quality") ? "open" : ""}><summary>${methodsText().chartDetails}</summary><p>${escapeHtml(t("fcSub", { w: windowHours }))}</p><p class="tw-forecast-quality">${escapeHtml(t(`fcGradeNote_${quality.grade}`, { w: windowHours }))}${facts ? ` · ${escapeHtml(facts)}` : ""}</p><p class="tw-caption">${escapeHtml(generated)}</p></details>
     <details class="tw-table-view" data-key="points" ${open.has("points") ? "open" : ""}><summary>${escapeHtml(t("tableView"))}</summary><div class="tw-table-scroll" data-part="forecast-table"></div></details>`;
   bindSeg(host, "target", (value) => { view.target = value; });
   bindSeg(host, "range", (value) => { view.rangeHours = Number(value); });
   const { row, name } = selectedScenario();
   const s = methodsText();
-  const policyLines = view.target === "co2" && row ? [{label:name + " · " + number(row.duration) + " min",color:cssVar("--series-2"),points:row.path.map(p => ({t:p.t,v:p.ppm}))}] : [];
+  const policyLines = !state.stale && view.target === "co2" && row ? [{label:name + " · " + number(row.duration) + " min",color:cssVar("--series-2"),points:row.path.map(p => ({t:p.t,v:p.ppm}))}] : [];
   const fan = fanData(forecast, view.target, view.rangeHours);
   const forecastColor = cssVar("--series-1");
   host.querySelector('[data-part="forecast-legend"]').innerHTML = legend([
     ...policyLines,
-    { label: t("measured"), color: cssVar("--text-3") },
+    { label: measuredLabel(), color: cssVar("--text-3") },
     { label: t("fcForecast"), color: forecastColor },
     { label: t("fcBands"), color: forecastColor, area: true },
     { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true },
   ]);
   fanChart(host.querySelector('[data-part="forecast-chart"]'), {
-    label: `${t(view.target)} · ${t("fcTitle")}`, unit: entry.unit, digits: meta.digits, nowT: fan.nowT, xMin: fan.xMin, xMax: fan.xMax, minSpan: meta.minSpan, emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: t("nowLine"),
-    measured: { label: t("measured"), color: cssVar("--text-3"), points: fan.measured },
+    label: `${t(view.target)} · ${t("fcTitle")}`, unit: entry.unit, digits: meta.digits, nowT: fan.nowT, xMin: fan.xMin, xMax: fan.xMax, minSpan: meta.minSpan, emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: state.stale ? L("生成时", "產生時", "Issued") : t("nowLine"),
+    measured: { label: measuredLabel(), color: cssVar("--text-3"), points: fan.measured },
     forecast: { label: t("fcForecast"), color: forecastColor, points: fan.forecast, bandLabels: [95, 80, 50].map((p) => t("fcBand", { p })) },
     extra: [...policyLines, { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
     refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: "#e576b4" }] : [],
@@ -391,10 +396,10 @@ function renderForecast() {
   const caption = document.createElement("p");
   caption.className = "tw-caption";
   caption.textContent = name + " · " + (view.target !== "co2" ? s.sharedTarget : row ? s.peak + " " + number(row.peak,1) + " ppm · " + s.over + " " + number(row.above) + " min" : s.waiting);
-  host.querySelector('[data-key="quality"]').append(caption);
+  if (!state.stale) host.querySelector('[data-key="quality"]').append(caption);
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
   const simulatedAt = (time) => {
-    if (!row || view.target !== "co2") return [];
+    if (!policyLines.length) return [];
     return [number(row.path.find(p => p.t === Date.parse(time))?.ppm,1) || "—"];
   };
   table(host.querySelector('[data-part="forecast-table"]'), [t("fcColLead"), t("time"), `${t("fcForecast")}${unitSuffix}`, `${t("fcBand", { p: 80 })}${unitSuffix}`, t("fcColLevel"), ...(policyLines.length ? [name + " (ppm)"] : [])],
@@ -409,52 +414,69 @@ function renderAccuracy() {
   host.hidden = !current;
   part("review").hidden = Boolean(current);
   if (!current) return;
-  const { forecast, targets, entry, meta, windowHours } = current;
+  const { forecast, state, targets, entry, meta, windowHours } = current;
   const open = openKeys(host);
   const rows = accuracyRows(forecast, view.target);
-  const { row: scenario, name } = selectedScenario();
   const s = methodsText();
-  const limit = recommendationState().rec?.assumptions?.limitPpm;
-  const assessment = view.target !== "co2" ? s.sharedTarget : scenario ? s.headroom + " · " + number(limit - scenario.peak,1) + " ppm" : s.waiting;
   const weeks = forecast.model?.testWeeks;
   const backtestLabel = weeks ? t("accGroupBacktest", { weeks }) : t("accGroupBacktestPlain");
   const error = (value) => number(value, meta.errorDigits);
   const row = rows.find((item) => item.minutes === view.trackLead);
-  const scores = row?.live || row?.backtest || null;
+  // "live" is the bridge's rolling hindcast, not an archive of issued forecasts.
+  // Keep the three-day paired chart distinct from the seven-day score window.
+  const scores = row?.live ?? (row?.backtest?.samples === 0 ? null : row?.backtest);
   const lead = leadText(view.trackLead);
+  const demo = data().kind === "demo";
+  const replayLabel = demo ? L("7 天演示", "7 天示範", "7-day demo") : L("7 天历史重算", "7 天歷史重算", "7-day replay");
+  const source = !scores ? t("reviewEmpty") : row.live ? replayLabel :
+    L("7 天评分不可用", "7 天評分不可用", "7-day score unavailable") + " · " + backtestLabel;
+  const n = scores?.samples;
+  const pairs = Number.isFinite(n) ? " · " + number(n) + L(" 对样本", " 對樣本", n === 1 ? " pair" : " pairs") : "";
+  const note = demo ? L("以下采用演示数据。", "以下採用示範數據。", "The scores use demo data.") : L(
+    "每隔 30 分钟取一组历史输入，用当前模型重算预测，再与对应时刻的实测值配对。图中仅显示最后 3 天的配对样本。",
+    "每隔 30 分鐘取一組歷史輸入，用目前模型重算預測，再與對應時刻的實測值配對。圖中僅顯示最後 3 天的配對樣本。",
+    "The current model replays historical inputs at 30-minute intervals and compares each estimate with the corresponding reading. The chart covers matched pairs in the last 3 days."
+  );
+  const mae = L("平均绝对误差", "平均絕對誤差", "Mean absolute error");
   const stat = (label, value) => `<div><small>${escapeHtml(label)}</small><strong class="tw-num">${escapeHtml(value || "—")}</strong></div>`;
   const scoreCells = (score) => (score ? [error(score.mae), skillText(score.skill), percent(score.held80)] : ["", "", ""]);
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
   host.innerHTML = `<header><div><h2>${escapeHtml(t("accTitle"))}</h2></div>
       <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("accLeadLabel"), "lead", TRACK_LEADS.map((minutes) => [minutes, t("accLead", { lead: leadText(minutes) })]), view.trackLead)}</div></header>
 
-    <div class="tw-today-grid">${stat(t("accTileMae", { lead }), scores ? withUnit(scores.mae, meta.errorDigits, entry.unit) : "")}${stat(t("accTileSkill"), scores ? skillText(scores.skill) : "")}${stat(t("accTileHeld"), scores ? percent(scores.held80) : "")}</div>
+    <p class="tw-caption${state.stale ? " is-warning" : ""}" data-score-source>${escapeHtml(source + pairs)} · ${escapeHtml(t("accLead", { lead }))}${state.stale ? " · " + escapeHtml(t("fcStale", { time: dateTime(state.generatedAt) + " HKT" })) : ""}</p>
+    <div class="tw-today-grid">${stat(mae, scores ? withUnit(scores.mae, meta.errorDigits, entry.unit) : "")}${stat(t("accTileSkill"), scores ? skillText(scores.skill) : "")}${stat(t("accColHeld"), scores ? percent(scores.held80) : "")}</div>
     <div data-part="track-legend"></div>
     <div class="tw-chart" style="height:180px" data-part="track-chart"></div>
     <details class="tw-table-view" data-key="scores" ${open.has("scores") ? "open" : ""}><summary>${s.accuracyDetails}</summary>
-    <p>${escapeHtml(t("accSub", { name: t(view.target), backtest: backtestLabel }))}</p><p class="tw-caption">${escapeHtml(scores ? t(row.live ? "accTilesLive" : "accTilesBacktest", { n: number(scores.samples) }) : t("reviewEmpty"))}</p><p>${name} · ${assessment}</p><p class="tw-caption">${escapeHtml(t("accTrackNote", { lead }))}</p>
+    <p class="tw-caption">${escapeHtml(note)}</p>
     <div class="tw-table-view tw-table-scroll"><table><thead>
-      <tr><th rowspan="2">${escapeHtml(t("fcColLead"))}</th><th rowspan="2">${escapeHtml(t("accColChosen"))}</th><th colspan="3" class="is-group">${escapeHtml(backtestLabel)}</th><th colspan="3" class="is-group">${escapeHtml(t("accGroupLive"))}</th></tr>
-      <tr>${[0, 1].map(() => `<th>${escapeHtml(`${t("accColMae")}${unitSuffix}`)}</th><th>${escapeHtml(t("accColSkill"))}</th><th>${escapeHtml(t("accColHeld"))}</th>`).join("")}</tr></thead>
+      <tr><th rowspan="2">${escapeHtml(t("fcColLead"))}</th><th rowspan="2">${escapeHtml(t("accColChosen"))}</th><th colspan="3" class="is-group">${escapeHtml(backtestLabel)}</th><th colspan="3" class="is-group">${escapeHtml(replayLabel)}</th></tr>
+      <tr>${[0, 1].map(() => `<th>${escapeHtml(`MAE${unitSuffix}`)}</th><th>${escapeHtml(t("accColSkill"))}</th><th>${escapeHtml(t("accColHeld"))}</th>`).join("")}</tr></thead>
       <tbody>${rows.map((item) => `<tr><td>${escapeHtml(leadText(item.minutes))}</td><td>${escapeHtml(item.level ? t(`fcLevel_${item.level}`) : "")}</td>${[...scoreCells(item.backtest), ...scoreCells(item.live)].map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     </details><details class="tw-table-view" data-key="levels" ${open.has("levels") ? "open" : ""}><summary>${escapeHtml(t("accLevelsSummary"))}</summary>
-      <p class="tw-caption">${escapeHtml(t("accLevelsNote"))}</p>
-      <div class="tw-table-scroll"><table><thead><tr><th>${escapeHtml(`${t("fcColLead")}${unitSuffix}`)}</th>${FORECAST_LEVELS.map((level) => `<th>${escapeHtml(t(`fcLevel_${level}`))}</th>`).join("")}</tr></thead>
+      <p class="tw-caption">MAE${escapeHtml(unitSuffix)} · ${escapeHtml(t("accLevelsNote"))}</p>
+      <div class="tw-table-scroll"><table><thead><tr><th>${escapeHtml(t("fcColLead"))}</th>${FORECAST_LEVELS.map((level) => `<th>${escapeHtml(t(`fcLevel_${level}`))}</th>`).join("")}</tr></thead>
         <tbody>${rows.filter((item) => item.levels).map((item) => `<tr><td>${escapeHtml(leadText(item.minutes))}</td>${FORECAST_LEVELS.map((level) => `<td${item.level === level ? ' class="is-chosen"' : ""}>${escapeHtml(error(item.levels[level]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <ul class="tw-basis">${FORECAST_LEVELS.map((level) => `<li>${escapeHtml(t(`fcLevelNote_${level}`, { w: windowHours }))}</li>`).join("")}</ul>
     </details>`;
   bindSeg(host, "target", (value) => { view.target = value; });
   bindSeg(host, "lead", (value) => { view.trackLead = Number(value); });
-  const points = trackPoints(forecast, view.target, view.trackLead);
+  const xMax = state.generatedAt, xMin = xMax - 72 * 3600000;
+  const points = trackPoints(forecast, view.target, view.trackLead)
+    .filter(p => p.t >= xMin && p.t <= xMax && Number.isFinite(p.actual) && Number.isFinite(p.predicted));
+  const gapMs = 30 * 60000;
+  const predicted = demo ? t("accTrackPredicted", { lead }) :
+    L(`提前 ${lead}重算`, `提前 ${lead}重算`, `${lead} ahead · replay`);
   const series = [
-    { label: t("measured"), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 70 * 60000, digits: meta.digits },
-    { label: t("accTrackPredicted", { lead }), color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs: 70 * 60000, digits: meta.digits },
+    { label: L("近 3 天", "近 3 天", "3 days") + " · " + measuredLabel(), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs, digits: meta.digits },
+    { label: predicted, color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs, digits: meta.digits },
   ];
   host.querySelector('[data-part="track-legend"]').innerHTML = legend(series);
-  lineChart(host.querySelector('[data-part="track-chart"]'), { label: t("accTitle"), unit: entry.unit, series, minSpan: meta.minSpan, rightMargin: 10, emptyText: t("reviewEmpty") });
+  lineChart(host.querySelector('[data-part="track-chart"]'), { label: t("accTitle"), xMin, xMax, unit: entry.unit, series, minSpan: meta.minSpan, rightMargin: 10, emptyText: L("近 3 天无配对", "近 3 天無配對", "No pairs in 3 days") });
 }
 
-function renderForecastCards() {
+export function renderForecastCards() {
   renderForecast();
   renderAccuracy();
 }

@@ -131,7 +131,7 @@ export function createDataset(kind) {
     kind,
     localReadOnly: kind === "live" && typeof window !== "undefined" &&
       ["127.0.0.1","localhost"].includes(window.location?.hostname) &&
-      (window.location.port === "5202" || new URLSearchParams(window.location.search).get("bridgePort") === "8792"),
+      (["5202", "5204"].includes(window.location.port) || ["8792", "8794"].includes(new URLSearchParams(window.location.search).get("bridgePort"))),
     snapshots: new Map(),
     connection: { known: false, connected: false, diagnostic: "", retryAt: null },
     control: { connected: false, readOnly: false, writeProtected: false },

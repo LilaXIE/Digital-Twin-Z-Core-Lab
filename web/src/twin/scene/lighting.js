@@ -1,31 +1,81 @@
-// Base lighting: a procedural studio environment (three.js RoomEnvironment, no HDRI download),
-// one sun light with soft shadows that only recompute when the sun moves, a shadow-catcher floor,
-// a tint light for time-of-day colour, and optional ambient occlusion on the high tier.
+// Pre-filtered local reflections, one moving sun and sky/ground tint.
+// Static interior light never holds up the viewer.
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { scene, camera, getRenderer, requestRender, setCustomRender, onResize, onBeforeRender } from "./viewer.js";
-import { bakeContacts } from "./contact-shadows.js";
-import { shared } from "./materials.js";
+import { initRoomLight } from "./room-light.js";
+import { scene, camera, getRenderer, requestRender, onBeforeRender, onAfterRender } from "./viewer.js";
+import { bakeContacts, groundDarkness } from "./contact-shadows.js";
+import { enhance, shared } from "./materials.js";
+import { roomProbe } from "./room-atlas.js";
+import { mark } from "../perf.js";
 
 export const lights = {};
 const indoorBounce = new THREE.Color(0xffe1ba);
 let roomBox = null;
-let composer = null;
-let composerDpr = 1;
-let aoPass = null;
-let aoMode = "off"; // "off" | "always" | "static"
-let cameraStill = true;
+// Queue just the two expensive PBR pipelines while the BIM package is in
+// transit. Zero vertices, no rendered proxies, no network requests, no await.
+export function warmRoomPrograms() {
+  const renderer = getRenderer();
+  if (!renderer?.extensions.has("KHR_parallel_shader_compile")) return;
+  mark("shader-warm-start");
+  const stage = new THREE.Scene();
+  const sun = new THREE.DirectionalLight();
+  sun.castShadow = document.documentElement.dataset.theme !== "dark";
+  const geometry = new THREE.BufferGeometry();
+  for (const key of ["position", "normal", "uv"]) {
+    geometry.setAttribute(key, new THREE.BufferAttribute(new Float32Array(), key === "uv" ? 2 : 3));
+  }
+  const variants = [false, true].map(transparent => enhance(new THREE.MeshStandardMaterial({ transparent })));
+  stage.environment = roomProbe();
+  stage.add(sun, new THREE.HemisphereLight(), ...variants.map(material => new THREE.Mesh(geometry, material)));
+  const cleanup = () => {
+    variants.forEach(material => material.dispose());
+    geometry.dispose();
+    stage.environment.dispose();
+  };
+  try {
+    const done = renderer.compileAsync(stage, camera).then(() => mark("shader-warm-ready"), () => mark("shader-warm-skipped"));
+    mark("shader-warm-queued");
+    // Keep the cache entries alive until the real BIM materials hold them.
+    const off = onAfterRender(() => {
+      if (!lights.ground) return;
+      off();
+      void done.then(cleanup);
+    });
+  } catch {
+    cleanup();
+    mark("shader-warm-skipped");
+  }
+}
+
+// The sun map is cached between frames. Track the actual casting set too,
+// or a hidden service or sensor can leave its silhouette on the floor.
+export function trackShadowCasters(groups) {
+  const casters = [];
+  for (const group of Object.values(groups)) for (const mesh of group.children) {
+    if (!mesh.castShadow) continue;
+    const split = Array.isArray(mesh.material);
+    casters.push({
+      group, mesh, material: split ? mesh.material[0] : mesh.material,
+      fades: group === groups.mep && !split, active: undefined,
+    });
+  }
+  return () => {
+    let changed = false;
+    for (const caster of casters) {
+      const { group, mesh, material, fades } = caster;
+      if (fades) mesh.castShadow = material.opacity >= 0.5;
+      const active = group.visible && mesh.visible && material.visible && mesh.castShadow;
+      if (active !== caster.active) { caster.active = active; changed = true; }
+    }
+    return changed;
+  };
+}
 
 export function initLighting(box, result, floorY) {
   roomBox = box.clone();
   shared.uFloorLevel.value = floorY ?? box.min.y;
-  const renderer = getRenderer();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const studio = new RoomEnvironment();
-  scene.environment = pmrem.fromScene(studio, 0.045, 0.1, 100, { size: 128 }).texture;
-  studio.dispose();
-  scene.environmentIntensity = 0.62;
-  pmrem.dispose();
+  initRoomLight(result);
+  scene.environmentIntensity = 0.49;
 
   const tint = new THREE.HemisphereLight(0xf2f6ff, 0xd9d2c4, 0.35);
   scene.add(tint);
@@ -33,8 +83,8 @@ export function initLighting(box, result, floorY) {
   const sun = new THREE.DirectionalLight(0xfff3e2, 2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.011;
+  sun.shadow.bias = -0.00025;
+  sun.shadow.normalBias = 0.006;
   sun.shadow.radius = 3;
   const size = box.getSize(new THREE.Vector3());
   // Fit any solar angle with a small margin, keeping thinner furniture legs resolved.
@@ -43,7 +93,7 @@ export function initLighting(box, result, floorY) {
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
 
-  // The room sits on a surface that only shows shadows, like a model on a table.
+  // A matte presentation surface follows the underside of the room.
   const center = box.getCenter(new THREE.Vector3());
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(size.x * 4, size.z * 4), new THREE.ShadowMaterial({ color: 0x1d2633, opacity: 0.22, transparent: true, depthWrite: false }));
   ground.rotation.x = -Math.PI / 2;
@@ -51,14 +101,15 @@ export function initLighting(box, result, floorY) {
   ground.receiveShadow = true;
   ground.renderOrder = -1;
   bakeContacts(result, box, floorY, ground);
+  const changedCasters = trackShadowCasters(result.groups);
   onBeforeRender(() => {
     ground.visible = result?.groups.archi.visible !== false && !shared.uIntroActive.value;
+    if (changedCasters() && sun.castShadow) getRenderer().shadowMap.needsUpdate = true;
   });
   scene.add(ground);
 
   Object.assign(lights, { sun, tint, ground, center, size });
   setSun({ direction: new THREE.Vector3(-0.4, 0.8, 0.45).normalize(), color: 0xfff3e2, intensity: 2, softness: 0.4, shadowOpacity: 0.22 });
-  onResize((width, height) => composer?.setSize(width, height));
   return lights;
 }
 
@@ -70,24 +121,25 @@ export function setSun({ direction, color, intensity, softness = 0.4, shadowOpac
   sun.target.updateMatrixWorld();
   sun.color.set(color);
   // Reserve highlight detail on pale worktops and white diffusers in direct sun.
-  sun.intensity = 0.89 * intensity;
+  sun.intensity = 0.77 * intensity;
   sun.castShadow = castShadow && intensity > 0.05;
-  sun.shadow.radius = 2.5 + softness * 9;
+  sun.shadow.radius = 2.4 + softness * 6.5;
   ground.material.opacity = shadowOpacity;
   if (updateShadow) getRenderer().shadowMap.needsUpdate = true;
   requestRender();
 }
 
-export function setEnvironment({ intensity, tintSky, tintGround, tintIntensity, exposure }) {
+export function setEnvironment({ intensity, tintSky, tintGround, tintIntensity, exposure, groundDark = 0 }) {
   // An indoor bounce component keeps metal, dark fittings and seats readable
   // through the twilight transition. Keep the actual sun direction unchanged.
   const dusk = 1 - THREE.MathUtils.smoothstep(intensity, 0.2, 0.58);
-  scene.environmentIntensity = intensity + 0.115 * dusk;
+  groundDarkness.value = groundDark;
+  scene.environmentIntensity = 0.72 * intensity + 0.1 * dusk;
   // Mix the warm ceiling bounce into the existing hemisphere, retaining a cool
   // sky component at night without adding a bank of per-fragment point lights.
   lights.tint.color.set(tintSky).lerp(indoorBounce, 0.28 * dusk);
   lights.tint.groundColor.set(tintGround);
-  lights.tint.intensity = tintIntensity + 0.065;
+  lights.tint.intensity = tintIntensity + 0.1;
   if (exposure !== undefined) getRenderer().toneMappingExposure = exposure;
   requestRender();
 }
@@ -100,54 +152,6 @@ export function setShadowMapSize(size) {
   sun.shadow.map = null;
   getRenderer().shadowMap.needsUpdate = true;
   requestRender();
-}
-
-// Ambient occlusion (GTAO). "static" renders AO only once the camera has settled.
-export async function setAmbientOcclusion(mode) {
-  aoMode = mode;
-  if (mode === "off") { setCustomRender(null); return; }
-  if (!composer) {
-    const [{ EffectComposer }, { RenderPass }, { GTAOPass }, { OutputPass }] = await Promise.all([
-      import("three/addons/postprocessing/EffectComposer.js"), import("three/addons/postprocessing/RenderPass.js"),
-      import("three/addons/postprocessing/GTAOPass.js"), import("three/addons/postprocessing/OutputPass.js"),
-    ]);
-    const renderer = getRenderer();
-    const size = renderer.getSize(new THREE.Vector2());
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
-    composer = new EffectComposer(renderer, target);
-    composerDpr = renderer.getPixelRatio();
-    composer.setPixelRatio(composerDpr);
-    composer.setSize(size.x, size.y);
-    const renderPass = new RenderPass(scene, camera);
-    renderPass.clearAlpha = 0;
-    composer.addPass(renderPass);
-    aoPass = new GTAOPass(scene, camera, size.x, size.y);
-    aoPass.output = GTAOPass.OUTPUT.Default;
-    aoPass.blendIntensity = 0.64;
-    aoPass.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
-    aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
-    composer.addPass(aoPass);
-    composer.addPass(new OutputPass());
-  }
-  setCustomRender((renderer) => {
-    const useAo = aoMode === "always" || (aoMode === "static" && cameraStill);
-    if (useAo) {
-      // Three's EffectComposer.setPixelRatio resizes every pass, even at the
-      // same ratio. Only do this when moving between screens or quality tiers.
-      const dpr = renderer.getPixelRatio();
-      if (composerDpr !== dpr) { composerDpr = dpr; composer.setPixelRatio(dpr); }
-      composer.render();
-    } else renderer.render(scene, camera);
-  });
-}
-
-// The camera module reports motion so "static" AO can switch off while orbiting.
-let stillTimer = null;
-export function noteCameraMotion() {
-  if (aoMode !== "static") return;
-  cameraStill = false;
-  window.clearTimeout(stillTimer);
-  stillTimer = window.setTimeout(() => { cameraStill = true; requestRender(); }, 350);
 }
 
 export const roomBounds = () => roomBox;

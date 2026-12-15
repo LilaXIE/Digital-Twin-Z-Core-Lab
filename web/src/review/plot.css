@@ -9,6 +9,11 @@
 .tw-diag .diag-plot.is-compact { height: 9.25rem; }
 .tw-diag .diag-plot:focus-visible { outline: 2px solid var(--accent); outline-offset: .2rem; border-radius: .5rem; }
 .tw-diag .diag-plot .axis text { font-size: .73rem; fill: var(--text-3); }
+.tw-diag .diag-plot .diag-band { fill: var(--accent-soft); opacity: .45; }
+.tw-diag .diag-plot svg { overflow: hidden; }
+.tw-diag .diag-plot .axis .axis-title { font-size: .72rem; font-weight: 500; }
+.tw-diag .diag-plot .axis-line { color: var(--line-strong); }
+.tw-diag .diag-plot .diag-tooltip { max-width: 100%; overflow-wrap: anywhere; }
 .tw-diag .diag-plot .axis .diag-ref-label { fill: color-mix(in srgb, var(--poor) 68%, var(--text)); font-weight: 520; }
 .tw-diag .diag-plot .diag-guide line { stroke-dasharray: 3 3; stroke: var(--text-3); }
 .tw-diag .diag-plot .diag-no-records { display: grid; height: 100%; place-items: center; color: var(--text-3); font-size: var(--fs-caption); }

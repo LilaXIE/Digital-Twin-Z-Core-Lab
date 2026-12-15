@@ -581,7 +581,7 @@ export function renderMethods(root) {
     renderedContent.set(comfort, comfortHtml);
   }
   const metrics = row ? [[s.first,row.first,"L/s"], [s.peak,row.peak,"ppm"], [s.volume,row.volume,"m³"], [s.over,row.above,"min"]] : [];
-  if (valid && rec) metrics.push([t("currentCo2"),rec.co2.current,"ppm"], [rec.occupancy.measured ? t("occupancy") : t("occupancyEstimated"),rec.occupancy.current,""]);
+  if (valid && rec) metrics.push([t("initialCo2"),rec.co2.current,"ppm"], [rec.occupancy.measured ? t("occupancy") : t("occupancyEstimated"),rec.occupancy.current,""]);
   const summary = `<header><h2>${name}</h2><p>${demo ? s.demo + " · " : ""}${s.simulated} · ${stress ? s.stress : s.scenario}${row ? " · " + fmt(row.duration,0) + " min" : ""}</p></header>
     <div class="tw-ai-summary">${metrics.map(([label,val,unit]) => '<article class="tw-tile"><span>' + label + '</span><strong>' + fmt(val,unit ? 1 : 0) + ' <small>' + unit + '</small></strong></article>').join("")}</div>
     <footer class="tw-summary-actions">${!row ? "<p>" + s.waiting + "</p>" : ""}

@@ -2,8 +2,9 @@
 // rendered frame. Readout labels in the Environment and Energy themes, floor halos for the
 // environment sensors, and a person chip over each seat (occupancy sensors), which can be clicked.
 import * as THREE from "three";
-import { camera, scene, getCanvas, onBeforeRender, requestRender, getControls, startAnimation, stopAnimation } from "./viewer.js";
+import { camera, scene, getCanvas, viewInset, onBeforeRender, requestRender, getControls, startAnimation, stopAnimation } from "./viewer.js";
 
+let labelSizing;
 const markers = new Map(); // deviceId → marker
 let roomBox = null;
 const seats = new Map();
@@ -32,6 +33,15 @@ export function initMarkers({ element, floorLevel, meshes, excluded, table = nul
   occluders = meshes;
   excludedOccluders = excluded || (() => []);
   onBeforeRender(project);
+  labelSizing = new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const marker = markers.get(entry.target.parentElement.dataset.id);
+      if (!marker || !entry.contentRect.width) continue;
+      marker.w = entry.target.offsetWidth;
+      marker.h = entry.target.offsetHeight;
+    }
+    requestRender();
+  });
   let timer = null;
   getControls().addEventListener("change", () => { window.clearTimeout(timer); timer = window.setTimeout(checkOcclusion, 160); });
 }
@@ -46,6 +56,7 @@ export function addMarker(deviceId, anchor, { kind = "sensor", halo = false } = 
     : '<span class="tw-marker-dot"><span class="tw-marker-core"></span></span><span class="tw-marker-label"></span>';
   layer.appendChild(el);
   const marker = { id: deviceId, kind, anchor: anchor.clone(), el, label: el.querySelector(".tw-marker-label"), visible: true, x: 0, y: 0, onScreen: false, occluded: false, halo: null, haloTarget: 0, haloColor: new THREE.Color() };
+  if (marker.label) labelSizing.observe(marker.label);
   if (halo) {
     // The halo lies on whatever the sensor stands on: the table top, or the floor in front of a wall sensor.
     const onTable = tableBox && anchor.x > tableBox.min.x && anchor.x < tableBox.max.x && anchor.z > tableBox.min.z && anchor.z < tableBox.max.z && anchor.y > tableBox.max.y;
@@ -85,6 +96,37 @@ function project() {
     marker.y = (1 - projected.y) * 0.5 * height;
     marker.el.style.transform = `translate3d(${marker.x.toFixed(1)}px, ${marker.y.toFixed(1)}px, 0)`;
     marker.el.classList.toggle("is-offscreen", !onScreen);
+  }
+  placeLabels(width,height);
+}
+
+// Labels may move to avoid each other or a sheet. The IFC anchor never moves.
+function placeLabels(width,height) {
+  const inset = viewInset();
+  const edge = width - inset.right - 7;
+  const historical = document.body.dataset.view==="diagnostics";
+  const topSafe = historical ? (width<760 ? 51 : 57) : 8;
+  const ceiling = height - (inset.labelBottom ?? inset.bottom) - 8;
+  const placed = [];
+  // Reserve the projected seat glyphs on the tabletop, not the whole hit
+  // area. In a narrow crop, a PM label would otherwise hide several seats.
+  for (const seat of seats.values()) {
+    if (seat.visible && seat.onScreen) placed.push({x:seat.x, y:seat.y, w:14, h:15});
+  }
+  for (const marker of markers.values()) {
+    if (!marker.visible || !marker.onScreen || !marker.el.classList.contains("has-label")) continue;
+    const { x, y, label, w=86, h=24 } = marker;
+    const center = Math.max(7+w/2, Math.min(x, edge-w/2));
+    const overlaps = at => placed.some(box=>Math.abs(box.x-center)<(box.w+w)/2+5 && Math.abs(box.y-at)<(box.h+h)/2+4);
+    const above = y - h/2 - 14;
+    const below = y + h/2 + 14;
+    const steps = [above, below, above-h-5, below+h+5, above-2*h-10, below+2*h+10, above-3*h-15, below+3*h+15];
+    const low=topSafe+h/2, high=Math.max(low,ceiling-h/2);
+    const top = steps.find(v=>v>=low && v<=high && !overlaps(v)) ?? Math.max(low,Math.min(above,high));
+    const dx = Math.round(center-x);
+    const dy = Math.round(top-above);
+    label.style.transform = "translate(calc(-50% + "+dx+"px), "+dy+"px)";
+    placed.push({x:center,y:top,w,h});
   }
 }
 
@@ -126,6 +168,9 @@ export function updateMarker(id, state) {
   marker.wanted = state.wanted !== false;
   setVisible(marker, displayMode === "all" && marker.wanted);
   marker.el.dataset.status = state.status;
+  marker.el.dataset.reading = state.label?.level || "";
+  marker.el.classList.toggle("is-suspect-reading", Boolean(state.label?.suspect));
+  marker.el.classList.toggle("is-historical", Boolean(state.historical));
   marker.el.classList.toggle("has-label", Boolean(state.label));
   marker.el.classList.toggle("is-selected", Boolean(state.selected));
   marker.el.classList.toggle("is-stale", Boolean(state.stale));

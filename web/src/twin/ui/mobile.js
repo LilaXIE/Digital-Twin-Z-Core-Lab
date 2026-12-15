@@ -3,7 +3,9 @@ import { homeProjection, methodsText } from "./ventilation-methods.js";
 // the room values, the AI recommendation, the 24-hour CO₂ curve and today's summary, and does not
 // load the 3D model at all (faster on mobile data). Turning the phone sideways opens the 3D twin.
 import { t, formatNumber, clockTime, ago } from "../i18n.js";
-import { on, ui } from "../state.js";
+import { profilePicker } from "./workspace.js";
+import { on, ui, settings, emit, readHash } from "../state.js";
+import { stopReplay } from "../data/replay.js";
 import { data } from "../data/store.js";
 import { roomMetric, metricStatus, occupancyInfo, recommendationState, roomSeries, todaySummary, lastReadingAt, sensorReading, deviceState } from "../data/derived.js";
 import { deviceById } from "../data/devices.js";
@@ -56,7 +58,7 @@ function aiHtml() {
 
 // #sensor=AM103-05 (from a sensor's QR label): that sensor's readings at the top of the page.
 function sensorCard() {
-  const id = decodeURIComponent((window.location.hash.match(/sensor=([^&]+)/) || [])[1] || "");
+  const id = readHash().sensor;
   const device = deviceById(id);
   if (!device) return "";
   const rows = device.metrics.map((metric) => ({ metric, reading: sensorReading(device.id, metric.key) })).filter(({ reading }) => reading.value !== null);
@@ -75,20 +77,48 @@ function bimUrl(){
 export function renderMobile() {
   const host = document.getElementById("mobile-view");
   if (!host || host.hidden) return;
+  const livePicker=host.querySelector(".wp-choose");
+  const oldWorkspace=host.querySelector("#mobile-work");
   const last = lastReadingAt();
   const points = roomSeries(data().roomHistory, "co2").filter((p) => p.t >= Date.now() - 24 * 3600000);
-  host.innerHTML = `
+  // Retain the native profile picker and role card during incoming
+  // telemetry, especially if the phone's option chooser is still open.
+  const template=document.createElement("template");
+  template.innerHTML = `
     <header class="tw-m-head"><h1>ZB202</h1><span>${escapeHtml(data().kind === "demo" ? t("badgeDemo") : last && data().connection.connected ? `${t("live")} · ${t("updatedAgo", { ago: ago(last) })}` : t("connecting"))}</span><small>${escapeHtml(`${t("hkTime")} ${clockTime(Date.now())}`)}</small></header>
+    ${profilePicker()}
     ${sensorCard()}
+    <div id="mobile-work" hidden></div>
     <p class="tw-m-sentence">${escapeHtml(document.getElementById("sentence")?.textContent || "")}</p>
     <section class="tw-m-grid">${VALUES.map(valueTile).join("")}</section>
     <div class="tw-m-actions"><a class="tw-button" href="${escapeHtml(bimUrl())}">${icon("ph-cube")}${pick({zh:"查看 3D 孪生","zh-Hant":"查看 3D 孿生",en:"3D twin"})}</a>
     <a class="tw-button" href="#diagnostics">${icon("ph-heartbeat")}${escapeHtml(t("diagTitle"))} ${icon("ph-arrow-right")}</a></div>
-    <section class="tw-m-card"><h2>${icon("ph-sparkle")}${escapeHtml(t("aiTitle"))}</h2>${aiHtml()}<a class="tw-button tw-button-small" href="#ai">${escapeHtml(t("aiTitle"))} ${icon("ph-arrow-right")}</a></section>
+    <section class="tw-m-card" data-default-mobile><h2>${icon("ph-sparkle")}${escapeHtml(t("aiTitle"))}</h2>${aiHtml()}<a class="tw-button tw-button-small" href="#ai">${escapeHtml(t("aiTitle"))} ${icon("ph-arrow-right")}</a></section>
     ${points.length > 1 ? `<section class="tw-m-card"><h2>${icon("ph-chart-line")}CO₂ · ${escapeHtml(t("last24h"))}</h2><div class="tw-chart tw-m-chart" data-part="co2-chart"></div></section>` : ""}
-    <section class="tw-m-card">${feedbackHtml()}</section>
-    <section class="tw-m-card tw-today"><h2>${icon("ph-calendar-check")}${escapeHtml(t("todayTitle"))}</h2>${todayHtml(todaySummary())}</section>
+    <section class="tw-m-card" data-default-mobile>${feedbackHtml()}</section>
+    <section class="tw-m-card tw-today"><h2>${icon("ph-calendar-check")}${escapeHtml(t("todayTitle"))}</h2>${todayHtml(todaySummary(), { mobile: true })}</section>
     <p class="tw-m-rotate">${icon("ph-device-rotate")}${escapeHtml(t("rotateFor3d"))}</p>`;
+  const next=template.content;
+  const nextPicker=next.querySelector(".wp-choose");
+  if (livePicker && oldWorkspace && host.dataset.pickerLang===settings.lang) {
+    livePicker.querySelector("select").value=settings.role;
+    const ico=livePicker.querySelector("i");
+    if (ico) ico.className=nextPicker.querySelector("i")?.className || ico.className;
+    const before=[], after=[];
+    for (const child of Array.from(next.children)) {
+      if (child===nextPicker || child.id==="mobile-work") continue;
+      if (child.classList.contains("tw-m-head")) before.push(child);
+      else after.push(child);
+    }
+    for (const node of [...host.childNodes]) if (node!==livePicker && node!==oldWorkspace) node.remove();
+    livePicker.before(...before);
+    oldWorkspace.after(...after);
+  } else {
+    host.dataset.pickerLang=settings.lang;
+    host.replaceChildren(next);
+  }
+  host.querySelectorAll("[data-default-mobile]").forEach(item=>{ item.hidden = settings.role !== "all"; });
+  emit("mobile-drawn");
   miniChart(host.querySelector('[data-part="co2-chart"]'), points, { label: "CO₂", unit: "ppm", limit: thresholds.co2.goodBelow, xMin: Date.now() - 24 * 3600000, xMax: Date.now(), minSpan: 80 });
 }
 
@@ -96,6 +126,9 @@ export function initMobile() {
   const host = document.getElementById("mobile-view");
   const apply = () => {
     const phone = phoneQuery.matches;
+    // Portrait has no replay controls or historical clock. Cancel a pending
+    // history request as well, before displaying any readings as live.
+    if (phone) stopReplay();
     document.body.toggleAttribute("data-mobile", phone);
     document.documentElement.toggleAttribute("data-phone", phone); // fixed 16 px base (tokens.css)
     host.hidden = !phone;

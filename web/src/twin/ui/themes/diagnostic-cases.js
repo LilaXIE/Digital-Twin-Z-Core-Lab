@@ -131,6 +131,7 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
     const rows = tabs.find(([key]) => key === filter)[2];
     root.innerHTML = `
       ${hint ? `<p class="dc-flash" role="status">${glyph("check-circle")} ${esc(hint)}</p>` : ""}
+      ${!ctx ? `<p role="status">${L("暂未取得本期历史。可查看本机工单，待历史载入后重新打开即可附加复测数据。","暫未取得本期歷史。可查看本機工單，待歷史載入後重新開啟即可附加複測資料。","History unavailable. You can review local orders now. Reopen after history loads to attach retest data.")}</p>` : ""}
       <div class="dg-tabs">${tabs.map(([key,name,group]) => `<button type="button" data-filter="${key}" aria-pressed="${key===filter}">${name} · ${group.length}</button>`).join("")}</div>
       ${rows.map((item, i) => {
         const current = latest(item);
