@@ -35,7 +35,9 @@ export function applyTier(next) {
   const fourK = window.screen.width * (window.devicePixelRatio || 1) >= 3200;
   setPixelRatioCap(config.dpr, next === "low" && fourK ? 0.75 : config.scale);
   setShadowMapSize(config.shadow);
-  void setAmbientOcclusion(config.ao);
+  // The baked IFC contact layer is available on every GPU. Keep high-cost
+  // screen-space passes opt-in, so orbit and live updates remain responsive.
+  void setAmbientOcclusion(settings.quality === "auto" ? "off" : config.ao);
   setGlassQuality(config.glass);
   setOutlineMode(config.outline);
   document.documentElement.dataset.quality = next;

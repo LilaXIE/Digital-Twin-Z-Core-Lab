@@ -16,6 +16,12 @@
       const kiosk = innerWidth >= 1920 || (new URLSearchParams(location.search).get("kiosk") === "1" && innerWidth >= 1600);
       root.dataset.tier = kiosk ? "kiosk" : innerWidth < 1280 ? "narrow" : "standard";
       if (matchMedia("(orientation: portrait) and (max-width: 760px)").matches) root.dataset.phone = "";
+      if (!root.hasAttribute("data-phone") || new URLSearchParams(location.search).get("bim") === "1") {
+        const preload = document.createElement("link");
+        preload.rel = "preload"; preload.as = "fetch"; preload.crossOrigin = "anonymous";
+        preload.href = "./models/fragments/zb202.bim";
+        document.head.append(preload);
+      }
       root.dataset.touch = String(matchMedia("(pointer: coarse)").matches || matchMedia("(hover: none)").matches);
     })();
   </script>
@@ -121,6 +127,7 @@
     <button type="button" role="tab" class="tw-tab" data-view="environment"><i class="ph ph-thermometer-simple" aria-hidden="true"></i><span data-i18n="tabEnvironment">环境</span></button>
     <button type="button" role="tab" class="tw-tab" data-view="energy"><i class="ph ph-lightning" aria-hidden="true"></i><span data-i18n="tabEnergy">用电</span></button>
     <button type="button" role="tab" class="tw-tab" data-view="devices"><i class="ph ph-cpu" aria-hidden="true"></i><span data-i18n="tabDevices">设备</span></button>
+    <button type="button" role="tab" class="tw-tab" data-view="diagnostics"><i class="ph ph-heartbeat" aria-hidden="true"></i><span data-i18n="tabDiagnostics">诊断</span></button>
     <button type="button" role="tab" class="tw-tab" data-view="ai"><i class="ph ph-sparkle" aria-hidden="true"></i><span data-i18n="tabAi">AI</span></button>
   </nav>
 

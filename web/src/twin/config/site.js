@@ -1,4 +1,4 @@
-import thresholds from "./thresholds.json";
+import thresholds from "./thresholds.json" with { type: "json" };
 
 export { thresholds };
 

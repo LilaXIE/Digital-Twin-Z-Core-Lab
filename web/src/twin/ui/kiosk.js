@@ -7,7 +7,6 @@ import { SITE } from "../config/site.js";
 import { setFrameCap } from "../scene/viewer.js";
 import { startSway, stopSway, flyToView, sceneState, pick } from "../scene/index.js";
 import { ripple } from "../scene/digital-layer.js";
-import { closeAiPage } from "./ai-page.js";
 import { closePopover } from "./dom.js";
 
 const ORDER = ["home", "environment", "energy", "devices", "ai"];
@@ -29,7 +28,6 @@ function start() {
   active = true;
   step = 0;
   closePopover();
-  closeAiPage();
   select(null);
   setFrameCap(30);
   document.body.setAttribute("data-showcase", "");

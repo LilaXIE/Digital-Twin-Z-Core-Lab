@@ -2,7 +2,7 @@
 // indoor against outdoor now, both over time on one chart, how the chosen range went, where each sensor
 // sits, and finally every indoor and outdoor reading at a glance (pressing one charts it).
 import { t, formatNumber, clockTime } from "../../i18n.js";
-import { ui, settings, setFocusMetric, select, on } from "../../state.js";
+import { ui, settings, setFocusMetric, select, on, setView } from "../../state.js";
 import { data, provider } from "../../data/store.js";
 import { roomMetric, metricStatus, occupancyInfo, recommendationState, roomSeries, sensorReading, isSuspect } from "../../data/derived.js";
 import { registry } from "../../data/devices.js";
@@ -36,12 +36,12 @@ const sensorField = (key) => (key === "noise" ? "noiseLaeq" : key);
 function historyPoints(metricKey, hours) {
   const now = ui.replay ? ui.replay.stop : Date.now();
   const cutoff = now - hours * 3600000;
-  if (["co2", "temperature", "humidity"].includes(metricKey)) {
+  if (["co2", "temperature", "humidity", "pm25"].includes(metricKey)) {
     const history = data().roomHistory;
     const points = roomSeries(history, metricKey).filter((p) => p.t >= cutoff);
     if (points.length) return points;
   }
-  // PM2.5 and noise come from single sensors: use the readings received since the page opened.
+  // Fall back to the readings received since the page opened.
   const field = sensorField(metricKey);
   const merged = new Map();
   for (const id of sensorIds(metricKey)) for (const sample of data().snapshots.get(id)?.trends[field] || []) {
@@ -95,7 +95,7 @@ function ensureHistory() {
   const fresh = dataset.roomHistory && Date.now() - dataset.roomHistory.stop < 11 * 60000 && dataset.roomHistory.hours >= needed;
   if (!fresh && !dataset.roomHistoryLoading && Date.now() - requestedHistory > 20000) {
     requestedHistory = Date.now();
-    void provider().requestRoomHistory(needed, 10);
+    void provider().requestRoomHistory(needed, 20);
   }
 }
 
@@ -115,11 +115,13 @@ export function mount(element) {
       <div data-part="legend"></div>
       <div class="tw-env-stats" data-part="stats"></div>
       <p class="tw-caption" data-part="timeline-note"></p>
+      <button type="button" data-action="diagnose" class="tw-button tw-button-small">${icon("ph-heartbeat")}${t("diagTitle")}</button>
     </section>
     <section class="tw-section" data-part="spots-section"><h3>${escapeHtml(t("spotsTitle"))}<small>${escapeHtml(t("spotsHint"))}</small></h3><div class="tw-env-spots" data-part="spots"></div></section>
     <section class="tw-section"><h3>${escapeHtml(t("indoor"))}<small>${escapeHtml(t("allReadingsHint"))}</small></h3><div class="tw-rows" data-part="indoor"></div></section>
     <section class="tw-section" data-part="outdoor-section"><h3>${escapeHtml(t("outdoor"))}<small>${escapeHtml(t("outdoorSource"))}</small></h3><div class="tw-rows" data-part="outdoor"></div></section>`;
   body.querySelector('[data-action="replay"]').addEventListener("click", () => void startReplay());
+  body.querySelector('[data-action="diagnose"]').addEventListener("click", () => setView("diagnostics"));
   body.querySelector('[data-action="csv"]').addEventListener("click", () => { if (!exportRoomCsv()) toast(t("loading"), { icon: "ph-hourglass" }); });
   // Rows and sensors are redrawn with the data, so their clicks and hovers are delegated here.
   body.addEventListener("click", (event) => {

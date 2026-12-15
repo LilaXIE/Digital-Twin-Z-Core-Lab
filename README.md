@@ -4,6 +4,8 @@
 
 A digital twin for environmental monitoring in the ZB202 laboratory. The frontend displays BIM models and sensor readings, with live data supplied by a local InfluxDB bridge.
 
+**Local review with ZB202 data** · [运行诊断与验收指南](docs/local-review.md). Install dependencies, then double-click `start-review.cmd` on Windows or run `npm run review` and open [Diagnostics in the twin](http://127.0.0.1:5202/twin.html?bridgePort=8792&demo=0&lang=zh#diagnostics). The preview uses the original BIM scene and a read-only connection to the public ZB202 bridge. It requires network access for sensor history. Select a time in the chart to inspect the room, record follow-up notes, adjust screening parameters or export an offline report. Single-zone CSV import is optional. The compact mobile view includes diagnostics and a 3D option. The 7/30-day views pair equivalent sensor samples and support local work orders. After changing source Fragments or IFC material mapping, regenerate the startup package with `node scripts/compile-bim.mjs` and validate with `node scripts/compile-bim.mjs --check`. The legacy `review.html` link redirects to the twin.
+
 ## Getting started
 
 Requires Node.js 20.19+. Run these commands from the project root:
@@ -31,6 +33,7 @@ The interface follows [the UI/UX redesign plan](docs/ui-redesign-plan.md); [the 
 
 ## Commands
 
+- `npm run review` starts or reuses the loopback preview on port 5202 and read-only monitor on port 8792. No InfluxDB credentials are required for this mode.
 - `npm run dev`: start the frontend development server and local data bridge.
 - `npm run build`: build the static frontend into `dist/`.
 - `npm run serve:lan`: serve `dist/` on the local network; build first.
@@ -61,6 +64,7 @@ ZB202_DT/
 │   │   ├── fonts/                # Self-hosted Inter (Latin); Noto Sans comes from npm at build time
 │   │   └── models/               # Fragments models and the opening plan drawing
 │   ├── src/
+│   │   ├── review/               # Room-history analysis and offline reports for the twin
 │   │   ├── shared/               # Bridge URL / access key and sensor status helpers
 │   │   └── twin/
 │   │       ├── app.js            # Start-up and wiring
@@ -71,6 +75,7 @@ ZB202_DT/
 │   │       └── styles/           # Tokens, glass, motion, components, fonts
 │   ├── index.html                # Default entry point
 │   ├── twin.html                 # The digital twin
+│   ├── review.html               # Redirects to twin.html#diagnostics
 │   ├── overview.html             # Redirects to twin.html#devices
 │   ├── strategy.html             # Redirects to twin.html#ai
 │   └── device.html               # Redirect for legacy device links

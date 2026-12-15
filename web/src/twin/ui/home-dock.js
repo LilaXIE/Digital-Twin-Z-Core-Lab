@@ -89,7 +89,7 @@ function renderIndoor() {
     const metric = roomMetric(spec.key);
     if (metric.value === null) continue; // no source: no tile, never a dash
     const status = metricStatus(spec.key, metric.value);
-    tiles.push(stat({ key: spec.chart || spec.key, label: t(spec.key === "temperature" ? "tempShort" : spec.key), html: valueHtml(metric.value, spec.digits, spec.unit), level: status ? (metric.stale ? "stale" : status.level) : null, title: status ? t(status.word) : "",
+    tiles.push(stat({ key: spec.chart || spec.key, label: t(spec.key === "temperature" ? "tempShort" : spec.key), html: valueHtml(metric.value, spec.digits, spec.unit), level: status ? (metric.stale ? "stale" : status.level) : null, title: metric.stale ? t("stale") : status ? t(status.word) : "",
       sub: metric.stale ? t("stale") : "", stale: metric.stale, iconName: spec.icon }));
     if (spec.key === "humidity") {
       const occupancy = occupancyInfo();
@@ -170,7 +170,9 @@ function renderAlarmCard() {
       <div class="tw-health" data-part="health"></div>`;
     card.querySelector('[data-action="all"]').addEventListener("click", (event) => toggleAlarmPopover(event.currentTarget));
   }
-  const active = alarms().filter((alarm) => alarm.state === "active");
+  const current = alarms();
+  const active = current.filter((alarm) => alarm.state === "active");
+  const checked = current.find((alarm) => alarm.type.startsWith("pm25") && alarm.state === "acknowledged");
   card.classList.toggle("has-alarms", active.length > 0);
   card.classList.toggle("is-critical", active.some((alarm) => alarm.level === "critical"));
   // Each alarm row holds two sibling buttons (open, acknowledge) rather than a button inside a button.
@@ -183,6 +185,9 @@ function renderAlarmCard() {
         </button>
         <button type="button" class="tw-icon-button tw-ack" data-ack="${escapeHtml(alarm.id)}" aria-label="${escapeHtml(t("acknowledge"))}" title="${escapeHtml(t("acknowledge"))}">${icon("ph-check")}</button>
       </div>`).join("") + (active.length > MAX_ALARMS ? `<button type="button" class="tw-link tw-more" data-action="more">${escapeHtml(t("moreAlarms", { n: active.length - MAX_ALARMS }))}</button>` : "")
+    : checked ? `<div class="tw-alarm-row"><button type="button" class="tw-alarm-open" data-device="${escapeHtml(checked.deviceId)}">
+      ${icon(ALARM_ICON[checked.type])}<span><strong>${escapeHtml(t(ALARM_TITLE[checked.type]))}</strong>
+      <small>${escapeHtml(t("alarmAcknowledged"))} · ${escapeHtml(alarmDetail(checked))}</small></span></button></div>`
     : `<div class="tw-card-ok">${icon("ph-check-circle")}<span><strong>${escapeHtml(t("allClear"))}</strong><small>${escapeHtml(t("noOpenAlarms"))}</small></span></div>`;
   setHtml(card.querySelector('[data-part="alarms"]'), list);
   setHtml(card.querySelector('[data-part="today"]'), todayHtml(todaySummary()));
@@ -336,7 +341,12 @@ export function initHomeDock() {
     renderHomeDock();
   });
   applyDetails(storage.get(DETAILS_KEY) === "1");
-  on("data", renderHomeDock);
+  let scheduled = false;
+  on("data", () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => { scheduled=false; renderHomeDock(); });
+  });
   on("replay", renderHomeDock);
   on("replay-tick", () => { if (visible()) { renderIndoor(); renderOutdoor(); } });
   on("view", renderHomeDock);

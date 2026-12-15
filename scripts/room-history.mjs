@@ -22,7 +22,7 @@ export function buildRoomHistoryQueries({ bucket, solarBucket = bucket, solarMea
   return {
     env: `from(bucket: ${q(bucket)})
   |> ${range(start, stop)}
-  |> filter(fn: (r) => contains(value: r._measurement, set: ${set(ROOM_ENV_SENSORS)}) and r._field =~ /(?i)^(co2|temperature|relative_humidity|humidity)/)
+  |> filter(fn: (r) => contains(value: r._measurement, set: ${set(ROOM_ENV_SENSORS)}) and r._field =~ /(?i)^(co2|temperature|relative_humidity|humidity|pm2[._ -]?5[_ -]?ug[_ -]?m3$)/)
   |> aggregateWindow(every: ${stepMinutes}m, fn: mean, createEmpty: false)
   |> keep(columns: ["_time", "_value", "_measurement", "_field"])`,
     power: `from(bucket: ${q(bucket)})
@@ -51,6 +51,7 @@ function envKey(field) {
   if (compact.startsWith("co2")) return "co2";
   if (compact.startsWith("temp")) return "temperature";
   if (compact.includes("humidity")) return "humidity";
+  if (compact.replace(/[^a-z0-9]/g, "") === "pm25ugm3") return "pm25";
   return null;
 }
 

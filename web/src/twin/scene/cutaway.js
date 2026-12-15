@@ -5,7 +5,7 @@ import { camera, getControls, onBeforeRender, startAnimation, stopAnimation } fr
 
 const walls = [];
 let center = new THREE.Vector3();
-const FADED = 0.12;
+const FADED = 0.045;
 let enabled = true;
 
 export function initCutaway(wallItems, roomCenter) {
@@ -38,7 +38,7 @@ function retarget() {
   if (changed) { startAnimation("cutaway"); lastStep = performance.now(); }
 }
 
-let lastStep = 0;
+let lastStep = 0, firstFrame = true;
 function update() {
   const now = performance.now();
   const dt = Math.min(0.1, (now - lastStep) / 1000);
@@ -46,7 +46,7 @@ function update() {
   let moving = false;
   for (const wall of walls) {
     if (wall.value === wall.target) continue;
-    const speed = dt / 0.3; // 300 ms
+    const speed = firstFrame ? 1 : dt / 0.24; // 300 ms
     wall.value = wall.target < wall.value ? Math.max(wall.target, wall.value - speed) : Math.min(wall.target, wall.value + speed);
     for (const material of wall.materials) {
       // Real transparency reads cleaner than dithering at 1× resolution; walls are a single layer.
@@ -58,6 +58,7 @@ function update() {
     }
     moving = true;
   }
+  firstFrame = false;
   if (!moving) stopAnimation("cutaway");
 }
 

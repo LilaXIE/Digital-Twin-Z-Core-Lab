@@ -5,11 +5,12 @@ import { ui, on, setView } from "../state.js";
 import * as environment from "./themes/environment.js";
 import * as energy from "./themes/energy.js";
 import * as devices from "./themes/devices.js";
+import * as diagnostics from "./themes/diagnostics.js";
 import { flyToView, themeLayers, sceneState } from "../scene/index.js";
 import { setViewInset } from "../scene/viewer.js";
 import { $, growFrom, shrinkTo } from "./dom.js";
 
-const THEMES = { environment, energy, devices };
+const THEMES = { environment, energy, devices, diagnostics };
 let mounted = null;
 let mountedView = null;
 
@@ -51,10 +52,14 @@ export function updateViewInset() {
   const open = [$("#theme-panel"), $("#sensor-sheet"), ...(aiPage.classList.contains("is-full") ? [] : [aiPage])].filter((element) => !element.hidden);
   document.body.toggleAttribute("data-sheet", !$("#sensor-sheet").hidden); // the right-hand Overview cards make way
   if (!open.length) { setViewInset({}); return; }
-  const narrow = document.documentElement.dataset.tier === "narrow";
+  const narrow = ui.view === "diagnostics" && $("#sensor-sheet").hidden ? innerWidth < 900 : document.documentElement.dataset.tier === "narrow";
   const width = Math.max(...open.map((element) => element.offsetWidth));
   const height = Math.max(...open.map((element) => element.offsetHeight));
-  setViewInset(narrow ? { bottom: height } : { right: width + 16 });
+  // Plugs are close to the floor. Shift their labels clear of the sheet
+  // without losing the orientation the user chose in the 3D scene.
+  const plugs = ui.view === "diagnostics" && diagnostics.showingPlugs() && $("#sensor-sheet").hidden;
+  const extra = plugs ? Math.round(innerHeight * .12) : 0;
+  setViewInset(narrow ? { bottom: height + extra } : { right: width + 16 });
 }
 
 export function refreshTheme() { mounted?.update(); }
@@ -72,7 +77,7 @@ export function initPanel() {
   for (const sheet of [$("#theme-panel"), $("#sensor-sheet")]) {
     const head = sheet.querySelector(".tw-panel-head");
     let startY = null;
-    head.addEventListener("pointerdown", (event) => { if (document.documentElement.dataset.tier === "narrow") startY = event.clientY; });
+    head.addEventListener("pointerdown", (event) => { if (document.documentElement.dataset.tier === "narrow" && !document.body.hasAttribute("data-mobile") && !(ui.view === "diagnostics" && innerWidth >= 900)) startY = event.clientY; });
     head.addEventListener("pointerup", (event) => {
       if (startY === null) return;
       const dy = event.clientY - startY;
@@ -83,7 +88,11 @@ export function initPanel() {
   }
   new MutationObserver(updateViewInset).observe($("#sensor-sheet"), { attributes: true, attributeFilter: ["hidden", "class"] });
   window.addEventListener("resize", updateViewInset);
+  window.matchMedia("(min-width: 900px)").addEventListener("change", () => {
+    if (sceneState.ready && ui.view === "diagnostics" && !sceneState.userMoved) void flyToView(ui.view, 360);
+  });
   on("data", () => refreshTheme());
+  on("diagnosis", updateViewInset);
   let lastTick = 0;
   on("replay-tick", () => {
     // Panels follow the replay at most ~3 times a second (charts are SVG, the scene does the rest).

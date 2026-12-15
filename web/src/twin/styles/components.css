@@ -866,6 +866,8 @@ table.tw-energy th:first-child { text-align: left; color: var(--text-2); font-we
 
 /* ---------- Opening and loading ---------- */
 .tw-intro { position: fixed; z-index: 25; left: 50%; bottom: calc(var(--edge) + 1.125rem); transform: translateX(-50%); text-align: center; pointer-events: none; }
+body[data-phase="interactive"] .tw-intro { bottom: 49%; padding: 12px 18px; background: var(--glass-thick); border-radius: 20px; }
+body[data-phase="interactive"] #snapshot-btn { opacity: .38; pointer-events:none; }
 .tw-intro-status { margin: 0; font-size: 0.8125rem; color: var(--text-2); text-shadow: 0 0 0.625rem var(--sky-bottom); }
 .tw-intro-status b { font-weight: 500; color: var(--text); }
 .tw-intro-skip { margin: 0.25rem 0 0; font-size: var(--fs-caption); color: var(--text-3); }
@@ -886,7 +888,7 @@ body.ui-entering .tw-dock-right { transform: translateX(0.875rem); opacity: 0; }
 
 /* ---------- Portrait phones: the 2D page (section B7) ---------- */
 .tw-mobile { display: none; }
-body[data-mobile] > :not(.tw-mobile):not(.tw-ai-page):not(.tw-sky):not(script):not(.tw-popover):not(.tw-toast) { display: none !important; }
+body[data-mobile] > :not(.tw-mobile):not(.tw-ai-page):not(.tw-sky):not(script):not(.tw-popover):not(.tw-toast):not(.dg-dialog) { display: none !important; }
 body[data-mobile] .tw-mobile {
   display: grid; gap: 0.75rem; align-content: start; position: fixed; inset: 0; z-index: 5; overflow-y: auto;
   padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));

@@ -12,6 +12,11 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 const now = () => (ui.replay ? ui.replay.t : Date.now());
+const PARTICLE_SENSOR = "AM308-01";
+const validValue = (key, value) => Number.isFinite(value)
+  && (key !== "co2" || value > 0)
+  && (!["pm25", "pm10"].includes(key) || value >= 0)
+  && (key !== "humidity" || (value >= 0 && value <= 100));
 
 export function deviceStatus(id, dataset = data()) {
   if (dataset.faults?.has(id)) return "fault";
@@ -40,7 +45,7 @@ export function sensorReading(id, key) {
   const snapshot = dataset.snapshots.get(id);
   const value = snapshot?.values[key];
   const at = snapshot?.metricUpdatedAt[key] ?? null;
-  return { value: Number.isFinite(value) ? value : null, at, stale: isStale(at) };
+  return { value: validValue(key, value) ? value : null, at, stale: isStale(at) || at > Date.now() + 60000 };
 }
 
 // How long a device may stay silent before it counts as offline. Periodic sensors report every few
@@ -89,26 +94,25 @@ export const isSuspect = (id) => sensorHealth(id)?.state === "suspect";
 export function roomMetric(key) {
   if (ui.replay) {
     const value = ui.replay.room?.[key];
-    return { value: Number.isFinite(value) ? value : null, at: ui.replay.t, stale: !Number.isFinite(value), sources: 0, replay: true };
+    const valid = validValue(key, value);
+    return { value: valid ? value : null, at: ui.replay.t, stale: !valid, sources: 0, replay: true };
   }
-  const ids = key === "pm25" || key === "pm10" ? ["AM308-01"] : key === "noise" ? registry.devices.filter((d) => d.model === "WS302").map((d) => d.id) : SITE.envSensors;
+  const ids = key === "pm25" || key === "pm10" ? [PARTICLE_SENSOR] : key === "noise" ? registry.devices.filter((d) => d.model === "WS302").map((d) => d.id) : SITE.envSensors;
   const field = key === "noise" ? "noiseLaeq" : key;
   const readings = ids.map((id) => ({ id, ...sensorReading(id, field) })).filter((reading) => reading.value !== null);
-  if (!readings.length) return { value: null, at: null, stale: true, sources: 0 };
-  const fresh = readings.filter((reading) => !reading.stale);
-  let used = fresh.length ? fresh : readings;
-  let excluded = 0;
-  if (key === "co2") {
-    const trusted = used.filter((reading) => !isSuspect(reading.id));
-    excluded = trusted.length ? used.length - trusted.length : 0;
-    if (trusted.length) used = trusted;
-  }
-  return { value: median(used.map((reading) => reading.value)), at: Math.max(...used.map((reading) => reading.at || 0)), stale: !fresh.length, sources: used.length, excluded };
+  const dataset = data();
+  const trusted = readings.filter(({ id }) => !dataset.faults?.has(id) && (key !== "co2" || !isSuspect(id)));
+  const excluded = readings.length - trusted.length;
+  if (!trusted.length) return { value: null, at: null, stale: true, sources: 0, excluded };
+  const fresh = trusted.filter((reading) => !reading.stale);
+  const used = fresh.length ? fresh : trusted;
+  const disconnected = dataset.kind === "live" && dataset.connection.known && !dataset.connection.connected;
+  return { value: median(used.map((reading) => reading.value)), at: Math.max(...used.map((reading) => reading.at || 0)), stale: disconnected || !fresh.length, sources: used.length, excluded };
 }
 
 // Good / caution / poor, with comfort wording for temperature and humidity (section 4.5).
 export function metricStatus(key, value) {
-  if (!Number.isFinite(value)) return null;
+  if (!validValue(key, value)) return null;
   if (key === "co2") {
     const c = thresholds.co2;
     return value < c.goodBelow ? { level: "good", word: "good" } : value <= c.poorAbove ? { level: "caution", word: "caution" } : { level: "poor", word: "poor" };
@@ -214,7 +218,23 @@ export function healthSummary() {
   };
 }
 
-// Alarms derived from the latest readings (same rules as before), plus the data-service connection.
+// Always check the current dataset (not the playback cursor). Use the PM field's
+// own timestamp: an uplink with a fresh CO₂ reading cannot refresh stale PM data.
+function particleAlarm(dataset) {
+  const id = PARTICLE_SENSOR;
+  if (dataset.offline?.has(id) || dataset.faults?.has(id)) return null;
+  if (dataset.kind === "live" && !dataset.connection.connected && (dataset.connection.known || !dataset.snapshots.size)) return null;
+  const sensor = dataset.snapshots.get(id);
+  const value = sensor?.values.pm25;
+  const at = sensor?.metricUpdatedAt.pm25;
+  const issue = (type, detailKey, detailVars = {}) => ({ id: `${type}:${id}`, type, level: "warning", deviceId: id, detailKey, detailVars });
+  if (!validValue("pm25", value) || !Number.isFinite(at) || at > Date.now() + 60000) return issue("pm25-missing", "particleCheck");
+  if (isStale(at)) return issue("pm25-stale", "stale");
+  if (metricStatus("pm25", value).level !== "poor") return null;
+  return issue("pm25-high", "particleDetail", { value, limit: thresholds.pm25.poorAbove });
+}
+
+// Alarms derived from the latest readings, plus the data-service connection.
 export function alarms() {
   const dataset = data();
   const list = [];
@@ -230,17 +250,23 @@ export function alarms() {
     if (device.model === "WS523" && values.activePower > 2500) add("socket-load", "critical", device.id, "raw", { text: `${Math.round(values.activePower)} W` });
     if (device.model === "WS523" && Number.isFinite(values.voltage) && (values.voltage < 200 || values.voltage > 250)) add("socket-voltage", "warning", device.id, "raw", { text: `${values.voltage.toFixed(1)} V` });
   }
+  const particle = particleAlarm(dataset);
+  if (particle?.id !== dataset.acknowledgedParticleAlarm) dataset.acknowledgedParticleAlarm = null;
+  if (particle) list.unshift(particle);
+  list.sort((a, b) => Number(b.level === "critical") - Number(a.level === "critical"));
   if (dataset.kind === "live" && dataset.connection.known && !dataset.connection.connected) {
     // The bridge's diagnostic is English technical text: internal mode only.
     list.unshift({ id: "connection:database", type: "connection", level: "critical", deviceId: "dataService",
       ...(settings.internal ? { detailKey: "raw", detailVars: { text: dataset.connection.diagnostic } } : { detailKey: "connectionRetrying", detailVars: {} }) });
   }
-  return list.map((alarm) => ({ ...alarm, state: alarmStates[alarm.id] || "active" }));
+  return list.map((alarm) => ({ ...alarm, state: alarm.id === dataset.acknowledgedParticleAlarm ? "acknowledged" : alarmStates[alarm.id] || "active" }));
 }
 
 export const ALARM_TITLE = { door: "alarmDoor", leak: "alarmLeak", tamper: "alarmTamper", battery: "alarmBattery", "socket-load": "alarmSocketLoad",
+  "pm25-high": "particleHigh", "pm25-stale": "particleUnavailable", "pm25-missing": "particleUnavailable",
   "socket-voltage": "alarmSocketVoltage", connection: "alarmConnection", offline: "alarmOffline", fault: "statusFault" };
 export const ALARM_ICON = { door: "ph-door-open", leak: "ph-drop", tamper: "ph-shield-warning", battery: "ph-battery-warning", "socket-load": "ph-plug",
+  "pm25-high": "ph-circles-three", "pm25-stale": "ph-clock", "pm25-missing": "ph-question",
   "socket-voltage": "ph-plug", connection: "ph-plugs", offline: "ph-wifi-slash", fault: "ph-warning-circle" };
 
 // Room-level series from a room-history response: median of the environment sensors at each step.
@@ -249,6 +275,7 @@ export function roomSeries(history, key) {
   const byTime = new Map();
   for (const id of SITE.envSensors) {
     for (const [time, value] of history.sensors[id]?.[key] || []) {
+      if (!Number.isFinite(time) || !validValue(key, value)) continue;
       const entry = byTime.get(time) || [];
       entry.push(value);
       byTime.set(time, entry);
@@ -260,31 +287,38 @@ export function roomSeries(history, key) {
 const hkDayStart = (tMs) => Math.floor((tMs + 8 * 3600000) / 86400000) * 86400000 - 8 * 3600000;
 
 // Today's air quality in one place (section B2): working-hours CO₂ compliance, the times CO₂ went
-// over the limit, how complete today's data is, and the HK EPD IAQ class from the 8-hour average.
+// over the limit, completeness, and a *CO₂-only* indication for a fully observed 8-hour window.
 export function todaySummary(nowMs = Date.now()) {
   const limit = thresholds.co2.goodBelow;
   const stepMs = (data().roomHistory?.stepMinutes || 10) * 60000;
   const series = roomSeries(data().roomHistory, "co2").filter((p) => Number.isFinite(p.v) && p.t <= nowMs);
   if (!series.length) return null;
   const dayStart = hkDayStart(nowMs);
-  const today = series.filter((p) => p.t >= dayStart);
+  const windowed = data().kind === "live";
+  const today = series.map(p=>({t:p.t-(windowed?stepMs:0),v:p.v})).filter(p=>p.t>=dayStart);
   const working = today.filter((p) => isWorkingTime(p.t));
   const events = [];
   let run = null;
   for (const point of today) {
-    if (point.v > limit && run && point.t - run.end <= stepMs * 2.5) { run.end = point.t; run.peak = Math.max(run.peak, point.v); continue; }
+    if (point.v > limit && run && point.t - run.end <= stepMs) { run.end = point.t; run.peak = Math.max(run.peak, point.v); continue; }
     if (run) { events.push(run); run = null; }
     if (point.v > limit) run = { start: point.t, end: point.t, peak: point.v };
   }
   if (run) events.push(run);
   for (const event of events) event.minutes = Math.round((event.end - event.start + stepMs) / 60000);
-  const expected = Math.max(1, Math.floor((nowMs - dayStart) / stepMs));
-  const last8h = series.filter((p) => p.t >= nowMs - 8 * 3600000);
-  const average8h = last8h.length ? last8h.reduce((sum, p) => sum + p.v, 0) / last8h.length : null;
-  const iaqClass = average8h === null ? null : average8h < 800 ? "excellent" : average8h < 1000 ? "good" : "below";
+  const expected = Math.max(1, Math.floor((nowMs - dayStart) / stepMs) + (windowed ? 0 : 1));
+  const last8h = series.filter((p) => p.t > nowMs - 8 * 3600000);
+  const fullWindow = stepMs > 0 && last8h.length >= Math.ceil(8 * 3600000 / stepMs)
+    && last8h[0].t - (nowMs - 8 * 3600000) <= stepMs
+    && last8h.every((p, i) => !i || p.t - last8h[i - 1].t <= stepMs)
+    && nowMs - last8h.at(-1).t <= stepMs;
+  const average8h = fullWindow ? last8h.reduce((sum, p) => sum + p.v, 0) / last8h.length : null;
+  const iaqClass = average8h === null ? null : average8h < limit ? "excellent" : average8h <= thresholds.co2.poorAbove ? "good" : "below";
   return {
     compliance: working.length ? working.filter((p) => p.v <= limit).length / working.length : null,
     workingSamples: working.length,
+    todaySamples: today.length,
+    stepMs,
     events,
     completeness: Math.min(1, today.length / expected),
     average8h,

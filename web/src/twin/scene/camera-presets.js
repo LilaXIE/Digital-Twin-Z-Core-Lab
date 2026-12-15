@@ -4,6 +4,9 @@ import { camera, getControls, flyTo, onCameraStep, startAnimation, stopAnimation
 
 let presets = {};
 let room = null;
+let homeView = "home";
+export function chooseHomeView(next) { homeView = next; }
+export function activeHomeView() { return homeView; }
 
 // The door is on the south wall (+Z). Positions are derived from the model so they follow model changes.
 export function initPresets({ box, floorY, tableCenter, socketCenter }) {
@@ -16,7 +19,10 @@ export function initPresets({ box, floorY, tableCenter, socketCenter }) {
   presets = {
     // From the door side (south), lower than before so the meeting table, people and sensors sit in
     // the middle of the picture rather than the ducts and the ladder (section B4).
-    home: { target: new THREE.Vector3(c.x + 0.3, floorY + 1.5, c.z + 0.4), position: new THREE.Vector3(c.x - s.x * 0.75, floorY + s.y * 1.12, room.box.max.z + s.z * 1.3) },
+    home: { target: new THREE.Vector3(c.x + 0.3, floorY + 1.5, c.z + 0.4), position: new THREE.Vector3(c.x - s.x * 1.04, floorY + s.y * 1.21, room.box.max.z + s.z * 1.32) },
+    // Look along the table from the door end, beneath the service deck.
+    interior: { target: table.clone().setY(floorY + 1.24), position: new THREE.Vector3(table.x - 1.75, floorY + 2.75, room.box.max.z + 4.6) },
+    services: { target: new THREE.Vector3(c.x, floorY + s.y * .6, c.z), position: new THREE.Vector3(c.x - s.x * 1.1, floorY + s.y * 1.88, c.z + s.z * 1.04) },
     // From the door (south), below the 4 m grating, looking down across the meeting table.
     environment: { target: table.clone().setY(table.y - 0.2), position: new THREE.Vector3(table.x - 0.9, floorY + 3.1, room.box.max.z + 4.4) },
     // From the door side, below the 4 m grating and west of the ladder, looking along the west wall:
@@ -25,14 +31,25 @@ export function initPresets({ box, floorY, tableCenter, socketCenter }) {
     // High, steep view to show the ducts and terminals.
     devices: { target: new THREE.Vector3(c.x, floorY + 2.2, c.z), position: new THREE.Vector3(c.x - s.x * 0.45, floorY + s.y * 2.05, c.z + s.z * 0.55) },
   };
+  // A bottom sheet leaves less room for device readouts than a side panel.
+  // Move the eye back along the original view direction, keeping the IFC target.
+  const { target, position } = presets.home;
+  presets.diagnosticSheet = { target, position: target.clone().lerp(position, 1.31) };
   presets.ai = presets.home; // the AI drawer insets the view instead (ui/panel.js updateViewInset)
   const controls = getControls();
   controls.minDistance = 1.2;
-  controls.maxDistance = s.length() * 2.6;
+  controls.maxDistance = s.length() * (innerWidth < 760 ? 4 : 2.6);
   return presets;
 }
 
-export const presetFor = (view) => presets[view] || presets.home;
+export function presetFor(view) {
+  if (view === "diagnostics" && innerWidth < 900) return presets.diagnosticSheet;
+  const selected = view === "home" ? homeView : view;
+  const base = presets[selected] || presets.home;
+  if (innerWidth >= 760 || innerWidth >= innerHeight) return base;
+  const scale = Math.min(2.1, Math.max(1.14, .89 * innerHeight / innerWidth));
+  return { target: base.target, position: base.target.clone().lerp(base.position, scale) };
+}
 
 export function flyToView(view, duration = 1000) {
   const preset = presetFor(view);

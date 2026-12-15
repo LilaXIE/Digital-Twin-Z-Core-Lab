@@ -85,6 +85,7 @@ function detectNew() {
   const current = alarms().filter((alarm) => alarm.state === "active" && alarm.type !== "connection");
   // Alarms present when the page opens are not "new"; only later arrivals drop a banner.
   const fresh = primed ? current.filter((alarm) => !seen.has(alarm.id)) : [];
+  seen.clear(); // re-arm the banner after a condition clears
   current.forEach((alarm) => seen.add(alarm.id));
   if (fresh.length) showBanner(fresh[0]);
 }
@@ -104,6 +105,7 @@ export function initAlarms() {
     if (event?.kind === "telemetry" || event?.kind === "fault" || event?.kind === "alarms" || event?.kind === "dataset") {
       if (event.kind === "dataset") { seen.clear(); primed = false; }
       detectNew();
+      if (event.kind === "dataset") primed = true;
       if (!document.getElementById("alarm-popover").hidden) renderPopover();
     }
   });

@@ -8,6 +8,7 @@ import { roomSeries, todaySummary, healthSummary } from "../data/derived.js";
 import { SITE } from "../config/site.js";
 import { escapeHtml, icon, openAsPopover, closePopover } from "./dom.js";
 import { pick } from "../i18n.js";
+import { savingsEvidence } from "./savings-evidence.js";
 
 const iso = (ms) => new Date(ms + 8 * 3600000).toISOString().slice(0, 16).replace("T", " ");
 
@@ -33,16 +34,19 @@ export function exportRoomCsv() {
   const value = (id, key, time) => history.sensors[id]?.[key]?.find(([t0]) => t0 === time)?.[1] ?? "";
   const header = [t("csvTime"), `${t("co2")} (ppm)`, `${t("temperature")} (°C)`, `${t("humidity")} (%)`, ...SITE.envSensors.map((id) => `${id} CO₂ (ppm)`)];
   const rows = times.map((time) => [iso(time), Math.round(room.co2.get(time) ?? NaN) || "", room.temperature.get(time)?.toFixed(1) ?? "", room.humidity.get(time)?.toFixed(0) ?? "", ...SITE.envSensors.map((id) => value(id, "co2", time))]);
-  downloadCsv(`ZB202-room-${stamp()}.csv`, header, rows);
+  const demo = data().kind === "demo";
+  if (demo) header[0] = `${t("badgeDemo")} · ${header[0]}`;
+  downloadCsv(`ZB202-${demo ? "demo-" : ""}room-${stamp()}.csv`, header, rows);
   return true;
 }
 
-// Hourly baseline and recommended energy behind the savings proof.
+// Keep the estimate and source labels when a row leaves the dashboard.
 export function exportSavingsCsv() {
-  const hours = data().aiReview?.savings?.hours;
-  if (!hours?.length) return false;
-  downloadCsv(`ZB202-savings-${stamp()}.csv`, [t("csvTime"), `${t("baselineSeries")} (kWh)`, `${t("recommendedSeries")} (kWh)`, `${t("savedElectric")} (kWh)`],
-    hours.map((h) => [iso(Date.parse(h.t)), h.baselineKwh, h.recommendedKwh, Math.round((h.baselineKwh - h.recommendedKwh) * 10000) / 10000]));
+  const { hours, schedule, disclaimer } = savingsEvidence(data());
+  if (!hours.length) return false;
+  const source = [schedule, disclaimer].filter(Boolean).join(" · ");
+  downloadCsv(`ZB202-${data().kind === "demo" ? "demo-" : ""}estimated-savings-${stamp()}.csv`, [t("csvTime"), `${t("baselineSeries")} (kWh)`, `${t("recommendedSeries")} (kWh)`, `${t("savedElectric")} (kWh)`, t("proofSource")],
+    hours.map((h) => [iso(Date.parse(h.t)), h.baselineKwh, h.recommendedKwh, Math.round((h.baselineKwh - h.recommendedKwh) * 10000) / 10000, source]));
   return true;
 }
 
@@ -98,8 +102,10 @@ export async function printWeeklyReport() {
   if (!dataset.standby) provider().requestStandbyReport?.();
   if (!dataset.deviceHealth) provider().requestDeviceHealth?.();
   await waitFor(() => data().aiReview && data().standby && data().deviceHealth);
+  if (data() !== dataset) return; // A mode switch invalidates an in-flight report.
   const summary = todaySummary();
   const savings = data().aiReview?.savings;
+  const evidence = savingsEvidence(dataset);
   const forecast = data().aiReview?.forecast;
   const standby = data().standby;
   const health = data().deviceHealth;
@@ -107,16 +113,19 @@ export async function printWeeklyReport() {
   const row = (label, value) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`;
   const issues = Object.entries(health?.devices || {}).filter(([, item]) => item.completeness !== null && item.completeness < 95).map(([id]) => id);
   const html = `<article class="tw-print-report">
-    <header><h1>${escapeHtml(t("reportTitle"))}</h1><p>${escapeHtml(t("reportFor", { from: savings ? dateTime(Date.parse(savings.from)) : "", to: dateTime(Date.now()) }))}</p></header>
+    <header><h1>${escapeHtml(t("reportTitle"))}${dataset.kind === "demo" ? " · " + escapeHtml(t("badgeDemo")) : ""}</h1><p>${escapeHtml(evidence.period)}</p></header>
     <h2>${escapeHtml(t("todayTitle"))}</h2><table>
-      ${summary ? row(t("iaqBasisShort"), `${Math.round(summary.average8h)} ppm · ${t({ excellent: "iaqExcellent", good: "iaqGood", below: "iaqBelow" }[summary.iaqClass])}`) : ""}
+      ${row(t("iaqBasisShort"), summary?.iaqClass && Number.isFinite(summary.average8h) ? `${Math.round(summary.average8h)} ppm · ${t({ excellent: "iaqExcellent", good: "iaqGood", below: "iaqBelow" }[summary.iaqClass])}` : t("noData"))}
       ${summary ? row(t("todayCompliance"), summary.compliance === null ? t("todayNoWorkingData") : `${Math.round(summary.compliance * 100)}%`) : ""}
-      ${summary ? row(t("todayExceed"), `${summary.events.length}${summary.events.length ? ` (${summary.events.map((e) => `${clockTime(e.start)} · ${Math.round(e.peak)} ppm`).join("; ")})` : ""}`) : ""}
+      ${summary?.todaySamples ? row(t("todayExceed"), `${summary.events.length}${summary.events.length ? ` (${summary.events.map((e) => `${clockTime(e.start)} · ${Math.round(e.peak)} ppm`).join("; ")})` : ""}`) : ""}
     </table>
-    <h2>${escapeHtml(t("energySaved"))}</h2><table>
-      ${savings?.totals ? row(t("proofSaved", { d: savings.days.length || 7 }), `${formatNumber(savings.totals.savedKwh, 1)} kWh`) : ""}
-      ${savings?.totals ? row(t("proofShare"), `${savings.totals.savedSharePct ?? ""}%`) : ""}
-      ${savings?.totals ? row(t("proofCarbon"), `${formatNumber(savings.totals.savedKwh * SITE.carbonKgPerKwh, 1)} kg CO₂e`) : ""}
+    <h2>${escapeHtml(t("energySaved"))}</h2>
+    <p>${escapeHtml([evidence.schedule, evidence.disclaimer].filter(Boolean).join(" · "))}</p>
+    <table>
+      ${evidence.available ? row(t("proofSaved", { d: evidence.days }), `${formatNumber(savings.totals.savedKwh, 1)} kWh`) : row(t("savedElectric"), t("noData"))}
+      ${evidence.share !== null ? row(t("proofShare"), `${evidence.share}%`) : ""}
+      ${evidence.available ? row(t("proofCarbon"), `${formatNumber(savings.totals.savedKwh * SITE.carbonKgPerKwh, 1)} kg CO₂e`) : ""}
+      ${evidence.range ? row(evidence.sensitivity || t("savedElectric"), evidence.range) : ""}
       ${forecast ? row(t("reviewMae60"), forecast.mae60 === null ? "" : `${forecast.mae60} ppm (n=${forecast.samples60})`) : ""}
     </table>
     <h2>${escapeHtml(t("standbyTitle"))}</h2><table>

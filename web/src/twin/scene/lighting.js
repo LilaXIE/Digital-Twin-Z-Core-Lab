@@ -3,20 +3,27 @@
 // a tint light for time-of-day colour, and optional ambient occlusion on the high tier.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { scene, camera, getRenderer, requestRender, setCustomRender, onResize } from "./viewer.js";
+import { scene, camera, getRenderer, requestRender, setCustomRender, onResize, onBeforeRender } from "./viewer.js";
+import { bakeContacts } from "./contact-shadows.js";
+import { shared } from "./materials.js";
 
 export const lights = {};
+const indoorBounce = new THREE.Color(0xffe1ba);
 let roomBox = null;
 let composer = null;
+let composerDpr = 1;
 let aoPass = null;
 let aoMode = "off"; // "off" | "always" | "static"
 let cameraStill = true;
 
-export function initLighting(box) {
+export function initLighting(box, result, floorY) {
   roomBox = box.clone();
+  shared.uFloorLevel.value = floorY ?? box.min.y;
   const renderer = getRenderer();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const studio = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(studio, 0.045, 0.1, 100, { size: 128 }).texture;
+  studio.dispose();
   scene.environmentIntensity = 0.62;
   pmrem.dispose();
 
@@ -27,10 +34,11 @@ export function initLighting(box) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
+  sun.shadow.normalBias = 0.011;
   sun.shadow.radius = 3;
   const size = box.getSize(new THREE.Vector3());
-  const extent = Math.max(size.x, size.z) * 0.95;
+  // Fit any solar angle with a small margin, keeping thinner furniture legs resolved.
+  const extent = size.length() * 0.54;
   Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 0.5, far: Math.max(size.x, size.y, size.z) * 4 });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
@@ -42,6 +50,10 @@ export function initLighting(box) {
   ground.position.set(center.x, box.min.y - 0.002, center.z);
   ground.receiveShadow = true;
   ground.renderOrder = -1;
+  bakeContacts(result, box, floorY, ground);
+  onBeforeRender(() => {
+    ground.visible = result?.groups.archi.visible !== false && !shared.uIntroActive.value;
+  });
   scene.add(ground);
 
   Object.assign(lights, { sun, tint, ground, center, size });
@@ -57,19 +69,25 @@ export function setSun({ direction, color, intensity, softness = 0.4, shadowOpac
   sun.target.position.copy(center);
   sun.target.updateMatrixWorld();
   sun.color.set(color);
-  sun.intensity = intensity;
+  // Reserve highlight detail on pale worktops and white diffusers in direct sun.
+  sun.intensity = 0.89 * intensity;
   sun.castShadow = castShadow && intensity > 0.05;
-  sun.shadow.radius = 1.5 + softness * 9;
+  sun.shadow.radius = 2.5 + softness * 9;
   ground.material.opacity = shadowOpacity;
   if (updateShadow) getRenderer().shadowMap.needsUpdate = true;
   requestRender();
 }
 
 export function setEnvironment({ intensity, tintSky, tintGround, tintIntensity, exposure }) {
-  scene.environmentIntensity = intensity;
-  lights.tint.color.set(tintSky);
+  // An indoor bounce component keeps metal, dark fittings and seats readable
+  // through the twilight transition. Keep the actual sun direction unchanged.
+  const dusk = 1 - THREE.MathUtils.smoothstep(intensity, 0.2, 0.58);
+  scene.environmentIntensity = intensity + 0.115 * dusk;
+  // Mix the warm ceiling bounce into the existing hemisphere, retaining a cool
+  // sky component at night without adding a bank of per-fragment point lights.
+  lights.tint.color.set(tintSky).lerp(indoorBounce, 0.28 * dusk);
   lights.tint.groundColor.set(tintGround);
-  lights.tint.intensity = tintIntensity;
+  lights.tint.intensity = tintIntensity + 0.065;
   if (exposure !== undefined) getRenderer().toneMappingExposure = exposure;
   requestRender();
 }
@@ -97,14 +115,15 @@ export async function setAmbientOcclusion(mode) {
     const size = renderer.getSize(new THREE.Vector2());
     const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     composer = new EffectComposer(renderer, target);
-    composer.setPixelRatio(renderer.getPixelRatio());
+    composerDpr = renderer.getPixelRatio();
+    composer.setPixelRatio(composerDpr);
     composer.setSize(size.x, size.y);
     const renderPass = new RenderPass(scene, camera);
     renderPass.clearAlpha = 0;
     composer.addPass(renderPass);
     aoPass = new GTAOPass(scene, camera, size.x, size.y);
     aoPass.output = GTAOPass.OUTPUT.Default;
-    aoPass.blendIntensity = 0.85;
+    aoPass.blendIntensity = 0.64;
     aoPass.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
     aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     composer.addPass(aoPass);
@@ -113,7 +132,10 @@ export async function setAmbientOcclusion(mode) {
   setCustomRender((renderer) => {
     const useAo = aoMode === "always" || (aoMode === "static" && cameraStill);
     if (useAo) {
-      composer.setPixelRatio(renderer.getPixelRatio());
+      // Three's EffectComposer.setPixelRatio resizes every pass, even at the
+      // same ratio. Only do this when moving between screens or quality tiers.
+      const dpr = renderer.getPixelRatio();
+      if (composerDpr !== dpr) { composerDpr = dpr; composer.setPixelRatio(dpr); }
       composer.render();
     } else renderer.render(scene, camera);
   });

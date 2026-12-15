@@ -1,0 +1,29 @@
+.tw-diag .diag-plot.tw-chart {
+  position: relative;
+  min-width: 0;
+  height: 11rem;
+  isolation: isolate;
+  font-variant-numeric: tabular-nums;
+  cursor: crosshair;
+}
+.tw-diag .diag-plot.is-compact { height: 9.25rem; }
+.tw-diag .diag-plot:focus-visible { outline: 2px solid var(--accent); outline-offset: .2rem; border-radius: .5rem; }
+.tw-diag .diag-plot .axis text { font-size: .73rem; fill: var(--text-3); }
+.tw-diag .diag-plot .axis .diag-ref-label { fill: color-mix(in srgb, var(--poor) 68%, var(--text)); font-weight: 520; }
+.tw-diag .diag-plot .diag-guide line { stroke-dasharray: 3 3; stroke: var(--text-3); }
+.tw-diag .diag-plot .diag-no-records { display: grid; height: 100%; place-items: center; color: var(--text-3); font-size: var(--fs-caption); }
+.tw-diag .diag-plot .diag-tooltip {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  top: 1.3rem;
+  padding: .5rem .75rem;
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+  border-radius: .875rem;
+  color: var(--text);
+  background: var(--glass-full-bg);
+  box-shadow: var(--glass-inner), var(--elev-2);
+}
+.tw-diag .diag-plot .diag-tooltip time { color: var(--text-3); }
+.tw-diag .diag-plot .diag-tooltip b { display: block; font-size: .87rem; font-weight: 600; }

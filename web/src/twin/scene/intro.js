@@ -6,8 +6,11 @@ import * as THREE from "three";
 import { scene, camera, getControls, startAnimation, stopAnimation, requestRender, flyTo } from "./viewer.js";
 import { shared } from "./materials.js";
 import { setDigitalIntro } from "./digital-layer.js";
-import { storage, reducedMotion } from "../state.js";
+import { storage, reducedMotion, queryParams } from "../state.js";
 
+// Keep the presentation sequence available for guided demos. Operators can
+// open any page immediately and still get the floor outline on sensor sheets.
+export const presentation = queryParams.get("intro") === "1" && !reducedMotion();
 const SEEN_KEY = "zb202-intro-seen";
 let plan = null;
 let planGroup = null;
@@ -24,13 +27,14 @@ const colors = { grid: 0x9fb2c8, wall: 0x2f6fd6, column: 0x2f6fd6, door: 0x5a8fe
 export async function startPlan(layer) {
   labelLayer = layer;
   try {
-    const response = await fetch("./models/plan-lines.json");
+    const response = await fetch("./models/plan-lines.json", { signal: AbortSignal.timeout(2500) });
     if (!response.ok) throw new Error(String(response.status));
     plan = await response.json();
   } catch {
     plan = null;
     return null;
   }
+  if (!presentation) return plan;
   const positions = [];
   const vertexColors = [];
   const y = plan.floorY + 0.004;
@@ -108,9 +112,10 @@ export function failPlan() {
 // Align the drawing (web-ifc space) to the loaded model (Fragments space) by bounding box,
 // moving the camera with it so nothing jumps.
 export function alignPlan(archiBox) {
-  if (!planGroup || !plan) return;
+  if (!plan) return;
   const offset = archiBox.min.clone().sub(new THREE.Vector3(...plan.modelBox.min));
   planOffset = { x: offset.x, z: offset.z };
+  if (!planGroup) return;
   planGroup.position.copy(offset);
   planGroup.updateMatrixWorld(true);
   camera.position.add(offset);
@@ -132,7 +137,7 @@ export async function playIntro({ box, floorY, home, onUi, onMarkers }) {
   progressTarget = 1;
   const firstVisit = storage.get(SEEN_KEY) !== "1";
   storage.set(SEEN_KEY, "1");
-  const reduced = reducedMotion();
+  const reduced = !presentation || reducedMotion();
   const top = box.max.y + 0.1;
   const center = box.getCenter(new THREE.Vector3());
   const maxRadius = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) * 0.6;

@@ -4,6 +4,7 @@ import { createDataset, registry, snapshotFor, deviceStatusFromValues } from "./
 import { emit } from "../state.js";
 import { SITE } from "../config/site.js";
 import { t as translate, clockTime } from "../i18n.js";
+import { demoSavings } from "./demo-savings.js";
 
 const HOUR = 3600000;
 const OFFLINE = ["VS341-03", "AM103-05"];
@@ -60,7 +61,7 @@ function demoRecommendation(dataset, t) {
     meeting: { id: "demo", title: "Group meeting", start: iso(t + 35 * 60000), end: iso(t + 95 * 60000), people: 8 },
     reasonCode: { code: "meeting-upcoming", params: { title: "", people: 8, at: iso(t + 35 * 60000), raised: true } },
     reason: `${clockTime(t + 35 * 60000)} 组会预计 8 人，提前加大新风`, reasonEn: `Group meeting at ${clockTime(t + 35 * 60000)} with 8 expected; increasing outdoor air in advance`,
-    energy: { savedTodayM3: 386, savedTodayKwhCooling: 2.9, savedTodayKwhElectric: 0.64, savedWeekM3: 2240, savedWeekKwhCooling: 16.8, savedWeekKwhElectric: 3.73, outdoorSource: "hko-kings-park", plantCop: 4.5 },
+    energy: demoSavings(t, peopleAt).energy,
     controlMode: dataset.demoControlMode || "L1", calendar: dataset.meetings,
     internal: { shadow: { commandPct: damper, ppm: Math.round(room - 6), steps: 1440, shadowExceedances: 0, guardActivations: 1 }, occupancySource: "vs341",
       forecastAccuracy: { rmse30: 19, samples30: 480, rmse60: 31, samples60: 466 }, l2Available: false, calibratedAt: iso(t - 6 * 24 * HOUR) },
@@ -172,6 +173,7 @@ function roomHistory(dataset, hours, stepMinutes) {
       series.co2.push([t, Math.round(co2At(t, index))]);
       series.temperature.push([t, +tempAt(t, index).toFixed(2)]);
       series.humidity.push([t, +humAt(t, index).toFixed(2)]);
+      if (id === "AM308-01") (series.pm25 ||= []).push([t, +(9 + wave(t, 9 * HOUR, 2)).toFixed(1)]);
     });
     for (const id of Object.keys(SOCKET_POWER)) (sockets[id] ||= []).push([t, +(SOCKET_POWER[id] * (0.85 + 0.15 * Math.sin(t / 3e6 + id.length)) * (peopleAt(t) ? 1 : 0.35)).toFixed(1)]);
     solar.push([t, solarAt(t)]);
@@ -280,22 +282,14 @@ demoFactory.api = {
     const dataset = currentDemo();
     if (!dataset) return;
     const now = Date.now();
-    const hours = [];
+    const { savings } = demoSavings(dataset.recommendationAt, peopleAt);
     const points = [];
-    for (let t = Math.floor((now - 7 * 24 * HOUR) / HOUR) * HOUR; t < now; t += HOUR) {
-      const h = hkHour(t);
-      const day = new Date(t + 8 * HOUR).getUTCDay();
-      if (day >= 1 && day <= 5 && h >= 8 && h < 18) hours.push({ t: new Date(t).toISOString(), baselineKwh: 0.21, recommendedKwh: peopleAt(t) ? 0.16 : 0.06 });
-    }
     for (let t = now - 24 * HOUR; t < now; t += 600000) {
       const actual = Math.round(co2At(t, 0));
       points.push({ t: new Date(t).toISOString(), actual, predicted: Math.round(actual + 14 * Math.sin(t / 4e6)) });
     }
-    const baselineKwh = hours.reduce((s, h) => s + h.baselineKwh, 0);
-    const recommendedKwh = hours.reduce((s, h) => s + h.recommendedKwh, 0);
-    const savedKwh = baselineKwh - recommendedKwh;
     dataset.aiReview = {
-      savings: { hours, days: [], totals: { baselineKwh, recommendedKwh, savedKwh, savedSharePct: Math.round(savedKwh / baselineKwh * 1000) / 10, savedKwhLow: savedKwh * 0.62, savedKwhHigh: savedKwh * 1.6 }, assumptions: { plantCop: 4.5, baselineDamperPct: 30, airflowShare: 0.25, copDelta: 1 } },
+      savings,
       forecast: { hours: 24, points, mae30: 9, mae60: 11, bias60: 2, samples30: 144, samples60: 138 },
     };
     emit("data", { kind: "ai-review" });

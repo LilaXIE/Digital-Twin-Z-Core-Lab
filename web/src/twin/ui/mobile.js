@@ -1,6 +1,6 @@
 import { homeProjection, methodsText } from "./ventilation-methods.js";
 // Portrait phones (section B7): a plain 2D page instead of "please rotate". It shows the status line,
-// the four room values, the AI recommendation, the 24-hour CO₂ curve and today's summary, and does not
+// the room values, the AI recommendation, the 24-hour CO₂ curve and today's summary, and does not
 // load the 3D model at all (faster on mobile data). Turning the phone sideways opens the 3D twin.
 import { t, formatNumber, clockTime, ago } from "../i18n.js";
 import { on, ui } from "../state.js";
@@ -15,13 +15,16 @@ import { ahuOff, dayTime, reasonText } from "./ai-text.js";
 import { feedbackHtml, todayHtml } from "./today.js";
 import { escapeHtml, icon } from "./dom.js";
 
-export const phoneQuery = window.matchMedia("(orientation: portrait) and (max-width: 760px)");
+const immersive = new URLSearchParams(location.search).get("bim") === "1";
+export const phoneQuery = window.matchMedia(immersive ? "not all" : "(orientation: portrait) and (max-width: 760px)");
 
 const VALUES = [
   { key: "co2", unit: "ppm", digits: 0, icon: "ph-atom" },
   { key: "temperature", unit: "°C", digits: 1, icon: "ph-thermometer-simple" },
   { key: "humidity", unit: "%", digits: 0, icon: "ph-drop" },
   { key: "occupancy", unit: "", digits: 0, icon: "ph-users-three" },
+  { key: "pm25", unit: "µg/m³", digits: 0, icon: "ph-circles-three" },
+  { key: "pm10", unit: "µg/m³", digits: 0, icon: "ph-circles-four" },
 ];
 
 function valueTile(spec) {
@@ -31,12 +34,12 @@ function valueTile(spec) {
     return `<div class="tw-m-tile">${icon(spec.icon)}<small>${escapeHtml(t(info.measured ? "occupancy" : "occupancyEstimated"))}</small><strong class="tw-num">${formatNumber(info.count, 0)}</strong></div>`;
   }
   const metric = roomMetric(spec.key);
-  if (metric.value === null) return "";
+  if (metric.value === null) return spec.key === "pm25" ? `<div class="tw-m-tile is-stale">${icon(spec.icon)}<small>${escapeHtml(t("particleUnavailable"))}</small></div>` : "";
   const status = metricStatus(spec.key, metric.value);
   const level = metric.stale ? "offline" : status?.level || "good";
   return `<div class="tw-m-tile${metric.stale ? " is-stale" : ""}">${icon(spec.icon)}<small>${escapeHtml(t(spec.key))}</small>
     <strong><span class="tw-num">${formatNumber(metric.value, spec.digits)}</span><span class="tw-unit">${spec.unit}</span></strong>
-    <span class="tw-m-status"><i class="tw-dot" data-level="${level}"></i>${escapeHtml(metric.stale ? t("stale") : status ? t(status.word) : "")}</span></div>`;
+    ${status || metric.stale ? `<span class="tw-m-status"><i class="tw-dot" data-level="${level}"></i>${escapeHtml(metric.stale ? t("stale") : t(status.word))}</span>` : ""}</div>`;
 }
 
 function aiHtml() {
@@ -64,16 +67,23 @@ function sensorCard() {
     <div class="tw-m-grid">${rows.map(({ metric, reading }) => `<div class="tw-m-tile${reading.stale ? " is-stale" : ""}">${icon(metric.icon)}<small>${escapeHtml(metricLabel(metric))}</small><strong>${valueHtml(metric, reading.value)}</strong></div>`).join("")}</div></section>`;
 }
 
+function bimUrl(){
+  const url=new URL(location.href);
+  url.searchParams.set("bim","1");
+  return url.href;
+}
 export function renderMobile() {
   const host = document.getElementById("mobile-view");
   if (!host || host.hidden) return;
   const last = lastReadingAt();
   const points = roomSeries(data().roomHistory, "co2").filter((p) => p.t >= Date.now() - 24 * 3600000);
   host.innerHTML = `
-    <header class="tw-m-head"><h1>ZB202</h1><span>${escapeHtml(last ? `${t("live")} · ${t("updatedAgo", { ago: ago(last) })}` : t("connecting"))}</span><small>${escapeHtml(`${t("hkTime")} ${clockTime(Date.now())}`)}</small></header>
+    <header class="tw-m-head"><h1>ZB202</h1><span>${escapeHtml(data().kind === "demo" ? t("badgeDemo") : last && data().connection.connected ? `${t("live")} · ${t("updatedAgo", { ago: ago(last) })}` : t("connecting"))}</span><small>${escapeHtml(`${t("hkTime")} ${clockTime(Date.now())}`)}</small></header>
     ${sensorCard()}
     <p class="tw-m-sentence">${escapeHtml(document.getElementById("sentence")?.textContent || "")}</p>
     <section class="tw-m-grid">${VALUES.map(valueTile).join("")}</section>
+    <div class="tw-m-actions"><a class="tw-button" href="${escapeHtml(bimUrl())}">${icon("ph-cube")}${pick({zh:"查看 3D 孪生","zh-Hant":"查看 3D 孿生",en:"3D twin"})}</a>
+    <a class="tw-button" href="#diagnostics">${icon("ph-heartbeat")}${escapeHtml(t("diagTitle"))} ${icon("ph-arrow-right")}</a></div>
     <section class="tw-m-card"><h2>${icon("ph-sparkle")}${escapeHtml(t("aiTitle"))}</h2>${aiHtml()}<a class="tw-button tw-button-small" href="#ai">${escapeHtml(t("aiTitle"))} ${icon("ph-arrow-right")}</a></section>
     ${points.length > 1 ? `<section class="tw-m-card"><h2>${icon("ph-chart-line")}CO₂ · ${escapeHtml(t("last24h"))}</h2><div class="tw-chart tw-m-chart" data-part="co2-chart"></div></section>` : ""}
     <section class="tw-m-card">${feedbackHtml()}</section>
@@ -93,7 +103,7 @@ export function initMobile() {
   };
   phoneQuery.addEventListener("change", apply);
   window.addEventListener("hashchange", renderMobile);
-  on("data", renderMobile);
+  // renderShell already batches data events and refreshes the mobile page.
   on("settings", renderMobile);
   window.setInterval(renderMobile, 30000);
   apply();

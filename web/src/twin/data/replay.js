@@ -1,19 +1,24 @@
 // One-day replay: 24 seconds per day at 1×, real samples only, gaps stay gaps.
 import { emit, ui } from "../state.js";
-import { provider } from "./store.js";
+import { data, provider } from "./store.js";
 import { SITE } from "../config/site.js";
 
 let cache = null;
 let frame = 0;
 let lastFrameAt = 0;
 let starting = false;
+let generation = 0;
+let owner = null;
+let loadedAt = 0;
 
 const HOUR = 3600000;
 const SPEED_HOURS_PER_SECOND = 1;
 
-// Latest sample at or before t, unless it is older than 1.5 steps (a gap).
-function sampleAt(series, t, stepMs) {
+// Live Flux means carry the end of the interval. Never substitute a nearby
+// reading for a missing bucket. Demo values are instantaneous points.
+function sampleAt(series, t, stepMs, windowed = false) {
   if (!series?.length) return null;
+  if (windowed) t = Math.floor(t / stepMs) * stepMs + stepMs;
   let low = 0;
   let high = series.length - 1;
   let found = -1;
@@ -22,20 +27,23 @@ function sampleAt(series, t, stepMs) {
     if (series[middle][0] <= t) { found = middle; low = middle + 1; } else high = middle - 1;
   }
   if (found < 0) return null;
-  return t - series[found][0] <= stepMs * 1.5 ? series[found][1] : null;
+  if (windowed && series[found][0] !== t) return null;
+  return t - series[found][0] < stepMs ? series[found][1] : null;
 }
 
 function evaluate(t) {
   const history = cache;
   const stepMs = history.stepMinutes * 60000;
+  const windowed = owner?.kind === "live";
+  const at = Math.min(t, history.stop - (windowed ? 1 : 0));
   const sensors = {};
   for (const [id, metrics] of Object.entries(history.sensors || {})) {
     sensors[id] = {};
-    for (const [key, series] of Object.entries(metrics)) sensors[id][key] = sampleAt(series, t, stepMs);
+    for (const [key, series] of Object.entries(metrics)) sensors[id][key] = sampleAt(series, at, stepMs, windowed);
   }
-  for (const [id, series] of Object.entries(history.sockets || {})) (sensors[id] ||= {}).activePower = sampleAt(series, t, stepMs);
+  for (const [id, series] of Object.entries(history.sockets || {})) (sensors[id] ||= {}).activePower = sampleAt(series, at, stepMs, windowed);
   const room = {};
-  for (const key of ["co2", "temperature", "humidity"]) {
+  for (const key of ["co2", "temperature", "humidity", "pm25"]) {
     const values = SITE.envSensors.map((id) => sensors[id]?.[key]).filter(Number.isFinite);
     // Median, as for live values (data/derived.js roomMetric).
     const sorted = values.sort((a, b) => a - b);
@@ -43,7 +51,7 @@ function evaluate(t) {
     room[key] = sorted.length ? (sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2) : null;
   }
   const events = (history.events || []).filter((event) => event.t <= t && event.t > t - stepMs);
-  return { sensors, room, solar: sampleAt(history.solar, t, stepMs * 3), events };
+  return { sensors, room, solar: sampleAt(history.solar, at, windowed ? stepMs : stepMs * 3, windowed), events };
 }
 
 function tick(nowMs) {
@@ -75,15 +83,27 @@ export async function startReplay({ at = null } = {}) {
   if (ui.replay || starting) return true;
   starting = true;
   emit("replay", { kind: "loading" });
-  // The response is cached; a second replay starts immediately.
+  const token = ++generation;
+  const dataset = data();
   try {
-    if (!cache || Date.now() - cache.stop > 15 * 60000) cache = await provider().requestRoomHistory(24, 10);
+    if (!cache || owner !== dataset || Date.now() - loadedAt > 15 * 60000) {
+      const result = await provider().requestRoomHistory(24, 20);
+      if (token !== generation || data() !== dataset) return false;
+      const stepMs = result?.stepMinutes * 60000;
+      const end = dataset.kind === "live" ? Math.min(result?.stop, result?.completedThrough ?? Infinity, Math.floor(Date.now() / stepMs) * stepMs) : result?.stop;
+      cache = result && !result.error && end > result.start && stepMs > 0 ? { ...result, stop: end } : null;
+      owner = dataset;
+      loadedAt = Date.now();
+    }
+  } catch {
+    if (token !== generation) return false;
+    cache = null;
   } finally {
-    starting = false;
+    if (generation === token) starting = false;
   }
   if (!cache) { emit("replay", { kind: "failed" }); return false; }
   const from = Number.isFinite(at) ? Math.max(cache.start, Math.min(cache.stop, at - 30 * 60000)) : cache.start;
-  ui.replay = { start: cache.start, stop: cache.stop, t: from, playing: true, speed: 1, events: [] };
+  ui.replay = { stepMinutes: cache.stepMinutes, start: cache.start, stop: cache.stop, t: from, playing: true, speed: 1, events: [] };
   seek(from, false);
   emit("replay", { kind: "start" });
   play();
@@ -116,6 +136,8 @@ export function setSpeed(speed) {
 }
 
 export function stopReplay() {
+  generation++;
+  starting = false;
   if (!ui.replay) return;
   cancelAnimationFrame(frame);
   frame = 0;
@@ -123,7 +145,7 @@ export function stopReplay() {
   emit("replay", { kind: "stop" });
 }
 
-export function clearReplayCache() { cache = null; }
+export function clearReplayCache() { stopReplay(); cache = null; owner = null; loadedAt = 0; }
 
 // Marks for the replay timeline: stretches where room CO₂ was over the limit, and door/leak events.
 export function replayMarks(limit) {
@@ -131,7 +153,7 @@ export function replayMarks(limit) {
   const stepMs = cache.stepMinutes * 60000;
   const over = [];
   let run = null;
-  for (let t = cache.start; t <= cache.stop; t += stepMs) {
+  for (let t = cache.start; t < cache.stop; t += stepMs) {
     const value = evaluate(t).room.co2;
     if (Number.isFinite(value) && value > limit) {
       if (run && t - run.to <= stepMs * 1.5) run.to = t; else { if (run) over.push(run); run = { from: t, to: t }; }

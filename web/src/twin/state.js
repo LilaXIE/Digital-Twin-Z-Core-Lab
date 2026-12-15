@@ -46,7 +46,7 @@ export const settings = {
   transparency: storage.get("zb202-transparency") || (prefersReducedTransparency.matches ? "reduced" : "standard"),
   kiosk: kioskQuery || storage.get("zb202-kiosk") === "on",
   kioskTier: kioskQuery,
-  demo: query.get("demo") === "1" || (() => { try { return window.sessionStorage.getItem("zb202-demo") === "on"; } catch { return false; } })(),
+  demo: query.has("demo") ? query.get("demo") === "1" : (() => { try { return window.sessionStorage.getItem("zb202-demo") === "on"; } catch { return false; } })(),
   internal: query.get("mode") === "internal",
   // ?quality=high|medium|low pins the tier (useful when checking a particular screen).
   quality: ["high", "medium", "low"].includes(query.get("quality")) ? query.get("quality") : storage.get("zb202-quality-choice") || "auto",
@@ -74,7 +74,7 @@ export function updateSetting(key, value) {
 media("(prefers-color-scheme: dark)").addEventListener("change", () => { if (settings.theme === "system") emit("setting:theme", settings.theme); });
 
 // ---- View, focus and selection ----
-export const VIEWS = ["home", "environment", "energy", "devices", "ai"];
+export const VIEWS = ["home", "environment", "energy", "devices", "diagnostics", "ai"];
 export const ui = {
   view: "home",
   focusMetric: "co2",

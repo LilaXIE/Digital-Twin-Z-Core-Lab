@@ -29,6 +29,7 @@ export function bridgeUrl(location = window.location, env = import.meta.env) {
   }
   const port = Number(params.get("bridgePort"));
   if (overridable && Number.isInteger(port) && port > 0 && port < 65536) return `${scheme}://${location.hostname}:${port}`;
+  if (env.DEV && location.port === "5202" && ["localhost", "127.0.0.1"].includes(location.hostname)) return "ws://127.0.0.1:8792";
   const configured = env.VITE_ZB202_BRIDGE_URL;
   if (configured) return configured;
   return `${scheme}://${location.hostname}:8787`;

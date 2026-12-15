@@ -8,7 +8,7 @@ import { demoFactory, activeDemo, previewTime } from "./data/demo.js";
 import { registry, deviceById } from "./data/devices.js";
 import { deviceState, metricStatus, roomMetric, occupancyInfo, seatOccupancy, socketInfo } from "./data/derived.js";
 import { SITE } from "./config/site.js";
-import { stopReplay } from "./data/replay.js";
+import { stopReplay, clearReplayCache } from "./data/replay.js";
 import { initScene, runIntro, sceneState, flyToView, offPreset, themeLayers, warmFragments } from "./scene/index.js";
 import { getControls, requestRender } from "./scene/viewer.js";
 import { applyDaylight } from "./scene/daylight.js";
@@ -19,7 +19,8 @@ import { initShell, renderShell } from "./ui/shell.js";
 import { initPanel, showTheme, relabelTheme, markerReadout } from "./ui/panel.js";
 import { initSensorSheet, openSelection } from "./ui/sensor-sheet.js";
 import { initAiCard } from "./ui/ai-card.js";
-import { initAiPage, openAiPage, closeAiPage } from "./ui/ai-page.js";
+import { presentation } from "./scene/intro.js";
+import { jumpToView } from "./scene/camera-presets.js";
 import { initAlarms } from "./ui/alarms.js";
 import { initSettings } from "./ui/settings.js";
 import { initKiosk } from "./ui/kiosk.js";
@@ -29,6 +30,7 @@ import { initGlossary } from "./ui/glossary.js";
 import { initInternal } from "./ui/internal.js";
 import { initMobile, phoneQuery } from "./ui/mobile.js";
 import { initFeedback } from "./ui/today.js";
+import { initViewpoints } from "./ui/viewpoints.js";
 import { initMepToggle } from "./ui/mep-toggle.js";
 import { initAssistant } from "./ui/assistant.js";
 import { mark, reportTimings } from "./perf.js";
@@ -90,7 +92,7 @@ function updateSceneBindings() {
     if (device.model === "VS341") {
       const occupied = seatOccupancy(device.id);
       const seatState = occupied === true ? "occupied" : occupied === false ? "vacant" : "unknown";
-      updateSeat(device.id, ui.view !== "energy" && !ui.replay ? seatState : null, { selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
+      updateSeat(device.id, !["energy", "diagnostics"].includes(ui.view) && !ui.replay ? seatState : null, { selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
       continue;
     }
     // The dot is the device's own state, the same colour as in the device list and the sensor sheet.
@@ -101,7 +103,18 @@ function updateSceneBindings() {
     let halo = null;
     let stale = !state.online;
     let powered = false;
-    if (ui.view === "environment" && ENV_MODELS.includes(device.model)) {
+    if (ui.view === "diagnostics") {
+      label = markerReadout("diagnostics", device.id);
+      stale = false;
+      halo = label?.level || null;
+    } else if (ui.view === "home" && device.id === "AM308-01" && !ui.replay && !settings.demo && !stale) {
+      const pm = roomMetric("pm25");
+      const level = !pm.stale && pm.value != null && metricStatus("pm25", pm.value)?.level;
+      if (pm.sources === 1 && level === "poor") {
+        label = { text: "PM2.5 · " + formatNumber(pm.value, 0), unit: "µg/m³", level };
+        halo = level;
+      }
+    } else if (ui.view === "environment" && ENV_MODELS.includes(device.model)) {
       const readout = markerReadout("environment", device.id);
       if (readout) {
         const outdated = readout.stale || !state.online;
@@ -116,16 +129,33 @@ function updateSceneBindings() {
       powered = !stale && info.on === true;
       if (label) label = { ...label, level: powered ? "power" : null };
     }
-    updateMarker(device.id, { status: markerStatus, label, halo, stale, powered, selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
+    const historical = ui.view === "diagnostics";
+    updateMarker(device.id, { status: historical ? label?.level || "normal" : markerStatus,
+      wanted: !historical || Boolean(label), label, halo, stale, powered, selected: ui.selection?.kind === "sensor" && ui.selection.id === device.id });
   }
   requestRender();
 }
 
 // ---- Views and selection ----
+let analysis;
+async function openAnalysis() {
+  try {
+    const page = await import("./ui/ai-page.js");
+    if (!analysis) { analysis = page; analysis.initAiPage(); }
+    if (ui.view === "ai") analysis.openAiPage();
+  } catch (err) {
+    console.warn("AI view unavailable", err);
+    if (ui.view === "ai") { setView("home"); toast(t("loadFailed")); }
+  }
+}
 function onView({ view, previous }) {
   document.body.dataset.view = view;
+  if (view === "diagnostics") {
+    stopReplay();
+    if (ui.selection) select(null, { fromHash: true });
+  }
   closePopover();
-  if (view === "ai") openAiPage(); else closeAiPage();
+  if (view === "ai") void openAnalysis(); else analysis?.closeAiPage();
   if (view === "home" && ui.selection && previous !== "home") select(null);
   void showTheme(view, previous);
   sceneState.userMoved = false;
@@ -140,7 +170,7 @@ function onSelect(selection) {
 }
 
 function handleEscape(event) {
-  if (event.key !== "Escape") return;
+  if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
   if (popoverOpen()) return;
   if (ui.selection) { select(null); return; }
   if (ui.view !== "home") setView("home");
@@ -192,6 +222,7 @@ async function boot() {
   root.dataset.transparency = settings.transparency;
   registerProviders({ bridge: bridgeApi, demoFactory });
   if (settings.demo) await setDemo(true);
+  else connect(); // begin the live handshake while the panel handlers are installed
 
   initGlossary();
   initShell();
@@ -199,7 +230,6 @@ async function boot() {
   initSensorSheet();
   initAiCard();
   initHomeDock();
-  initAiPage();
   initAlarms();
   initSettings();
   initReplayBar();
@@ -208,26 +238,43 @@ async function boot() {
   initMobile();
   initFeedback();
   initMepToggle();
+  initViewpoints();
   initAssistant();
 
   on("setting:lang", (lang) => applyLanguage(lang));
   on("setting:theme", () => applyTheme());
   on("setting:transparency", (value) => { root.dataset.transparency = value; });
-  on("setting:demo", async (enabled) => { stopReplay(); await setDemo(enabled); updateSceneBindings(); updateDaylight(); requestHistory(true); });
+  on("setting:demo", async (enabled) => {
+    clearReplayCache();
+    await setDemo(enabled);
+    if (!enabled) connect();
+    updateSceneBindings(); updateDaylight(); requestHistory(true);
+  });
   on("view", onView);
   on("select", onSelect);
   on("focus-metric", updateSceneBindings);
+  on("diagnosis", updateSceneBindings);
   on("replay", () => { updateSceneBindings(); updateDaylight({ duration: 300 }); renderShell(); });
   on("replay-tick", () => {
     updateSceneBindings();
     const now = performance.now();
     if (now - lastShadowAt > 200) { lastShadowAt = now; updateDaylight({ immediate: true }); } // shadows at most every 200 ms
   });
+  let firstLive = false, framePending = false;
   on("data", (event) => {
-    if (event?.kind === "telemetry" && event.changed?.length && !event.demo && !ui.replay) flashMarker(event.deviceId);
+    if (!firstLive && !settings.demo && event?.kind === "telemetry" && !event.demo && roomMetric("co2").value != null) {
+      firstLive = true;
+      mark("first-live-co2");
+    }
+    if (event?.kind === "telemetry" && event.changed?.length && !event.demo && !ui.replay && ui.view !== "diagnostics") flashMarker(event.deviceId);
     if (event?.kind === "radiation" || (event?.kind === "telemetry" && event.preview)) updateDaylight();
     if (event?.kind === "socket-open") requestHistory(true);
-    updateSceneBindings();
+    // A reconnect replays a burst of retained packets. Consume every packet,
+    // but only update 3D labels once per displayed frame.
+    if (sceneState.ready && !framePending) {
+      framePending = true;
+      requestAnimationFrame(() => { framePending = false; updateSceneBindings(); });
+    }
   });
   window.addEventListener("keydown", handleEscape);
   window.addEventListener("resize", applyTier);
@@ -235,15 +282,25 @@ async function boot() {
   $("#snapshot-btn").addEventListener("click", () => void snapshot());
   $("#reload-btn").addEventListener("click", () => window.location.reload());
 
-  connect();
-  if (!settings.demo) window.setTimeout(() => requestHistory(), 1500);
+  // A fresh demo tab needs local history immediately and no live connection.
+  if (settings.demo) requestHistory(true);
+  else window.setTimeout(() => requestHistory(), 1500);
   window.setInterval(() => requestHistory(true), 10 * 60000);
   window.setInterval(() => updateDaylight(), 10 * 60000);
 
-  if (readHash().view === "ai") setView("ai", { fromHash: true });
+  const initial = readHash();
+  if (!presentation) {
+    document.body.dataset.phase = "interactive";
+    $("#snapshot-btn").disabled = true;
+    if (!initial.sensor && initial.view !== "home" && (!phoneQuery.matches || ["diagnostics","ai"].includes(initial.view))) {
+      setView(initial.view, { fromHash: true });
+    }
+    mark("shell-interactive");
+  } else if (initial.view === "ai") setView("ai", { fromHash: true });
 
   // Portrait phones get the 2D page and never download the model; turning sideways loads it.
   if (phoneQuery.matches) {
+    if (initial.view === "diagnostics" && ui.view !== "diagnostics") setView("diagnostics", { fromHash: true });
     const later = () => { if (!phoneQuery.matches) { phoneQuery.removeEventListener("change", later); void startScene(); } };
     phoneQuery.addEventListener("change", later);
     return;
@@ -263,7 +320,10 @@ async function startScene() {
     return;
   }
   percent.textContent = "100%";
-  $("#intro-skip").hidden = false;
+  $("#intro-skip").hidden = !presentation;
+  $("#snapshot-btn").disabled = false;
+  if (!presentation) jumpToView(ui.view);
+  themeLayers(ui.view);
   updateDaylight({ immediate: true });
   setDisplayMode("all");
   updateSceneBindings();
@@ -271,7 +331,7 @@ async function startScene() {
     if (sceneState.userMoved && offPreset(ui.view)) $("#reset-view").hidden = false;
   });
   initPointer();
-  document.body.classList.add("ui-entering");
+  if (presentation) document.body.classList.add("ui-entering");
   await runIntro({
     onMarkers: (immediate) => revealMarkers(immediate),
     onUi: () => {
@@ -287,8 +347,8 @@ async function startScene() {
   // Deep links: twin.html#environment, twin.html#sensor=AM103-05 (device.html and overview.html land here too).
   const target = readHash();
   if (target.sensor && deviceById(target.sensor)) { setView(target.view === "home" ? "devices" : target.view, { fromHash: true }); select({ kind: "sensor", id: target.sensor }, { fromHash: true }); }
-  else if (target.view !== "home") setView(target.view, { fromHash: true });
-  else themeLayers("home");
+  else if (target.view !== ui.view) setView(target.view, { fromHash: true });
+  else { themeLayers(ui.view); updateSceneBindings(); }
   refreshOcclusion();
 }
 
@@ -297,7 +357,7 @@ function requestHistory(force = false) {
   if (!force && Date.now() - lastHistoryRequest < 60000) return;
   lastHistoryRequest = Date.now();
   if (provider().isOpen()) {
-    void provider().requestRoomHistory(24, 10);
+    void provider().requestRoomHistory(24, 20);
     // Each device's real reporting interval decides when it counts as offline (data/derived.js
     // deviceState), so every page needs it, not only the Devices panel.
     provider().requestDeviceHealth?.();

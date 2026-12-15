@@ -157,7 +157,7 @@ function renderIdentity() {
     live.classList.add("is-delayed");
     label.textContent = t("dataDelayed", { time: clockTime(last) });
   } else {
-    label.textContent = `${t("live")} · ${t("updatedAgo", { ago: ago(last) })}`;
+    label.textContent = `${t(dataset.kind === "demo" ? "badgeDemo" : "live")} · ${t("updatedAgo", { ago: ago(last) })}`;
   }
   const outdoor = dataset.outdoor;
   const daylight = daylightState();

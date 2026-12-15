@@ -4,15 +4,15 @@ import { initViewer, scene, camera, getControls, getCanvas, requestRender, onBef
 import { loadModels, itemDetails, warmFragments } from "./model-loader.js";
 import { initLighting, noteCameraMotion } from "./lighting.js";
 import { initNight } from "./night.js";
-import { initPresets, flyToView, focusBox, presetFor, offPreset, startSway, stopSway, jumpToView } from "./camera-presets.js";
+import { activeHomeView, initPresets, flyToView, focusBox, presetFor, offPreset, startSway, stopSway, jumpToView } from "./camera-presets.js";
 import { initCutaway, fadedWallMeshes } from "./cutaway.js";
 import { initMarkers, addMarker, setDisplayMode } from "./markers.js";
 import { initDigitalLayer } from "./digital-layer.js";
-import { startPlan, setPlanProgress, alignPlan, failPlan, playIntro } from "./intro.js";
+import { presentation, startPlan, setPlanProgress, alignPlan, failPlan, playIntro } from "./intro.js";
 import { setSelectionOutline, setHoverOutline } from "./outline.js";
 import { applyTier, initialTier, startMeasuring } from "./quality.js";
 import { registry } from "../data/devices.js";
-import { emit, settings } from "../state.js";
+import { emit, settings, ui } from "../state.js";
 import { mark } from "../perf.js";
 
 export const sceneState = {
@@ -28,8 +28,7 @@ export const sceneState = {
 
 export async function initScene({ canvas, markerLayer, onProgress }) {
   initViewer(canvas);
-  await startPlan(markerLayer);
-  mark("plan-ready");
+  const planTask = startPlan(markerLayer).then(() => mark("plan-ready"));
   let result;
   try {
     result = await loadModels({ onProgress: (value, spec) => { setPlanProgress(value); onProgress?.(value, spec); } });
@@ -44,9 +43,11 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
   const slab = result.byCategory.get("IFCSLAB")?.[0];
   sceneState.floorY = slab ? slab.box.max.y : archiBox.min.y;
   const floorY = sceneState.floorY;
-  alignPlan(archiBox);
+  // A missing 2D outline must never delay the actual room or its controls.
+  if (presentation) { await planTask; alignPlan(archiBox); }
+  else void planTask.then(() => alignPlan(archiBox));
 
-  initLighting(archiBox);
+  initLighting(archiBox, result, floorY);
   initNight(result.lamps, floorY);
 
   // Bind IFC sensors (by GlobalId) to their display items; the marker sits on top of each one.
@@ -117,7 +118,7 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
 export function runIntro({ onUi, onMarkers }) {
   mark("room-visible"); // the intro starts drawing the room
   const off = onAfterRender(() => { off(); mark("room-drawn"); }); // its first frame is on screen
-  const preset = presetFor("home");
+  const preset = presetFor(ui.view);
   return playIntro({ box: sceneState.roomBox, floorY: sceneState.floorY, home: preset, onUi, onMarkers }).then(() => startMeasuring());
 }
 
@@ -150,14 +151,26 @@ let currentView = "home";
 export function mepDisplay() {
   if (!sceneState.layerVisibility.mep) return "hidden";
   if (mepMode !== "auto") return mepMode;
-  return currentView === "devices" ? "shown" : "faded";
+  if (currentView === "home" && activeHomeView() === "interior") return "hidden";
+  return currentView === "devices" || (currentView === "home" && activeHomeView() === "services") ? "shown" : "faded";
 }
 export function setMepMode(mode) {
   mepMode = ["faded", "shown", "hidden"].includes(mode) ? mode : "auto";
-  if (mepMode !== "auto") setLayerVisible("mep", mepMode !== "hidden");
+  setLayerVisible("mep", mepMode !== "hidden");
   applyMep();
 }
 function applyMep() {
+  const result = sceneState.result;
+  if (result) {
+    const roomOnly = currentView === "home" && activeHomeView() === "interior";
+    for (const mesh of result.groups.archi.children) {
+      if (mesh.userData.key === "grating") mesh.visible = !roomOnly;
+    }
+    for (const mesh of result.groups.mep.children) {
+      mesh.visible = mepDisplay() !== "hidden" || /Lighting Fixture/i.test(result.items.get(mesh.name)?.name || "");
+    }
+    requestRender();
+  }
   setMepEmphasis(mepDisplay() === "shown");
   emit("mep", mepDisplay());
 }

@@ -129,6 +129,9 @@ export const deviceById = (id) => registry.devices.find((device) => device.id ==
 export function createDataset(kind) {
   return {
     kind,
+    localReadOnly: kind === "live" && typeof window !== "undefined" &&
+      ["127.0.0.1","localhost"].includes(window.location?.hostname) &&
+      (window.location.port === "5202" || new URLSearchParams(window.location.search).get("bridgePort") === "8792"),
     snapshots: new Map(),
     connection: { known: false, connected: false, diagnostic: "", retryAt: null },
     control: { connected: false, readOnly: false, writeProtected: false },

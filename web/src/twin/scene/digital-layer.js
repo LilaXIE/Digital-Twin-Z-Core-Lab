@@ -1,6 +1,7 @@
 // The digital layer (section 13.4): component outlines, MEP in translucent accent, sensor IDs and
 // a vertical data line from each sensor. Hidden until a ripple, the lens or the opening reveals it.
 import * as THREE from "three";
+import { digitalGeometry } from "./model-binary.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { scene, camera, getCanvas, onBeforeRender, startAnimation, stopAnimation, requestRender } from "./viewer.js";
 import { shared, MASK_GLSL } from "./materials.js";
@@ -32,8 +33,7 @@ function digitalMaterial(opacity, { depthTest = true } = {}) {
   });
 }
 
-export function initDigitalLayer({ items, sensorAnchors, topY, element }) {
-  layerElement = element;
+export function buildDigitalGeometry(items) {
   const edgeGeometries = [];
   const ghostGeometries = [];
   for (const item of items.values()) {
@@ -52,12 +52,21 @@ export function initDigitalLayer({ items, sensorAnchors, topY, element }) {
       base.dispose();
     }
   }
-  edges = new THREE.LineSegments(mergeGeometries(edgeGeometries.filter((g) => g.attributes.position.count)), digitalMaterial(0.9));
+  return {
+    lines: mergeGeometries(edgeGeometries.filter((g) => g.attributes.position.count)),
+    ghostMesh: ghostGeometries.length ? mergeGeometries(ghostGeometries) : null,
+  };
+}
+
+export function initDigitalLayer({ items, sensorAnchors, topY, element }) {
+  layerElement = element;
+  const { lines, ghostMesh } = digitalGeometry.get(items) ?? buildDigitalGeometry(items);
+  edges = new THREE.LineSegments(lines, digitalMaterial(0.9));
   edges.renderOrder = 6;
   edges.frustumCulled = false;
   scene.add(edges);
-  if (ghostGeometries.length) {
-    ghost = new THREE.Mesh(mergeGeometries(ghostGeometries), digitalMaterial(0.32, { depthTest: false }));
+  if (ghostMesh) {
+    ghost = new THREE.Mesh(ghostMesh, digitalMaterial(0.32, { depthTest: false }));
     ghost.renderOrder = 7;
     ghost.frustumCulled = false;
     scene.add(ghost);

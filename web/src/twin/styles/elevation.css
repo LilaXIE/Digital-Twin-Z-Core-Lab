@@ -292,7 +292,7 @@ body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var
   :root:not([data-tier="narrow"]) body[data-view="home"][data-home-details] #socket-card:not([hidden]) {flex:1 0 auto;display:flex;flex-direction:column;justify-content:space-between;}
   body[data-view="home"]:not([data-assistant]) .tw-reset-view {bottom:calc(var(--edge) + var(--tap) + 1.5rem);}
 }
-:root[data-tier="narrow"] body[data-view="home"][data-phase="ready"]:not([data-assistant]):not([data-replay]) #ask-box {display:flex!important;width:min(92vw,30rem);bottom:calc(var(--edge) + var(--tap) + 1.4rem);}
+:root[data-tier="narrow"] body[data-view="home"][data-phase="ready"]:not([data-assistant],[data-mobile],[data-replay]) #ask-box {display:flex!important;width:min(92vw,30rem);bottom:calc(var(--edge) + var(--tap) + 1.4rem);}
 :root:not([data-transparency="reduced"]) body[data-view="home"] :is(#ask-box,#assistant,#tabbar,#identity,.tw-sentence,.tw-segmented,.tw-toolgroup,#home-details-toggle) {
   background:var(--layer-card);-webkit-backdrop-filter:blur(1.375rem) saturate(1.8) brightness(1.05);backdrop-filter:blur(1.375rem) saturate(1.8) brightness(1.05);
 }

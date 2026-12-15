@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>运行诊断 · ZB202 Digital Twin</title>
+  <script>
+    const local = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && location.port === "5202";
+    location.replace(local
+      ? "http://127.0.0.1:5202/twin.html?bridgePort=8792&demo=0&lang=zh#diagnostics"
+      : "twin.html?demo=0&lang=zh#diagnostics");
+  </script>
+</head>
+<body><p>正在打开 <a href="twin.html?demo=0&amp;lang=zh#diagnostics">ZB202 数字孪生运行诊断</a>…</p></body>
+</html>

@@ -1,0 +1,94 @@
+/* The case book lives in the standard diagnostics sheet. */
+.dg-dialog.glass-thick.dc-dialog {width:min(38rem,94vw)}
+.dc-root {font-variant-numeric:tabular-nums}
+.dc-root .dg-tabs {margin-top:.4rem}
+.dc-root .dc-space {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.6rem;
+  flex-wrap:wrap;
+}
+.dc-root .dc-space > * {min-width:0}
+.dc-root footer {margin-top:.85rem}
+.dc-root footer > small {flex:1 1 11rem}
+.dc-root footer .dg-actions {margin-top:0; flex:none}
+.dc-root .tw-button {min-height:2.2rem; white-space:nowrap}
+.dc-row {
+  display:grid;
+  gap:.28rem;
+  width:100%;
+  padding:.92rem .2rem;
+  background:transparent;
+  color:var(--text);
+  font:inherit;
+  text-align:left;
+  border:0;
+  border-bottom:1px solid var(--line);
+}
+.dc-row:hover b,.dc-root .dc-flash {color:var(--accent-strong)}
+.dc-row b {font-size:.92rem}
+.dc-row .dc-snip {
+  overflow:hidden;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  color:var(--text-2);
+}
+.dc-row .dc-late {color:var(--poor);font-weight:550}
+.dc-root .dc-state {font-size:.75rem; line-height:1.45; padding:.21rem .58rem; background:var(--accent-soft); color:var(--accent-strong); border-radius:1.2rem}
+.dc-root [data-state="closed"] {color:var(--good);background:var(--good-soft)}
+.dc-root [data-state="retest"] {color:var(--caution);background:var(--caution-soft)}
+.dc-root [data-state="dismissed"] {color:var(--text-2);background:var(--surface-sunken)}
+.dc-root .dc-empty {text-align:center; padding:1.25rem 1rem}
+.dc-empty i {display:block; font-size:1.85rem; color:var(--accent); margin-bottom:.45rem}
+.dc-root h3 {margin-top:.3rem}
+.dc-proof {
+  margin:.58rem 0;
+  display:grid;
+  gap:.26rem;
+  border-radius:.92rem;
+  background:var(--surface-sunken);
+  padding:.86rem .98rem;
+  color:var(--text-2);
+  user-select:text;
+}
+.dc-proof .dc-space b {color:var(--text)}
+.dc-proof .dc-copy {color:var(--text)}
+.dc-proof details {margin:.18rem 0 0; font-size:.8rem}
+.dc-proof summary {margin:0}
+.dc-proof details .dc-copy {margin:.4rem 0}
+.dc-copy {white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.dc-history article {border-bottom:1px solid var(--line);padding:.8rem 0}
+.dc-history article > small {display:block; margin:.32rem 0}
+.dc-log {padding-left:.75rem; border-left:.2rem solid var(--accent-soft); margin-top:.5rem}
+.dc-form {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin-top:.9rem}
+.dc-form label {color:var(--text-2); display:block; min-width:0}
+.dc-wide {grid-column:1/-1}
+.dc-form input:not([type=checkbox]),.dc-form select,.dc-form textarea {
+  border:1px solid var(--line);
+  background:var(--surface-sunken);
+  font:inherit;
+  font-variant-numeric:tabular-nums;
+  color:var(--text);
+  border-radius:.78rem;
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  display:block;
+  padding:.55rem .7rem;
+  margin-top:.35rem;
+  user-select:text;
+}
+.dc-form select option {background:var(--surface-raised); color:var(--text)}
+.dc-form input[type=checkbox] {accent-color:var(--accent); vertical-align:middle}
+.dc-form textarea {resize:vertical}
+.dc-form footer {margin-top:0}
+.dc-form label:has([type=checkbox]) {cursor:pointer}
+.dc-attach small {line-height:1.5}
+@media (max-width:460px) {
+  .dc-form {grid-template-columns:minmax(0,1fr)}
+  .dc-root footer > small {flex-basis:100%}
+  .dc-root footer .tw-button,.dc-root footer .dg-actions {width:100%}
+  .dc-root .dg-tabs button {padding-inline:.28rem}
+}

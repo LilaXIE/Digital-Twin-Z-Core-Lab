@@ -17,6 +17,7 @@ export const shared = {
   uRealCenter: { value: new THREE.Vector3() },
   uRealRadius: { value: 1e5 },
   uAccent: { value: new THREE.Color(0x2f8cff) },
+  uFloorLevel: { value: 0 },
 };
 
 export const MASK_GLSL = /* glsl */`
@@ -46,6 +47,7 @@ let materialSerial = 0;
 
 // flags: { revealable: walls/grating become see-through in the ripple; frontGlow: ripple ring drawn on the surface }
 export function enhance(material, { revealable = false, frontGlow = false } = {}) {
+  const wallBase = material.name === "wallPaint" || material.name === "columnPaint";
   const own = { uFade: { value: 1 }, uRevealable: { value: revealable ? 1 : 0 }, uFrontGlow: { value: frontGlow ? 1 : 0 } };
   material.userData.tw = own;
   const id = ++materialSerial;
@@ -64,8 +66,14 @@ export function enhance(material, { revealable = false, frontGlow = false } = {}
   if (twKeep < 0.999 && twDither() > twKeep) discard;`)
       .replace("#include <dithering_fragment>", `#include <dithering_fragment>
   gl_FragColor.rgb += uAccent * twFront(vTwWorld) * uFrontGlow * 0.9;`);
+    if (wallBase) {
+      shader.fragmentShader = "uniform float uFloorLevel;\n" + shader.fragmentShader.replace(
+        "#include <aomap_fragment>", `#include <aomap_fragment>
+        // Less diffuse bounce at the floor junction. No added geometry.
+        reflectedLight.indirectDiffuse *= 0.74 + 0.26 * smoothstep(0.0, 0.22, vTwWorld.y - uFloorLevel);`);
+    }
   };
-  material.customProgramCacheKey = () => `tw-${revealable ? 1 : 0}${frontGlow ? 1 : 0}-${material.type}`;
+  material.customProgramCacheKey = () => `tw-${revealable ? 1 : 0}${frontGlow ? 1 : 0}-${material.type}-${wallBase ? 1 : 0}`;
   material.userData.twId = id;
   return material;
 }
@@ -92,14 +100,20 @@ const textures = {};
 function terrazzo() {
   return textures.terrazzo ||= canvasTexture(512, (ctx, size) => {
     const random = seeded(7);
-    ctx.fillStyle = "#d9dbdc";
+    ctx.fillStyle = "#dedfdc";
     ctx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 2600; i += 1) {
+    for (let i = 0; i < 3600; i += 1) {
       const shade = 150 + Math.floor(random() * 90);
       ctx.fillStyle = random() < 0.12 ? `rgba(${shade - 40},${shade - 44},${shade - 50},0.75)` : `rgba(${shade},${shade},${shade + 4},0.55)`;
-      const r = 0.6 + random() * 2.6;
+      const r = 0.45 + random() ** 2 * 2.6;
+      const x = random() * size, y = random() * size;
       ctx.beginPath();
-      ctx.ellipse(random() * size, random() * size, r, r * (0.5 + random() * 0.5), random() * Math.PI, 0, Math.PI * 2);
+      const start = random() * Math.PI;
+      for (let j = 0; j < 5; j++) {
+        const angle = start + j * 2 * Math.PI / 5;
+        const d = r * (0.58 + 0.62 * random());
+        ctx.lineTo(x + d * Math.cos(angle), y + d * Math.sin(angle));
+      }
       ctx.fill();
     }
   });
@@ -127,16 +141,39 @@ function grating() {
     for (let i = 0; i < bars * 3; i += 1) ctx.fillRect(0, (i * size) / (bars * 3), size, size / 40);
   }, { color: false });
 }
-function grain() {
-  return textures.grain ||= canvasTexture(256, (ctx, size) => {
+function brushed() {
+  return textures.brushed ||= canvasTexture(256, (ctx, size) => {
     const random = seeded(23);
-    ctx.fillStyle = "#808080";
+    ctx.fillStyle = "#d5d5d5";
     ctx.fillRect(0, 0, size, size);
     for (let y = 0; y < size; y += 1) {
-      ctx.fillStyle = `rgba(${random() < 0.5 ? 0 : 255},${random() < 0.5 ? 0 : 255},128,${0.04 + random() * 0.05})`;
+      const v = Math.floor(176 + random() * 76);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(0, y, size, 1);
     }
   }, { color: false });
+}
+
+function veneer() {
+  // Periodic long fibres follow the loader's world-space UVs across panels.
+  return textures.veneer ||= canvasTexture(512, (ctx, size) => {
+    const random = seeded(37);
+    const pixels = ctx.createImageData(size, size);
+    for (let x = 0; x < size; x++) {
+      const t = 2 * Math.PI * x / size;
+      for (let y = 0; y < size; y++) {
+        const s = 2 * Math.PI * y / size;
+        const grain = s * 49 + 1.2 * Math.sin(t + 3 * s) + 1.8 * Math.cos(2 * t - s * 5);
+        const v = 231 + 7 * Math.cos(grain) + 5 * Math.sin(3 * grain) + 9 * random();
+        const i = 4 * (y * size + x);
+        pixels.data[i] = v + 5;
+        pixels.data[i + 1] = v;
+        pixels.data[i + 2] = v - 5;
+        pixels.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+  });
 }
 
 // UV scale (texture repeats per metre) is applied by the loader's box projection.
@@ -146,24 +183,24 @@ function make(name, create) { return () => (library[name] ||= create()); }
 export const MATERIALS = {
   wallPaint: make("wallPaint", () => new THREE.MeshStandardMaterial({ color: 0xe9e4db, roughness: 0.92, metalness: 0, roughnessMap: speckle("paintRough", 228, 40, 3) })),
   columnPaint: make("columnPaint", () => new THREE.MeshStandardMaterial({ color: 0xece9e3, roughness: 0.88, metalness: 0 })),
-  floor: make("floor", () => new THREE.MeshStandardMaterial({ color: 0xc4beb3, map: terrazzo(), roughness: 0.5, metalness: 0, roughnessMap: speckle("floorRough", 150, 60, 11) })),
+  floor: make("floor", () => new THREE.MeshStandardMaterial({ color: 0xcac6bc, map: terrazzo(), roughness: 0.68, metalness: 0, roughnessMap: speckle("floorRough", 169, 50, 11) })),
   concrete: make("concrete", () => new THREE.MeshStandardMaterial({ color: 0xc4c4c2, roughness: 0.85, metalness: 0, roughnessMap: speckle("concreteRough", 210, 50, 13) })),
-  hplWhite: make("hplWhite", () => new THREE.MeshStandardMaterial({ color: 0xf6f6f4, roughness: 0.55, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
-  hplBlack: make("hplBlack", () => new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.58, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
-  aluminium: make("aluminium", () => new THREE.MeshStandardMaterial({ color: 0xd6d8da, roughness: 0.32, metalness: 1 })),
-  blackAluminium: make("blackAluminium", () => new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.38, metalness: 0.9 })),
+  hplWhite: make("hplWhite", () => new THREE.MeshStandardMaterial({ color: 0xeeede8, roughness: 0.67, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
+  hplBlack: make("hplBlack", () => new THREE.MeshStandardMaterial({ color: 0x303234, roughness: 0.72, metalness: 0, roughnessMap: speckle("hplRough", 150, 22, 5) })),
+  aluminium: make("aluminium", () => new THREE.MeshStandardMaterial({ color: 0xd2d6d8, roughness: 0.43, roughnessMap: brushed(), metalness: 0.86 })),
+  blackAluminium: make("blackAluminium", () => new THREE.MeshStandardMaterial({ color: 0x363a3e, roughness: 0.48, roughnessMap: brushed(), metalness: 0.62 })),
   chrome: make("chrome", () => new THREE.MeshStandardMaterial({ color: 0xeef0f2, roughness: 0.18, metalness: 1 })),
   paintedMetal: make("paintedMetal", () => new THREE.MeshStandardMaterial({ color: 0x6d7074, roughness: 0.5, metalness: 0.35 })),
   galvanized: make("galvanized", () => new THREE.MeshStandardMaterial({ color: 0xc0bfbb, roughness: 0.42, metalness: 0.85, roughnessMap: speckle("galvRough", 170, 70, 17) })),
   grating: make("grating", () => new THREE.MeshStandardMaterial({ color: 0xbdbcb8, roughness: 0.45, metalness: 0.8, alphaMap: grating(), transparent: true, depthWrite: false, side: THREE.DoubleSide })),
-  lacquer: make("lacquer", () => new THREE.MeshStandardMaterial({ color: 0x5a5545, roughness: 0.35, metalness: 0, normalMap: grain(), normalScale: new THREE.Vector2(0.15, 0.15) })),
+  lacquer: make("lacquer", () => new THREE.MeshStandardMaterial({ color: 0x786650, map: veneer(), roughness: 0.38, metalness: 0 })),
   tvBlack: make("tvBlack", () => new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.3, metalness: 0.1 })),
   screen: make("screen", () => new THREE.MeshPhysicalMaterial({ color: 0x0b0c0e, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, reflectivity: 0.6 })),
   glass: make("glass", () => new THREE.MeshPhysicalMaterial({ color: 0xf2f7f6, roughness: 0.05, metalness: 0, transmission: 0.9, thickness: 0.006, ior: 1.5, transparent: true, opacity: 1, depthWrite: false })),
   insulation: make("insulation", () => new THREE.MeshStandardMaterial({ color: 0xd8d2c0, roughness: 0.95 })),
   plainWhite: make("plainWhite", () => new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.7 })),
   plainGrey: make("plainGrey", () => new THREE.MeshStandardMaterial({ color: 0x8a8a88, roughness: 0.7 })),
-  duct: make("duct", () => new THREE.MeshStandardMaterial({ color: 0xbfc1c2, roughness: 0.38, metalness: 0.85, roughnessMap: speckle("galvRough", 170, 70, 17) })),
+  duct: make("duct", () => new THREE.MeshStandardMaterial({ color: 0xc2c7c9, roughness: 0.56, metalness: 0.72, roughnessMap: speckle("galvRough", 170, 70, 17) })),
   copper: make("copper", () => new THREE.MeshStandardMaterial({ color: 0xc9845a, roughness: 0.35, metalness: 1 })),
   powderWhite: make("powderWhite", () => new THREE.MeshStandardMaterial({ color: 0xf5f5f3, roughness: 0.55, metalness: 0.1 })),
   lampFrame: make("lampFrame", () => new THREE.MeshStandardMaterial({ color: 0xf6f6f4, roughness: 0.5, metalness: 0.1 })),

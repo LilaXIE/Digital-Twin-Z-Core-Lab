@@ -35,6 +35,13 @@ export async function setDemo(enabled) {
 // Alarm acknowledgement survives reloads in this browser only.
 export const alarmStates = storage.getJson("zb202-alarm-states", {});
 export function setAlarmState(id, value) {
+  // A particle reading is a live condition. An acknowledgement must not mute
+  // subsequent incidents or transfer from the demo to the real device.
+  if (id.startsWith("pm25")) {
+    data().acknowledgedParticleAlarm = value === "acknowledged" ? id : null;
+    emit("data", { kind: "alarms" });
+    return;
+  }
   alarmStates[id] = value;
   storage.set("zb202-alarm-states", JSON.stringify(alarmStates));
   emit("data", { kind: "alarms" });

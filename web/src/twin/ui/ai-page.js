@@ -15,6 +15,7 @@ import { escapeHtml, icon, term } from "./dom.js";
 import { ahuHours, ahuOff, dayTime, reasonText, weekdayName } from "./ai-text.js";
 import { SITE } from "../config/site.js";
 import { exportSavingsCsv, printWeeklyReport } from "./export.js";
+import { savingsEvidence } from "./savings-evidence.js";
 import { controlUnlocked, unlockControl } from "./sockets.js";
 import { updateViewInset } from "./panel.js";
 
@@ -64,7 +65,7 @@ function build() {
     </div>
     <section class="tw-card" data-part="assumptions" hidden></section>
     <section class="tw-card" data-part="control"></section>
-    <h2 class="tw-shared-heading">${escapeHtml(methodsText().siteRecords)}</h2>
+    <h2 class="tw-shared-heading" data-part="records-title"></h2>
     <section class="tw-card" data-part="calendar"></section>
     <section class="tw-card" data-part="internal" hidden></section>
     <section class="tw-card" data-comfort></section>
@@ -104,7 +105,8 @@ function renderHeader() {
   const connection = page().querySelector('[data-part="connection"]');
   const connected = dataset.kind === "demo" || dataset.connection.connected;
   connection.dataset.level = connected ? "good" : "offline";
-  connection.textContent = connected ? t("connected") : t("disconnected");
+  connection.textContent = dataset.kind === "demo" ? t("badgeDemo") : connected ? t("connected") : t("disconnected");
+  part("records-title").textContent = dataset.kind === "demo" ? t("badgeDemo") : methodsText().siteRecords;
   page().querySelector('[data-part="eyebrow"]').textContent = t("aiPageEyebrow");
   page().querySelector("#ai-page-title").textContent = t("aiTitle");
 
@@ -114,14 +116,15 @@ function renderHeader() {
 // data and FMO authorisation (demo mode shows the virtual values).
 function renderControl() {
   const host = page().querySelector('[data-part="control"]');
-  const { rec } = recommendationState();
+  const { rec, valid, stale } = recommendationState();
   const demo = rec?.demo;
+  const damper = valid && !stale && !ahuOff(rec) ? rec.airflow?.recommendedDamperPct : null;
   const { row, name } = selectedScenario();
   const s = methodsText();
   // The mode switch can never be used before AHU data and FMO authorisation exist, so customers see
   // a plain statement instead of two disabled buttons; internal mode keeps the full detail.
   const showSwitch = Boolean(demo) || settings.internal;
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("aiControlMode"))}</h2>${demo ? `<p>${escapeHtml(t("badgeDemo"))}</p>` : ""}</div>
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("aiControlMode"))}</h2><p>${escapeHtml(t(data().kind === "demo" ? "proofSimulation" : "proofDisclaimer"))}</p></div>
       ${showSwitch ? `<div class="tw-seg" role="group" aria-label="${escapeHtml(t("aiControlMode"))}">
         <button type="button" ${demo ? "" : "disabled"} aria-pressed="${Boolean(demo?.autoMode)}">${icon("ph-sparkle")} ${escapeHtml(t("aiAutoMode"))}</button>
         <button type="button" ${demo ? "" : "disabled"} aria-pressed="${demo ? !demo.autoMode : true}">${icon("ph-hand")} ${escapeHtml(t("aiManualMode"))}</button>
@@ -129,7 +132,7 @@ function renderControl() {
     <div class="tw-control-rec">
       ${demo ? `<div><span>${escapeHtml(t("aiSupplySetpoint"))}</span>${demo ? `<strong><span class="tw-num">${demo.supplySetpoint.recommended.toFixed(1)}</span><span class="tw-unit">°C</span></strong><span>${escapeHtml(t("aiCurrentSetpoint", { v: `${demo.supplySetpoint.current.toFixed(1)}°C` }))}</span><br><em class="${demo.supplySetpoint.executed ? "" : "is-waiting"}">${escapeHtml(t(demo.supplySetpoint.executed ? "aiExecuted" : "aiAwaiting"))}</em>` : ""}</div>` : ""}
       <div><span>${escapeHtml(name)} · ${s.projected}</span>${row ? `<strong>${number(row.first, 1)} L/s</strong><span>${escapeHtml(s.first)}</span>` : escapeHtml(s.waiting)}</div>
-      <div><span>${s.siteHistory} · ${term("damper", t("aiDamperRec"))}</span><strong>${Number.isFinite(rec?.airflow?.recommendedDamperPct) ? rec.airflow.recommendedDamperPct + "%" : "—"}</strong></div>
+      <div><span>${term("damper", t("aiDamperRec"))}</span><strong>${Number.isFinite(damper) ? damper + "%" : "—"}</strong></div>
     </div>`;
   if (demo) host.querySelectorAll(".tw-seg button").forEach((button, index) => button.addEventListener("click", () => { demo.autoMode = index === 0; renderControl(); }));
 }
@@ -169,7 +172,7 @@ function renderCharts() {
   const stepPlan = plan.flatMap((p,i) => i && p.v !== plan[i-1].v ? [{t:p.t-1,v:plan[i-1].v},p] : [p]);
   const airSeries = [
     { label:name, points:stepPlan, color:cssVar("--series-1") },
-    { label: s.siteHistory, color: cssVar("--text-3"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%` },
+    { label: t("proofHistory"), color: cssVar("--text-3"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%` },
     { label: t("baselineLps"), color: cssVar("--series-2"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.baselineLps })), dashed: true, format: (p) => `${number(p.v)} L/s` },
   ];
   root.querySelector('[data-part="air-title"]').textContent = t("airflowChart");
@@ -182,8 +185,7 @@ function renderCharts() {
   table(root.querySelector('[data-part="air-table"]'), [t("time"), `${t("recommendedLps")} (L/s)`, "%", `${t("baselineLps")} (L/s)`], [...entries.map((e) => [dateTime(Date.parse(e.t)), e.recommendedLps, e.damperPct, e.baselineLps]), ...plan.map(p => [dateTime(p.t), number(p.v,1), "—", rec.assumptions.existingLps])]);
 }
 
-// Savings (section C1): baseline and recommended operation as two curves, the shaded gap is the saving;
-// totals; today and this week from the bridge. How the saving is calculated is not shown on the page.
+// Keep the selected policy simulation separate from historical recommendation estimates.
 function renderEnergy() {
   const { row, fixed, name } = selectedScenario();
   const s = methodsText();
@@ -196,6 +198,7 @@ function renderEnergy() {
     config:{energy:{airDensityKgM3:1.2,plantCop:cop}}
   }) : null;
   const review = data().aiReview?.savings;
+  const evidence = savingsEvidence(data());
   const host = page().querySelector('[data-part="energy"]');
   const cell = (value, unit, digits) => (energy && Number.isFinite(value) ? `<span class="tw-num">${number(value, digits)}</span> <span class="tw-unit">${unit}</span>` : `<span class="tw-unit">${escapeHtml(t("noData"))}</span>`);
   // A week that started before the bridge's history says from which day it counts.
@@ -203,21 +206,26 @@ function renderEnergy() {
   const partial = Number.isFinite(since) && energy.weekStart && since - Date.parse(energy.weekStart) > 12 * 3600000;
   const weekLabel = partial ? t("weekSince", { day: weekdayName(since) }) : t("week");
   const totals = review?.totals;
-  const headline = totals && totals.baselineKwh > 0 ? `
+  const headline = evidence.available ? `
     <div class="tw-proof-head">
-      <div><small>${escapeHtml(t("proofSaved", { d: review.days.length || 7 }))}</small><strong><span class="tw-num">${number(totals.savedKwh, 1)}</span><span class="tw-unit">kWh</span></strong></div>
-      <div><small>${escapeHtml(t("proofShare"))}</small><strong><span class="tw-num">${totals.savedSharePct ?? ""}</span><span class="tw-unit">%</span></strong><span>${escapeHtml(t("proofOfBaseline", { v: number(totals.baselineKwh, 1) }))}</span></div>
+      <div><small>${escapeHtml(t("proofSaved", { d: evidence.days }))}</small><strong><span class="tw-num">${number(totals.savedKwh, 1)}</span><span class="tw-unit">kWh</span></strong></div>
+      <div><small>${escapeHtml(t("proofShare"))}</small><strong><span class="tw-num">${evidence.share ?? "—"}</span>${evidence.share === null ? "" : '<span class="tw-unit">%</span>'}</strong><span>${escapeHtml(t("proofOfBaseline", { v: number(totals.baselineKwh, 1) }))}</span></div>
       <div><small>${escapeHtml(t("proofCarbon"))}</small><strong><span class="tw-num">${number(totals.savedKwh * SITE.carbonKgPerKwh, 1)}</span><span class="tw-unit">kg CO₂e</span></strong></div>
     </div>
+    ${evidence.range ? `<p class="tw-caption">${escapeHtml([evidence.range, evidence.sensitivity].filter(Boolean).join(" · "))}</p>` : ""}
     <div data-part="proof-legend"></div>
     <div class="tw-chart" style="height:200px" data-part="proof-chart"></div>
     <p class="tw-caption" data-part="proof-note"></p>` : `<p class="tw-caption">${escapeHtml(t(review ? "proofNoHours" : data().kind === "live" && !data().connection.connected ? "disconnected" : "loading"))}</p>`;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("energySaved"))}</h2></div>
       <span class="tw-h3-actions"><button type="button" class="tw-button tw-button-small" data-action="savings-csv">${icon("ph-download-simple")}<span>CSV</span></button><button type="button" class="tw-button tw-button-small" data-action="report">${icon("ph-printer")}<span>${escapeHtml(t("weeklyReport"))}</span></button></span></header>
     <p class="tw-key-reading">${s.simulated} · ${t("savedElectric")} <strong>${savings ? number(savings.electricKwh,2) + " kWh" : "—"}</strong>${row ? " / " + number(row.duration) + " min" : ""}</p>
-    <h3 class="tw-history-heading">${s.siteHistory}</h3>${headline}
+    <h3 class="tw-history-heading">${escapeHtml(t("proofRecords"))}</h3>
+    <p class="tw-caption">${escapeHtml([evidence.schedule, evidence.disclaimer].filter(Boolean).join(" · "))}</p>
+    ${headline}
     <details class="tw-table-view" data-key="energy" ${openKeys(host).has("energy") ? "open" : ""}><summary>${s.energyDetails}</summary>
-    ${Number.isFinite(Date.parse(review?.to)) ? `<p>${dateTime(Date.parse(review.from))} – ${dateTime(Date.parse(review.to))}</p>` : ""}
+    ${evidence.period ? `<p>${escapeHtml(evidence.period)}</p>` : ""}
+    ${evidence.method ? `<p>${escapeHtml(evidence.method)}</p>` : ""}
+    <p>${escapeHtml(s.simulationOnly)}</p>
     <p>${name} · ${row ? s.saving + " " + number(fixed.volume-row.volume,1) + " m³" : s.waiting}</p>
     ${savings ? `<p>${s.standardEnergy} · COP ${number(cop,1)} · ${t("savedCooling")} ${number(savings.coolingKwh,2)} kWh</p>` : ""}
     <table class="tw-energy"><thead><tr><th></th><th>${escapeHtml(t("today"))}</th><th>${escapeHtml(weekLabel)}</th></tr></thead><tbody>
@@ -225,11 +233,13 @@ function renderEnergy() {
       <tr><th>${escapeHtml(t("savedCooling"))}</th><td>${cell(energy?.savedTodayKwhCooling, "kWh", 1)}</td><td>${cell(energy?.savedWeekKwhCooling, "kWh", 1)}</td></tr>
       <tr><th>${term("power", t("savedElectric"))}</th><td>${cell(energy?.savedTodayKwhElectric, "kWh", 2)}</td><td>${cell(energy?.savedWeekKwhElectric, "kWh", 2)}</td></tr>
     </tbody></table></details>`;
-  host.querySelector('[data-action="savings-csv"]').addEventListener("click", () => exportSavingsCsv());
+  const csv = host.querySelector('[data-action="savings-csv"]');
+  csv.disabled = !evidence.hours.length;
+  csv.addEventListener("click", () => exportSavingsCsv());
   host.querySelector('[data-action="report"]').addEventListener("click", () => void printWeeklyReport());
   const chart = host.querySelector('[data-part="proof-chart"]');
   if (chart) {
-    const toPoints = (key) => review.hours.map((h) => ({ t: Date.parse(h.t), v: h[key] }));
+    const toPoints = (key) => evidence.hours.map((h) => ({ t: Date.parse(h.t), v: h[key] }));
     const series = [
       { label: t("baselineSeries"), color: cssVar("--series-2"), points: toPoints("baselineKwh"), dashed: true, gapMs: 70 * 60000, digits: 2 },
       { label: t("recommendedSeries"), color: cssVar("--series-1"), points: toPoints("recommendedKwh"), gapMs: 70 * 60000, digits: 2 },
@@ -467,7 +477,7 @@ function renderAssumptions() {
     methodsText().note,
     selectedScenario().reason,
     t("asEnergy", { cop: a.plantCop }),
-    Number.isFinite(calibrated) ? t("asCalibrated", { date: dayDate(calibrated) }) : t("asUncalibrated"),
+    data().kind === "demo" ? t("proofSimulation") : Number.isFinite(calibrated) ? t("asCalibrated", { date: dayDate(calibrated) }) : t("asUncalibrated"),
   ];
   host.innerHTML = `<header><div><h2>${escapeHtml(t("asTitle"))} · ${selectedScenario().name}</h2></div></header><details data-key="assumptions" ${openKeys(host).has("assumptions") ? "open" : ""}><summary>${methodsText().inputs}</summary><ul class="tw-basis">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>`;
 }

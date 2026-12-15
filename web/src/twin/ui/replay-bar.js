@@ -68,12 +68,12 @@ export function initReplayBar() {
   });
   on("replay-tick", sync);
   window.addEventListener("keydown", (event) => { if (event.key === "Escape" && ui.replay) { event.stopImmediatePropagation(); stopReplay(); } }, true);
-  // Arrow keys step 10 minutes (Shift: one hour); Space plays or pauses. Not while typing in a field.
+  // Arrow keys step one sample window (Shift: one hour); Space plays or pauses. Not while typing in a field.
   window.addEventListener("keydown", (event) => {
     if (!ui.replay || event.target.closest?.("input:not([type=range]), textarea, select, [contenteditable]")) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
-      step((event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 3600000 : 600000));
+      step((event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 3600000 : (ui.replay.stepMinutes || 10) * 60000));
     } else if (event.key === " " && !event.target.closest?.("button")) {
       event.preventDefault();
       if (ui.replay.playing) pause(); else play();

@@ -157,6 +157,7 @@ let flight = null;
 export function flyTo(position, target, duration = 1000) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduced || duration <= 0) {
+    flight?.cancel();
     camera.position.copy(position);
     controls.target.copy(target);
     controls.update();

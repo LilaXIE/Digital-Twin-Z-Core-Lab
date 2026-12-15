@@ -7,7 +7,7 @@ import { deviceState, seatOccupancy } from "../data/derived.js";
 import { escapeHtml } from "./dom.js";
 import { onAfterRender, getCanvas } from "../scene/viewer.js";
 import { hoveredMarker } from "../scene/markers.js";
-import { on } from "../state.js";
+import { on, ui } from "../state.js";
 
 let tip = null;
 let shownId = null;
@@ -28,6 +28,7 @@ function content(id, kind) {
   if (!device) return null;
   const state = deviceState(id);
   let stateText = t(state.key);
+  if(ui.view==="diagnostics") stateText=pick({zh:"当前状态", "zh-Hant":"目前狀態", en:"Current status"})+" · "+stateText;
   if (kind === "seat" && state.online) {
     const occupied = seatOccupancy(id);
     stateText = occupied === null ? t(state.key) : t(occupied ? "occupied" : "vacant");
