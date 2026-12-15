@@ -3,13 +3,17 @@ import { lineChart, legend, cssVar } from "./charts/timeline.js";
 import { getLang, clockTime, t } from "../i18n.js";
 import { SITE } from "../config/site.js";
 import { data } from "../data/store.js";
-import { recommendationState, roomMetric } from "../data/derived.js";
+import { roomMetric } from "../data/derived.js";
 import { escapeHtml } from "./dom.js";
 import {
   adaptiveBlend,
-  comfortReference,
-  linkedScenarios,
 } from "../data/method-comparison.js";
+import { trial, policies, activePolicy, currentReference, saveReference, setPolicy, setTrial, policyProjection } from "./policy-store.js";
+import { policyName, trialDescription, trialSummary, compareTrials } from "./policy-lab.js";
+import { renderSteps, updateStep, trialCsv } from "./policy-steps.js";
+import { downloadCsv } from "./export.js";
+import { mountDispatch } from "./robust-panel.js";
+import { loadReviewCase, caseNotice } from "./dispatch-archive.js";
 import archive from "../../../../data/forecast/backtest.json";
 
 const copy = {
@@ -46,13 +50,14 @@ const copy = {
   accuracyNote: ["这些曲线是该方案下的模拟结果。现场预测误差见共用环境预测。", "這些曲線是此方案下的模擬結果。現場預測誤差見共用環境預測。", "These curves simulate the selected policy. Recorded forecast errors are available under shared environmental forecasts."],
   fixedWhy: ["整段使用既有假设风量，计算相同人数轨迹下的 CO₂ 变化和送入室内的新风总量。", "全段採用現有假設風量，計算相同人數軌跡下的 CO₂ 變化及新風總量。", "Holds the assumed existing flow constant and projects CO₂ and air volume for the occupancy trajectory."],
   feedbackWhy: ["每 10 分钟根据当前模拟 CO₂ 调整风量，从人数和面积要求的下限逐步增至设备上限。", "每 10 分鐘按當前模擬 CO₂ 調節風量，從人數及面積要求的下限逐步增至設備上限。", "Every ten minutes, simulated CO₂ determines how far to raise flow above the area and occupancy minimum toward capacity."],
-  plannedWhy: ["按已发布的日程优化风量计划推演浓度。临时增员会改变浓度轨迹，便于检验原计划的余量。", "按已發出的日程最佳化風量計劃推算濃度。臨時增員會改變濃度軌跡，可檢驗原計劃的餘量。", "Projects CO₂ using the issued ventilation schedule. Extra arrivals test how much headroom the issued schedule provides."],
+  plannedWhy: ["按系统已发布的风量计划推演浓度。临时增员会改变浓度轨迹，便于检验原计划的余量。", "按系統已發出的風量計劃推算濃度。臨時增員會改變濃度軌跡，可檢驗原計劃的餘量。", "Projects CO₂ using the issued ventilation schedule. Extra arrivals test how much headroom the issued schedule provides."],
   hybrid: ["负荷校正与误差裕量预测控制", "負荷校正與誤差裕量預測控制", "Load-corrected, error-aware predictive control"],
-  plannedName: ["日程感知的新风优化", "日程感知的新風最佳化", "Schedule-aware ventilation optimisation"],
-  stress: ["假设临时增加两人", "假設臨時增加兩人", "Assume two additional occupants"],
-  scenario: ["按预计人数", "按預計人數", "Expected occupancy"],
-  catalog: ["四种方案共用同一房间和人数情景。固定风量提供参照，比例反馈响应当前浓度，日程优化采用系统已生成的风量计划，第四种方案按预测误差及近期排放负荷调整新风。", "四種方案共用同一房間及人數情境。定風量提供參照，比例回饋按當前濃度調節，日程最佳化沿用系統已產生的風量計劃，第四種方案按預測誤差及近期排放負荷調節新風。", "Four approaches share the room and occupancy scenario. Fixed flow supplies the reference. Proportional feedback responds to concentration. Schedule-aware optimisation uses the issued plan. Load-corrected control adjusts for recent emissions and forecast errors."],
-  design: ["第四种方案每 10 分钟重算未来 30 分钟。本站模型与持续值的融合权重按预测时距单独拟合。过去 24 小时至少有 8 个已验证融合误差时，取其第 90 百分位形成单侧裕量。将 60 分钟浓度上界与既有风量情景比较，按提前量逐步引入正偏差。同时用 CO₂ 变化反演近期负荷，超出预计人数的部分在 30 分钟内衰减。对两种扰动分别检验，搜索满足目标和通风下限的最低风量。", "第四種方案每 10 分鐘重算未來 30 分鐘。本站模型與持續值的融合權重按預測時距分別擬合。過去 24 小時至少有 8 個已驗證融合誤差時，取其第 90 百分位形成單側裕量。將 60 分鐘濃度上界與現有風量情境比較，按預測時距逐步引入正偏差。同時以 CO₂ 變化反演近期負荷，超出預計人數的部分在 30 分鐘內衰減。分別檢驗兩種擾動，搜尋符合目標及通風下限的最低風量。", "Every ten minutes the fourth policy replans thirty minutes ahead. Persistence and the site model are blended separately at each lead. With eight resolved blend errors in the last day, their 90th percentile gives a one-sided allowance. Positive excess over the fixed-flow 60-minute projection enters gradually. Recent CO₂ changes independently estimate excess emission load, which decays over thirty minutes. Both disturbance paths must fit the target within available capacity and minimum ventilation."],
+  plannedName: ["已发布的新风计划", "已發佈的鮮風計劃", "Issued ventilation plan"],
+  stressLine: ["扰动情景","擾動情境","Stress case"],
+  scenario: ["原等效负荷", "原等效負荷", "Original load"],
+  catalog: ["四种方案共用同一房间和人数情景。固定风量提供参照，比例反馈响应当前浓度，第三种沿用系统已发布的风量计划，第四种方案按预测误差及近期排放负荷调整新风。", "四種方案共用同一房間及人數情境。定風量提供參照，比例回饋按當前濃度調節，日程最佳化沿用系統已產生的風量計劃，第四種方案按預測誤差及近期排放負荷調節新風。", "Four approaches share the room and occupancy scenario. Fixed flow supplies the reference. Proportional feedback responds to concentration. Schedule-aware optimisation uses the issued plan. Load-corrected control adjusts for recent emissions and forecast errors."],
+  comfortLimit:["温湿度参考带","溫濕度參考帶","Thermal comfort band"],
+  design: ["第四种方案按 10 分钟分段搜索未来一小时的风量，临近停机时缩短时域。本站模型与持续值的融合权重按预测时距单独拟合。过去 24 小时至少有 8 个已验证融合误差时，取其第 90 百分位形成单侧裕量。将 60 分钟浓度上界与既有风量情景比较，按提前量逐步引入正偏差。同时用 CO₂ 变化反演近期负荷，超出预计人数的部分在 30 分钟内衰减。对两种扰动分别检验，优先检查通风下限与 CO₂ 约束，再比较温湿度越界风险、冷却用电和风量变化。", "第四種方案每 10 分鐘分段搜尋未來一小時的風量，臨近停機時縮短時域。本站模型與持續值的融合權重按預測時距分別擬合。過去 24 小時至少有 8 個已驗證融合誤差時，取其第 90 百分位形成單側裕量。將 60 分鐘濃度上界與現有風量情境比較，按預測時距逐步引入正偏差。同時以 CO₂ 變化反演近期負荷，超出預計人數的部分在 30 分鐘內衰減。分別檢驗兩種擾動，先查通風下限與 CO₂ 限制，再比較溫濕度越界風險、冷卻用電和風量變化。", "The fourth policy searches up to one hour ahead in ten-minute steps, stopping at AHU shutdown. Persistence and the site model are blended separately at each lead. With eight resolved blend errors in the last day, their 90th percentile gives a one-sided allowance. Positive excess over the fixed-flow 60-minute projection enters gradually. Recent CO₂ changes independently estimate excess emission load, which decays over thirty minutes. Both paths are checked against minimum ventilation and CO₂ targets, then thermal risk, cooling and flow changes are compared."],
   status: ["输入不足时按可用的人数轨迹进行物理推演。增员情景在已发布计划之后发生。下表为模拟结果。", "輸入不足時按可用的人數軌跡進行物理推演。增員情境發生於計劃發出後。下表為模擬結果。", "Missing inputs fall back to the available occupancy trajectory and physical model. Extra arrivals occur after the original plan was issued. Results below are simulated."],
   margin: ["60 分钟融合预测上界（经验估计）", "60 分鐘融合預測上界（經驗估計）", "60-minute blended upper estimate"],
   cadence: ["CO₂ 传感器实际报告间隔", "CO₂ 感測器實際報告間隔", "Observed CO₂ sensor reporting intervals"],
@@ -165,9 +170,9 @@ const copy = {
   evidence: ["研究依据", "研究依據", "Research evidence"],
   comfort: ["热舒适反馈", "熱舒適回饋", "Thermal comfort feedback"],
   comfortNote: [
-    "记录此刻的冷热感受，仅保存在本设备当前会话；可用于现场核对，与新风控制独立。",
-    "記錄此刻的冷熱感受，只儲存在此裝置的本次工作階段，供現場核對，與新風控制獨立。",
-    "Log your sensation for on-site review. Votes stay in this device’s session and are independent of ventilation control.",
+    "仅在本设备本次会话中调整今天的温度参考带并重新试算，不改变设备设定。",
+    "僅在此裝置本次工作階段內調整今天的溫度參考帶，重新試算，不改變設備設定。",
+    "Today's reference band updates the local trial in this session only. Equipment settings are unchanged.",
   ],
   cool: ["偏冷", "偏冷", "Cool"],
   neutral: ["适中", "適中", "Neutral"],
@@ -253,9 +258,9 @@ const policyReferences = {
     ],
     [
       "mpc",
-      "论文将人数不确定性纳入预测控制。本站据此检验额外负荷下的 CO₂ 轨迹，再选择满足目标的风量。每 10 分钟向前看 30 分钟，以及用本站预测误差的第 90 百分位留出裕量，均为项目设计。",
-      "論文將人數不確定性納入預測控制。本站據此檢驗額外負荷下的 CO₂ 軌跡，再選擇符合目標的風量。每 10 分鐘向前看 30 分鐘，以及按本站預測誤差的第 90 百分位預留餘量，均為項目設計。",
-      "The study incorporates occupancy uncertainty into predictive control. ZB202 checks CO₂ under excess load before selecting airflow. The ten-minute update, thirty-minute look-ahead and allowance based on the site's 90th-percentile forecast error are project design choices."
+      "论文将人数不确定性纳入预测控制。本站据此检验额外负荷下的 CO₂ 轨迹，再选择满足目标的风量。按 10 分钟分段向前看 60 分钟，以及用本站预测误差的第 90 百分位留出裕量，均为项目设计。",
+      "論文將人數不確定性納入預測控制。本站據此檢驗額外負荷下的 CO₂ 軌跡，再選擇符合目標的風量。按 10 分鐘分段向前看 60 分鐘，以及按本站預測誤差的第 90 百分位預留餘量，均為項目設計。",
+      "The study incorporates occupancy uncertainty into predictive control. ZB202 checks CO₂ under excess load before selecting airflow. The ten-minute steps, one-hour look-ahead and allowance based on the site's 90th-percentile forecast error are project design choices."
     ]
   ]
 };
@@ -341,23 +346,15 @@ function table(headers, rows) {
   );
 }
 const votes = [];
-const references = new Map();
-const hkDate = (time) => new Date(time + 8 * 3600000).toISOString().slice(0, 10);
-function currentReference(time) {
-  const ref = references.get(data().kind);
-  return ref?.day === hkDate(time) ? ref.value : 24;
-}
-const stressMode = new WeakMap();
+let selectedStep = 0;
 const renderedContent = new WeakMap();
-const policies = { fixed: "fixed", feedback: "feedback", planned: "plannedName", hybrid: "hybrid" };
-let activePolicy = "hybrid";
-export const selectedVentilationMethod = () => activePolicy;
 export function methodPicker() {
   const s = methodsText();
   const icons = {fixed:"ph-equals",feedback:"ph-wave-sine",planned:"ph-calendar",hybrid:"ph-sliders-horizontal"};
-  return `<h2>${s.button}</h2><nav class="tw-policy-options" aria-label="${s.button}">${Object.entries(policies).map(([id,key]) => `<button type="button" data-policy="${id}" aria-pressed="${id === activePolicy}"><i aria-hidden="true" class="ph ${icons[id]}"></i><span>${s[key]}</span></button>`).join("")}</nav>`;
+  return `<h2>${s.button}</h2><nav class="tw-policy-options" aria-label="${s.button}">${Object.entries(policies).map(([id,key]) => `<button type="button" data-policy="${id}" aria-label="${s[key]}" title="${s[key]}" aria-pressed="${id === activePolicy}"><i aria-hidden="true" class="ph ${icons[id]}"></i><span class="pl-long">${s[key]}</span><span class="pl-short">${policyName(id)}</span></button>`).join("")}</nav>`;
 }
 let scenarioView;
+let reviewCase, replayActive=false, replayLoad=6;
 export function selectedScenario() { return scenarioView; }
 
 export function bindMethods(root, refreshDashboard) {
@@ -365,15 +362,48 @@ export function bindMethods(root, refreshDashboard) {
   const panel = root.querySelector('[data-policy-dashboard]');
   const report = root.querySelector('#tw-method-panel');
   const reportButton = root.querySelector('[data-action="method-report"]');
+  const dispatch=root.querySelector("[data-dispatch]");
+  const body=dispatch.querySelector("#rd-body");
+  const expand=dispatch.querySelector("[data-rd-expand]");
+  if(reviewCase===undefined){
+    loadReviewCase().then(review=>{
+      reviewCase=review;
+      if(!review)return;
+      if(new URLSearchParams(location.search).get("study")==="1"){
+        replayActive=true;
+        setPolicy("planned");
+        for (const option of menu.children) option.setAttribute("aria-pressed", String(option.dataset.policy===activePolicy));
+      }
+      refreshDashboard();
+    }).catch(()=>{reviewCase=null;});
+  }
+  dispatch.querySelector("[data-rd-toggle]").addEventListener("click",()=>{
+    replayActive=!replayActive;
+    refreshDashboard();
+  });
+  expand.addEventListener("click",()=>{
+    body.hidden=!body.hidden;
+    expand.setAttribute("aria-expanded",String(!body.hidden));
+    if(!body.hidden) renderMethods(root);
+  });
+  dispatch.addEventListener("click",e=>{
+    const choice=e.target.closest("[data-rd-load]");
+    if (!choice) return;
+    const extraPeople=Number(choice.dataset.rdLoad);
+    if(replayActive)replayLoad=extraPeople;
+    else setTrial({...trial,extraPeople,arrival:extraPeople?10:0});
+    refreshDashboard();
+    dispatch.querySelector('[data-rd-load="'+extraPeople+'"]')?.focus({preventScroll:true});
+  });
   menu.onclick = (e) => {
     const id = e.target.closest("[data-policy]")?.dataset.policy;
     if (!Object.hasOwn(policies, id)) return;
-    activePolicy = id;
+    setPolicy(id);
     for (const option of menu.children) option.setAttribute("aria-pressed", String(option.dataset.policy === id));
     report.hidden = true;
     reportButton.setAttribute("aria-expanded", "false");
     refreshDashboard();
-    panel.scrollIntoView({ block:"start" });
+    (body.hidden?panel:dispatch).scrollIntoView({block:"start"});
   };
   reportButton.addEventListener("click", () => {
     report.hidden = !report.hidden;
@@ -382,12 +412,34 @@ export function bindMethods(root, refreshDashboard) {
     if (!report.hidden) report.scrollIntoView({block:"start"});
   });
   panel.addEventListener("click", (e) => {
-    if (e.target.closest("[data-stress]")) {
-      stressMode.set(panel, !stressMode.get(panel));
-      refreshDashboard();
-      panel.querySelector("[data-stress]").focus({preventScroll:true});
+    const targetStep = e.target.closest("[data-step]");
+    if (targetStep && scenarioView?.row) {
+      selectedStep = Number(targetStep.dataset.step);
+      updateStep(panel.querySelector("[data-policy-steps]"),scenarioView,selectedStep);
       return;
     }
+    if (e.target.closest("[data-trial-report]") && scenarioView?.row) {
+      const snapshot = scenarioView;
+      import("./trial-report.js").then(module => module.downloadTrial(snapshot));
+      return;
+    }
+    if (e.target.closest("[data-trial-csv]") && scenarioView?.row) {
+      const {filename,header,rows} = trialCsv(scenarioView.scenarios);
+      downloadCsv(filename,header,rows);
+      return;
+    }
+    const toggle = e.target.closest("[data-trial]");
+    const compare = e.target.closest("[data-compare]");
+    if (!toggle && !compare) return;
+    if (compare) {
+      if (!Object.hasOwn(policies, compare.dataset.compare)) return;
+      setPolicy(compare.dataset.compare);
+      for (const option of menu.children) option.setAttribute("aria-pressed", String(option.dataset.policy === activePolicy));
+    } else {
+      const {trial:key,option} = toggle.dataset;
+      setTrial({...trial, [key]:key==="system"?option:Number(option)});
+    }
+    refreshDashboard();
   });
   const comfort = root.querySelector("[data-comfort]");
   comfort.addEventListener("click", (e) => {
@@ -396,10 +448,7 @@ export function bindMethods(root, refreshDashboard) {
     const temperature = roomMetric("temperature"),
       humidity = roomMetric("humidity");
     const time = Date.now();
-    references.set(data().kind, {
-      day: hkDate(time),
-      value: comfortReference(currentReference(time), value),
-    });
+    saveReference(time,value);
     votes.push({
       value,
       at: Date.now(),
@@ -408,48 +457,16 @@ export function bindMethods(root, refreshDashboard) {
       humidity: humidity.stale || humidity.replay ? null : humidity.value,
     });
     if (votes.length > 30) votes.shift();
-    renderMethods(root);
+    refreshDashboard();
     comfort.querySelector('[data-sensation="' + value + '"]')?.focus({ preventScroll: true });
   });
 }
-let lastProjection;
-function policyProjection(extraPeople = 0) {
-  const fc = data().forecast;
-  const { rec, valid, stale } = recommendationState();
-  const demo = data().kind === "demo";
-  const fcTime = Date.parse(fc?.generatedAt);
-  const entry = fc?.targets?.co2;
-  const target = rec?.co2?.limit ?? 800;
-  const observationTime = Date.parse(entry?.now?.t);
-  const fresh =
-    Math.abs(Date.now() - observationTime) <= 25 * 60000 && Math.abs(Date.now() - fcTime) <= 25 * 60000;
-  const key = [fc, rec, valid, stale, demo, fresh, extraPeople];
-  if (lastProjection && key.every((v, i) => v === lastProjection.key[i])) return lastProjection.value;
-  const scenarios = linkedScenarios({ fc, rec, valid, stale, demo, fresh, extraPeople });
-  const value = {rec, valid, demo, entry, target, observationTime, fresh, scenarios};
-  lastProjection = {key, value};
-  return value;
-}
-
-export function homeProjection() {
-  return policyProjection().scenarios.find(row => row.method === "hybrid");
-}
-
-export function selectHomePolicy() {
-  activePolicy = "hybrid";
-  const panel = document.querySelector("[data-policy-dashboard]");
-  if (panel) stressMode.delete(panel);
-  for (const option of document.querySelectorAll(".tw-policy-options [data-policy]")) {
-    option.setAttribute("aria-pressed", String(option.dataset.policy === activePolicy));
-  }
-}
-
 export function renderMethods(root) {
   const panel = root.querySelector("[data-policy-dashboard]");
   const report = root.querySelector("#tw-method-panel");
   const s = methodsText();
-  const stress = !!stressMode.get(panel);
-  const {rec, valid, demo, entry, target, observationTime, fresh, scenarios} = policyProjection(stress ? 2 : 0);
+
+  const {rec, valid, demo, entry, target, observationTime, fresh, scenarios, syncing} = policyProjection(trial);
   const scoring = archive.targets.co2.horizons.filter((h) => [30, 60].includes(h.minutes));
   const scores = ["persistence", "boosted"].map((k) => [
     s[k],
@@ -511,13 +528,42 @@ export function renderMethods(root) {
     })
     .join("");
   const trajectoryOpen = panel.querySelector("[data-trajectory]")?.open;
+  const open = new Set(Array.from(panel.querySelectorAll("[data-pl-detail][open]"), d => d.dataset.plDetail));
   const focused = panel.contains(document.activeElement) ? document.activeElement.dataset : {};
   const row = scenarios.find((item) => item.method === activePolicy);
+  const dispatch = root.querySelector("[data-dispatch]");
+  if(!dispatch.querySelector("#rd-body").hidden){
+    const presets=dispatch.querySelector("[data-rd-presets]");
+    const empty=dispatch.querySelector("[data-rd-empty]");
+    const l=(zh,hant,en)=>({zh,"zh-Hant":hant,en})[getLang()]??en;
+    const replay=replayActive&&reviewCase;
+    const source=replay?reviewCase.cases[replayLoad][activePolicy]:row;
+    if(reviewCase){
+      dispatch.querySelector("[data-rd-archive]").hidden=false;
+      dispatch.querySelector("[data-rd-notice]").textContent=replay?caseNotice(reviewCase):
+        l("现场试算","現場試算","Live calculation");
+      dispatch.querySelector("[data-rd-scope]").textContent=replay?
+        l("仅本卡使用历史数据，其他面板仍连接现场。","僅此卡使用歷史數據，其他面板仍連接現場。","This card alone uses archived inputs. Other panels stay live."):"";
+      dispatch.querySelector("[data-rd-toggle]").textContent=replay?l("返回现场","返回現場","Return to live"):caseNotice(reviewCase);
+    }
+    if(!presets.childElementCount){
+      presets.innerHTML='<span>'+l("10 分钟后增员","10 分鐘後增員","Arrivals in 10 min")+'</span>'+
+        '<div class="rd-switch">'+[0,2,4,6].map(n=>'<button type="button" data-rd-load="'+n+'">'+(n?'+'+n:l("无","無","None"))+'</button>').join("")+'</div>';
+    }
+    for (const option of presets.querySelectorAll("[data-rd-load]")) {
+      option.setAttribute("aria-pressed",String(replay?replayLoad===Number(option.dataset.rdLoad):
+        trial.extraPeople===Number(option.dataset.rdLoad)&&(!trial.extraPeople||trial.arrival===10)));
+    }
+    presets.hidden=!source;
+    empty.hidden=!!source;
+    empty.textContent=!row&&scenarios.length ? l("本轮缺少此方法的计划，请选择其他方法。","本輪缺少此方法的計劃，請選擇其他方法。","No plan for this method in the current cycle. Select another method.") : s.waiting;
+    mountDispatch(dispatch.querySelector("[data-rd-view]"),source,replay?reviewCase.assumptions:rec?.assumptions);
+  }
   const name = s[policies[activePolicy]];
   const measured = row ? (entry?.history || []).map((p) => ({t:Date.parse(p.t), v:p.v}))
     .filter((p) => Number.isFinite(p.v) && p.t <= row.path[0].t && p.t >= row.path[0].t - 3600000) : [];
   const reason = {fixed:s.fixedWhy, feedback:s.feedbackWhy, planned:s.plannedWhy, hybrid:s.design}[activePolicy];
-  scenarioView = { name, reason, row, fixed: scenarios[0], extraPeople: stress ? 2 : 0 };
+  scenarioView = { name, reason, demo, row, scenarios, fixed: scenarios[0], ...trial, description:trialDescription(trial,s) };
   const result = row ? `${s.peak} ${fmt(row.peak)} ppm · ${s.over} ${fmt(row.above, 0)} min · ${s.difference} ${fmt(row.volume - scenarios[0].volume)} m³` : s.waiting;
   if (!report.hidden) {
     const referencesOpen = report.querySelector("details")?.open;
@@ -580,27 +626,21 @@ export function renderMethods(root) {
     comfort.innerHTML = comfortHtml;
     renderedContent.set(comfort, comfortHtml);
   }
-  const metrics = row ? [[s.first,row.first,"L/s"], [s.peak,row.peak,"ppm"], [s.volume,row.volume,"m³"], [s.over,row.above,"min"]] : [];
-  if (valid && rec) metrics.push([t("initialCo2"),rec.co2.current,"ppm"], [rec.occupancy.measured ? t("occupancy") : t("occupancyEstimated"),rec.occupancy.current,""]);
-  const summary = `<header><h2>${name}</h2><p>${demo ? s.demo + " · " : ""}${s.simulated} · ${stress ? s.stress : s.scenario}${row ? " · " + fmt(row.duration,0) + " min" : ""}</p></header>
-    <div class="tw-ai-summary">${metrics.map(([label,val,unit]) => '<article class="tw-tile"><span>' + label + '</span><strong>' + fmt(val,unit ? 1 : 0) + ' <small>' + unit + '</small></strong></article>').join("")}</div>
-    <footer class="tw-summary-actions">${!row ? "<p>" + s.waiting + "</p>" : ""}
-    ${row?.reason ? "<p>" + s.decision + " · " + s[row.reason] + "</p>" : ""}
-    <div class="tw-seg"><button type="button" data-stress aria-pressed="${stress}">${s.stress}</button></div></footer>`;
-  const signature = JSON.stringify([summary, name, row?.path, scenarios.map(item => [item.method,item.volume]), scenarios[0]?.path, measured, panel.clientWidth, target, rec?.assumptions?.targetPpm]);
+  const summary = trialSummary({s,name,demo,trial,row,rec,syncing});
+  const comparison = row ? compareTrials(scenarios,row,trial) : "";
+  const signature = JSON.stringify([summary, comparison, name, row?.path, scenarios[0]?.path, measured,
+    panel.clientWidth, target, rec?.assumptions?.targetPpm, row?.comfort?.trace]);
   if (renderedContent.get(panel) === signature) return;
   renderedContent.set(panel, signature);
   panel.querySelector("[data-policy-summary]").innerHTML = summary;
   const compare = panel.querySelector("[data-policy-compare]");
   compare.hidden = !row;
-  if (row) {
-    const maxVolume = Math.max(1, ...scenarios.map(item => item.volume));
-    compare.innerHTML = `<header><h2>${s.comparison}</h2><small>${fmt(row.duration,0)} min · m³</small></header>
-      <table class="tw-volume-table"><tbody>${Object.entries(policies).map(([id,key]) => {
-        const item = scenarios.find(candidate => candidate.method === id);
-        return `<tr class="${activePolicy === id ? "is-current" : ""}"><th scope="row">${s[key]}</th><td><span class="tw-volume-track"><i style="width:${item ? 100*item.volume/maxVolume : 0}%"></i></span></td><td>${fmt(item?.volume)}</td></tr>`;
-      }).join("")}</tbody></table><p class="tw-caption">${row.method === "fixed" ? s.fixedWhy : s.difference + " · " + fmt(row.volume - scenarios[0].volume) + " m³"}</p>`;
-  }
+  compare.innerHTML = comparison;
+  for (const detail of panel.querySelectorAll("[data-pl-detail]")) detail.open = open.has(detail.dataset.plDetail);
+  const strip = panel.querySelector("[data-policy-steps]");
+  strip.hidden = !row;
+  strip.innerHTML = renderSteps(scenarioView,selectedStep);
+  if (focused.step) strip.querySelector('[data-step="'+focused.step+'"]')?.focus({preventScroll:true});
   for (const key of ["ppm","q"]) {
     const host = panel.querySelector('[data-policy-chart="' + key + '"]');
     host.hidden = !row;
@@ -610,6 +650,9 @@ export function renderMethods(root) {
     const series = [];
     if (key === "ppm" && measured.length) series.push({label:t("measured"), points:measured, color:cssVar("--text-3")});
     if (activePolicy !== "fixed") series.push({label:s.fixed,points:scenarios[0].path.map(p => ({t:p.t,v:p[key]})),color:cssVar("--series-2"),dashed:true});
+    if (key==="ppm" && row.path.some(p=>p.stress-p.ppm>.5)) {
+      series.push({label:s.stressLine,points:row.path.map(p=>({t:p.t,v:p.stress})),color:cssVar("--text-2"),dashed:true});
+    }
     const points = row.path.map(p => ({t:p.t,v:p[key]}));
     series.push({label:name,color:cssVar("--series-1"),area:key === "q",points:key === "q" ? points.flatMap((p,i) => i && p.v !== points[i-1].v ? [{t:p.t-1,v:points[i-1].v},p] : [p]) : points});
     host.innerHTML = `<header><h2>${title}</h2>${legend(series)}</header><div class="tw-chart tw-policy-plot"></div>`;
@@ -623,5 +666,9 @@ export function renderMethods(root) {
       host.append(details);
     }
   }
-  if ("stress" in focused) panel.querySelector("[data-stress]").focus({preventScroll:true});
+  if (focused.trial || focused.compare) {
+    const controls = Array.from(panel.querySelectorAll("[data-trial],[data-compare]"));
+    controls.find(b => focused.compare ? b.dataset.compare === focused.compare :
+      b.dataset.trial === focused.trial && b.dataset.option === focused.option)?.focus({preventScroll:true});
+  }
 }

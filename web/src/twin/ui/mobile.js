@@ -1,4 +1,5 @@
-import { homeProjection, methodsText } from "./ventilation-methods.js";
+import { statusLine } from "./policy-lab.js";
+import { homeProjection } from "./policy-store.js";
 // Portrait phones (section B7): a plain 2D page instead of "please rotate". It shows the status line,
 // the room values, the AI recommendation, the 24-hour CO₂ curve and today's summary, and does not
 // load the 3D model at all (faster on mobile data). Turning the phone sideways opens the 3D twin.
@@ -49,11 +50,12 @@ function aiHtml() {
   if (!rec) return `<p class="tw-caption">${escapeHtml(t("aiWaiting"))}</p>`;
   if (!valid) return `<p>${escapeHtml(reasonText(rec))}</p>`;
   const row = homeProjection();
-  if (!row && !ahuOff(rec)) return `<p>${escapeHtml(methodsText().waiting)}</p>`;
+  if (!row && !ahuOff(rec)) return `<p>${escapeHtml(t("aiWaiting"))}</p>`;
+  if (row?.holds?.length) return `<strong class="tw-m-ai-value">${escapeHtml(pick({zh:"方案模拟","zh-Hant":"方案模擬",en:"Simulation"}))}</strong><p>${escapeHtml(statusLine(row))}</p>`;
   const main = ahuOff(rec)
     ? `<strong class="tw-m-ai-value">${escapeHtml(t("ahuOffTitle"))}</strong><small>${escapeHtml(rec.ahu.nextStart ? t("ahuNextStart", { when: dayTime(Date.parse(rec.ahu.nextStart)) }) : "")}</small>`
-    : `<strong class="tw-m-ai-value"><span class="tw-num">${formatNumber(row.first, 1)}</span><span class="tw-unit">L/s</span></strong><small>${escapeHtml(methodsText().peak + " " + formatNumber(row.peak, 1) + " ppm")}</small>`;
-  return `${main}<p class="${stale ? "is-stale" : ""}">${escapeHtml(ahuOff(rec) ? t("ahuOffNoSavings") : methodsText().hybrid)}</p>`;
+    : `<strong class="tw-m-ai-value"><span class="tw-num">${formatNumber(row.first, 1)}</span><span class="tw-unit">L/s</span></strong><small>${escapeHtml(pick({zh:"峰值","zh-Hant":"峰值",en:"Peak"}) + " " + formatNumber(row.peak, 1) + " ppm")}</small>`;
+  return `${main}<p class="${stale ? "is-stale" : ""}">${escapeHtml(ahuOff(rec) ? t("ahuOffNoSavings") : pick({zh:"预测控制试算","zh-Hant":"預測控制試算",en:"Predictive control trial"}))}</p>`;
 }
 
 // #sensor=AM103-05 (from a sensor's QR label): that sensor's readings at the top of the page.

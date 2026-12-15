@@ -8,6 +8,9 @@ import { usePlugView } from "../scene/camera-presets.js";
 import { setViewInset } from "../scene/viewer.js";
 import { $, growFrom, shrinkTo } from "./dom.js";
 
+// Keep the secondary sheet on the very same edge as its parent, even
+// when the general tablet layout would otherwise move it to the bottom.
+const diagnosticSide = () => window.matchMedia("(min-width: 900px) and (min-aspect-ratio: 6/5), (min-width: 760px) and (min-aspect-ratio: 3/2)").matches;
 const THEMES = {
   environment: () => import("./themes/environment.js"),
   energy: () => import("./themes/energy.js"),
@@ -16,6 +19,7 @@ const THEMES = {
 };
 let generation = 0;
 let focusMetric = null;
+let focusSnapshot = null;
 let casesRequested = false;
 export function showWorkOrders() {
   if (mountedView === "diagnostics") {
@@ -25,10 +29,12 @@ export function showWorkOrders() {
   casesRequested = true;
   setView("diagnostics");
 }
-export function diagnose(metric) {
+export function diagnose(metric,snapshot=null) {
   if (mountedView === "diagnostics") {
+    if (snapshot && mounted.followSnapshot?.(snapshot))return;
     window.dispatchEvent(new CustomEvent("zb202:diagnostic-focus", { detail: { metric } }));
   } else {
+    focusSnapshot = snapshot;
     focusMetric = metric;
     setView("diagnostics");
   }
@@ -42,7 +48,7 @@ export async function showTheme(view, previous) {
   const panel = $("#theme-panel");
   const load = THEMES[view];
   const revision = ++generation;
-  if (view !== "diagnostics") { usePlugView(false); focusMetric = null; casesRequested = false; }
+  if (view !== "diagnostics") { usePlugView(false); focusMetric = null; focusSnapshot=null; casesRequested = false; }
   if (mounted) mounted.unmount();
   mounted = mountedView = null;
   themeLayers(view);
@@ -93,7 +99,8 @@ export async function showTheme(view, previous) {
   mountedView = view;
   $("#panel-title").textContent = t(theme.titleKey);
   body.scrollTop = 0;
-  theme.mount(body, { metric:focusMetric, openCases:casesRequested });
+  theme.mount(body, { metric:focusMetric, openCases:casesRequested, snapshot:focusSnapshot });
+  focusSnapshot=null;
   casesRequested = false;
   focusMetric = null;
   emit("focus-metric");
@@ -107,20 +114,23 @@ export async function showTheme(view, previous) {
 export function updateViewInset() {
   const aiPage = $("#ai-page");
   const aiCoversRoom = aiPage.classList.contains("is-full") || document.documentElement.dataset.tier === "narrow";
-  const open = [$("#theme-panel"), $("#sensor-sheet"), ...(aiCoversRoom ? [] : [aiPage])].filter((element) => !element.hidden);
+  const sheet=$("#sensor-sheet");
+  const inspecting=ui.view==="diagnostics" && !sheet.hidden;
+  const open = inspecting ? [sheet] : [$("#theme-panel"), sheet, ...(aiCoversRoom ? [] : [aiPage])].filter((element) => !element.hidden);
   $("#theme-panel").inert = !$("#sensor-sheet").hidden;
   document.body.toggleAttribute("data-sheet", !$("#sensor-sheet").hidden); // the right-hand Overview cards make way
   if (!open.length) { setViewInset({}); return; }
-  const narrow = ui.view === "diagnostics" && $("#sensor-sheet").hidden ? innerWidth < 900 : document.documentElement.dataset.tier === "narrow";
+  const narrow = ui.view === "diagnostics" ? !diagnosticSide() : document.documentElement.dataset.tier === "narrow";
   const width = Math.max(...open.map((element) => element.offsetWidth));
   const height = Math.max(...open.map((element) => element.offsetHeight));
   // Plugs are close to the floor. Shift their labels clear of the sheet
   // without losing the orientation the user chose in the 3D scene.
   const plugs = ui.view === "diagnostics" && mounted?.showingPlugs?.() && $("#sensor-sheet").hidden;
   const extra = plugs ? Math.round(innerHeight * .12) : 0;
-  const badge=ui.view==="diagnostics" ? document.querySelector(".dg-badge") : null;
+  const badge=ui.view==="diagnostics" && !inspecting ? document.querySelector(".dg-badge") : null;
   const labelBottom=badge?.offsetHeight ? innerHeight - badge.offsetTop : narrow ? height : 0;
-  setViewInset(narrow ? { bottom: height + extra, labelBottom } : { right: width + 16, labelBottom });
+  const surfaceBottom = innerHeight - Math.min(...open.map(el => el.offsetTop));
+  setViewInset(narrow ? { bottom: height + extra, labelBottom, surfaceBottom } : { right: width + 16, labelBottom });
   if (ui.view==="ai" && open.includes(aiPage) && sceneState.ready && !sceneState.userMoved && !ui.selection) void flyToView("ai",380);
 }
 
@@ -131,6 +141,7 @@ export function relabelTheme() {
   mounted.mount($("#panel-body"));
 }
 export const markerReadout = (view, id) => mountedView === view ? mounted?.markerReadout?.(id) ?? null : null;
+export const diagnosticScreen = () => mountedView === "diagnostics" ? mounted?.screenReadout?.() : null;
 export const energyTotalReadout = () => mounted?.totalReadout?.() ?? null;
 
 export function initPanel() {
@@ -142,8 +153,8 @@ export function initPanel() {
     head.addEventListener("pointerdown", (event) => {
       startY = null;
       if (!event.isPrimary || event.target.closest("button,input,select,a,summary,[role=button]")) return;
-      if (document.documentElement.dataset.tier !== "narrow" || document.body.hasAttribute("data-mobile") ||
-          (ui.view === "diagnostics" && innerWidth >= 900)) return;
+      if (document.body.hasAttribute("data-mobile") ||
+          (ui.view === "diagnostics" ? diagnosticSide() : document.documentElement.dataset.tier !== "narrow")) return;
       startY = event.clientY;
       head.setPointerCapture?.(event.pointerId);
     });
@@ -156,8 +167,19 @@ export function initPanel() {
       else sheet.classList.toggle("is-expanded", dy < 0);
     });
   }
-  const sheetWatcher = new MutationObserver(updateViewInset);
+  let inspectedView = null;
+  const sheetWatcher = new MutationObserver(() => {
+    updateViewInset();
+    if (!$("#sensor-sheet").hidden) { inspectedView=ui.view; return; }
+    if (inspectedView === ui.view && !ui.selection && sceneState.ready && !sceneState.userMoved) {
+      void flyToView(ui.view,380);
+    }
+    inspectedView=null;
+  });
   for (const sheet of [$("#sensor-sheet"), $("#theme-panel")]) {
+    sheet.addEventListener("transitionend",event=>{
+      if(event.target===sheet && event.propertyName==="height")updateViewInset();
+    });
     sheetWatcher.observe(sheet, { attributes: true, attributeFilter: ["hidden", "class"] });
   }
   let pendingResize;
@@ -167,9 +189,6 @@ export function initPanel() {
     pendingResize = setTimeout(() => {
       if (sceneState.ready && !sceneState.userMoved && !ui.selection) void flyToView(ui.view, 210);
     }, 120);
-  });
-  window.matchMedia("(min-width: 900px)").addEventListener("change", () => {
-    if (sceneState.ready && ui.view === "diagnostics" && !sceneState.userMoved) void flyToView(ui.view, 360);
   });
   on("data", () => refreshTheme());
   on("diagnosis",()=>{

@@ -154,6 +154,29 @@ export function occupancyInfo() {
   return null;
 }
 
+// The seat map shows event states until their device heartbeat expires.
+// A ventilation trial needs a much narrower window for each occupancy
+// channel. A fresh battery packet or another seat cannot renew that window.
+// Only use the room's BIM-linked seats, never newly discovered radios.
+const policySeats = registry.devices.filter(d => d.model === "VS341" && d.sensorGuid);
+export function policyOccupancy(now = Date.now()) {
+  const dataset = data();
+  if (ui.replay || dataset.kind !== "live" || !dataset.connection?.connected || !Number.isFinite(now)) return null;
+  let count = 0, seats = 0, at = -Infinity;
+  for (const { id } of policySeats) {
+    const sample = seatSample(id);
+    if (!sample || sample.at > now || now - sample.at > SITE.staleAfterMs) continue;
+    // A duplicate timestamp retains the first value in the trend, while
+    // the current field holds the last. Do not vote if they disagree.
+    const last = dataset.snapshots.get(id)?.trends?.occupancy?.at(-1);
+    if (last?.time === sample.at && last.value !== sample.value) continue;
+    count += sample.value;
+    seats++;
+    at = Math.max(at, sample.at);
+  }
+  return seats ? { count, seats, totalSeats: policySeats.length, measured: true, at } : null;
+}
+
 function seatSample(id) {
   if (ui.replay) return null;
   const device = deviceById(id);

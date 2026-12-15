@@ -1173,7 +1173,7 @@ body[data-view="ai"][data-phase="loading"] .tw-ai-page { z-index: 100; }
 .tw-ai-page .tw-ai-workspace {grid-area:1 / 1 / -1 / 2;}
 .tw-ai-top::before,.tw-ai-top::after {
   content:""; position:absolute; pointer-events:none; z-index:-1;
-  inset:0 -2rem 0;
+  inset:0;
 }
 .tw-ai-top::before {
   background:linear-gradient(to bottom,

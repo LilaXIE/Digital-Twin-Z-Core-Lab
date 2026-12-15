@@ -3,6 +3,7 @@ import { MIN_PAIRS, REVIEW_KEYS, describeIssue, median } from "./period.js";
 import { escapeText as escape, timePlot, screeningTail } from "./report-chart.js";
 import { reportStyles } from "./report-style.js";
 import { reportLocale } from "./report-i18n.js";
+import { eventMethod, eventSection, weekendCells, weekendNote } from "./report-events.js";
 import thresholds from "../twin/config/thresholds.json" with { type: "json" };
 
 // Only final, escaped values enter the document. Never embed the source CSV,
@@ -298,7 +299,7 @@ function sampledReview(a, review, l, tails) {
     const [name] = l.metrics[p.key];
     const eligible = p.ref?.size || 0;
     return `<tr><td>${name}</td><td>${fmt(p.floor,2)} ${l.differenceUnit(p.key)}</td><td>${fmt(eligible,0)}</td>
-      <td>${eligible ? fmt(p.runs?.length || 0,0) : "—"}</td></tr>`;
+      <td>${eligible ? fmt(p.runs?.length || 0,0) : "—"}</td>${weekendCells(p)}</tr>`;
   }).join("");
   const longest = review.runs?.[0];
   const example = longest && REVIEW_KEYS.includes(longest.key)
@@ -309,7 +310,7 @@ function sampledReview(a, review, l, tails) {
     ${dates}${matchedWeeks(profiles,l,tails)}
     <h2>${l.screen} <small>${l.priorOnly}</small></h2>
     ${table(l,"deviation",checks)}
-    <div class="method"><p>${l.historyNote}</p><p>${l.shiftNote}</p></div>
+    <div class="method"><p>${l.historyNote}</p><p>${l.shiftNote}</p>${weekendNote(profiles,l)}</div>
     ${example}`;
 }
 
@@ -403,12 +404,12 @@ function airEvidence(a,p,keys,sources,l) {
     ${table(l,"events",body)}${caution}<p class="fine notes">${l.peaksNote}</p>`;
 }
 
-function method(a,p,l) {
+function method(a,p,l,review) {
   const counts = [a.gaps,a.missing,a.emptyRows || 0,a.duplicates,a.invalidRows,a.invalidCells].map(value => fmt(value,0));
   const pricing = !a.sampled && a.kWh != null ? l.tariff(fmt(p.tariff,3)) : "";
   return `<section class="method"><h2>${l.method}</h2>
     <p>${l.work}${escape(l.schedule)}${l.dot}${pricing}${l.limits(fmt(p.co2),fmt(p.pm25))}</p>
-    <p>${l.qualityNote(...counts)}</p><p>${l.integration}</p><p>${l.axesNote}</p></section>`;
+    <p>${l.qualityNote(...counts)}</p><p>${l.integration}</p>${eventMethod(a,review,l)}<p>${l.axesNote}</p></section>`;
 }
 
 export function reportHtml(input) {
@@ -436,10 +437,10 @@ export function reportHtml(input) {
   const operating = ["people","ahu"].filter(k => a.stats[k]?.count);
   const legend = `<p class="fine notes">${l.frame}${l.dot}${l.starts}${l.legend}</p>`;
   const graphs = keys => keys.map(key => plot(a,p,key,l)).join("");
-  if (air.length) add(l.air, legend + graphs(air) + airEvidence(a,p,air,sources,l), l.airNote);
+  if (air.length) add(l.air, legend + graphs(air) + eventSection(input,air,l,table,5) + airEvidence(a,p,air,sources,l), l.airNote);
   if (thermal.length) {
     const title = thermal.includes("watts") ? thermal.length > 1 ? l.thermalPower : l.power : l.thermal;
-    add(title, legend + graphs(thermal), l.thermalNote);
+    add(title, legend + graphs(thermal) + eventSection(input,thermal,l,table,3), l.thermalNote);
   }
   if (operating.length) add(l.occupancy, legend + graphs(operating), l.occupancyNote);
 
@@ -448,7 +449,7 @@ export function reportHtml(input) {
   if (issues.length) add(l.follow,
     `<h2>${l.checklist} <small>${l.counts(issues.length-done,done)}</small></h2>` +
       issues.map((issue, i) => entry(issue, i, records, sources,l)).join(""), l.followNote);
-  add(l.quality, deviceCoverage(review,l) + sourceList(a,sources,unreportedSockets,l) + method(a,p,l), l.archive);
+  add(l.quality, deviceCoverage(review,l) + sourceList(a,sources,unreportedSockets,l) + method(a,p,l,review), l.archive);
 
   const header = `<header><span class="brand">${mark}ZB202 <small>${l.twin}</small></span>
     <span class="source"><b>${escape(l.provenance)}</b>${captured ? `<br>${l.snapshot}　${captured} ${l.hkt}` : ""}</span></header>`;

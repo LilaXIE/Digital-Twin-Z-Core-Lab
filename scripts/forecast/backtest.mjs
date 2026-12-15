@@ -10,8 +10,9 @@ import { projectRoot } from "../strategy/config.mjs";
 import { parseArgs } from "../strategy/csv.mjs";
 import { buildDataset, coverage } from "./dataset.mjs";
 import { cacheDir, dateKeyOf, loadCache } from "./fetch-history.mjs";
-import { AdaptiveLevel, BANDS, errorPools, halfWidth, percentileTable } from "./conformal.mjs";
+import { AdaptiveLevel, BANDS, boundedRange, errorPools, halfWidth, percentileTable } from "./conformal.mjs";
 import { intervalScores, pointScores, skill } from "./metrics.mjs";
+import { isWork } from "./grid.mjs";
 import { FEATURE_NAMES, HORIZONS, LEVELS, TARGETS, featureRow, fitHorizon, makeContext, predictLevels, treeImportance } from "./model.mjs";
 import { loadOutdoorHistory, outdoorSampler } from "./outdoor.mjs";
 
@@ -57,7 +58,7 @@ export function runBacktest({ ds, outdoor, minTrainWeeks = 4, testStride = 3, tr
           const row = featureRow(context, target, i, h);
           if (!row) continue;
           const clock = context.clocks[i + h];
-          records[target][h].push({ fold: foldIndex, i, actual, work: clock.type === 0 && clock.hour >= 8.5 && clock.hour < 19, ...predictLevels(fitted, row, TARGETS[target]) });
+          records[target][h].push({ fold: foldIndex, i, actual, work: isWork(clock), ...predictLevels(fitted, row, TARGETS[target]) });
         }
       }
     }
@@ -80,13 +81,17 @@ export function runBacktest({ ds, outdoor, minTrainWeeks = 4, testStride = 3, tr
       const adaptive = Object.fromEntries(BANDS.map((level) => [level, new AdaptiveLevel(level)]));
       const pending = [];
       for (let k = 1; k < folds.length; k += 1) {
-        const pools = errorPools(rows.filter((row) => row.fold < k && row.fold >= k - CALIBRATION_FOLDS && finite(row[chosen])).map((row) => ({ work: row.work, error: row[chosen] - row.actual })));
+        // An origin near the previous week's end can have its target inside
+        // this test week. Exclude it until that outcome is actually available.
+        const pools = errorPools(rows.filter((row) => row.fold < k && row.fold >= k - CALIBRATION_FOLDS &&
+          row.i + h < folds[k].start && finite(row[chosen])).map((row) => ({ work: row.work, error: row[chosen] - row.actual })));
         for (const row of rows.filter((item) => item.fold === k && finite(item[chosen]))) {
           while (pending.length && pending[0].due <= row.i) { const done = pending.shift(); adaptive[done.level].update(done.hit); }
           for (const level of BANDS) {
             const half = halfWidth(pools, row.work, adaptive[level].current);
-            if (half === null) continue;
-            const entry = { actual: row.actual, low: row[chosen] - half, high: row[chosen] + half };
+            const interval = boundedRange(row[chosen], half, TARGETS[target]);
+            if (!interval) continue;
+            const entry = { actual: row.actual, low: interval[0], high: interval[1] };
             intervals[level].push(entry);
             pending.push({ due: row.i + h, level, hit: entry.actual >= entry.low && entry.actual <= entry.high });
           }

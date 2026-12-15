@@ -1,6 +1,7 @@
 // Turns the cached device history into room-level series on the 10-minute grid.
 // Every series is an array aligned with `t`; a missing value is null.
 import { HK_OFFSET_MS } from "./fetch-history.mjs";
+import { onGrid, SEAT_COUNT, SEAT_MAX_AGE, SLOT_MS, seatClass } from "./grid.mjs";
 
 export const CO2_SENSORS = ["AM103_05", "AM103_06", "AM103_07", "AM103_08", "AM308_01"];
 export const SOCKETS = ["WS523_01", "WS523_02", "WS523_03", "WS523_04"];
@@ -93,6 +94,35 @@ function roomSeries(series, keys, n, rejectAbove) {
   return { values, fresh, spread, offsets };
 }
 
+// Anonymous outcome grouping only. The raw query already supplies VS341
+// event counts and means. A mean between 0 and 1 does not identify the final
+// state, so it invalidates that seat until another unambiguous report. Age is
+// counted from the START of the reporting slot (the oldest possible event).
+export function closedSeatStates({ t, series }) {
+  const seats = Array.from({ length: SEAT_COUNT }, (_, k) => {
+    const key = "VS341_" + String(k + 1).padStart(2, "0") + ".occupancy";
+    return { means: series[key], counts: series[key + "#n"], last: null };
+  });
+  return t.map((stamp, i) => {
+    if (!onGrid(stamp) || (i > 0 && stamp <= t[i - 1])) {
+      for (const seat of seats) seat.last = null;
+      return null;
+    }
+    let known = 0, occupied = false;
+    for (const seat of seats) {
+      const mean = seat.means?.[i], count = seat.counts?.[i];
+      if (mean != null || count != null) {
+        const valid = Number.isSafeInteger(count) && count > 0 && (mean === 0 || mean === 1);
+        seat.last = valid ? { stamp, mean } : null;
+      }
+      if (!seat.last || stamp - seat.last.stamp + SLOT_MS > SEAT_MAX_AGE) continue;
+      known++;
+      if (seat.last.mean === 1) occupied = true;
+    }
+    return seatClass(known, occupied);
+  });
+}
+
 // cache: { t, series } from loadCache().
 // Each room series has a companion in `measured`: the same values, but null wherever no sensor
 // reported in that slot. Models read the carried-forward series; scoring uses `measured` only.
@@ -129,6 +159,8 @@ export function buildDataset(cache) {
     socketPower: Object.fromEntries(socketsOn.map((id) => [id, fillForward(series[key(id, "active_power")], 3)])),
     doorEvents: sum(series, doorKeys, n).map((value) => value ?? 0),
     seats: sum(series, seatKeys, n),
+    // Never part of makeContext or featureRow. Used only after an outcome.
+    closedSeats: seatKeys.length ? closedSeatStates(cache) : null,
     measured: {
       co2: measuredRoom("co2"), temperature: measuredRoom("temperature"), humidity: measuredRoom("humidity"),
       pm25: raw("AM308_01", "pm2_5_ugm3"), tvoc: raw("AM308_01", "tvoc_index"),

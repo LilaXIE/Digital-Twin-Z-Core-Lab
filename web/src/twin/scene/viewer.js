@@ -45,7 +45,9 @@ export async function initViewer(canvasElement) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.screenSpacePanning = true;
-  controls.maxPolarAngle = Math.PI * 0.49;
+  // Allow the near-level sightline to the low sockets. Still stop short
+  // of the horizon, so orbiting cannot pass underneath the target.
+  controls.maxPolarAngle = Math.PI * 0.498;
   controls.addEventListener("change", requestRender);
   resize();
   new ResizeObserver(resize).observe(canvas.parentElement);
@@ -64,12 +66,17 @@ export function setPixelRatioCap(cap, scale = 1) {
 }
 
 // Panels cover part of the screen; the projection centre shifts so the room stays in the free area.
-const inset = { right: 0, bottom: 0, labelBottom:0, current: { x: 0, y: 0 } };
-export const viewInset = () => ({ right:inset.right, bottom:inset.bottom, labelBottom:inset.labelBottom });
-export function setViewInset({ right = 0, bottom = 0, labelBottom=bottom } = {}) {
+// A raised sheet, the optical centre, and the timeline pill have different
+// edges. Keep the measured sheet edge separate from the camera's offset.
+const inset = { right: 0, bottom: 0, surfaceBottom: 0, labelBottom: 0, current: { x: 0, y: 0 } };
+export const viewInset = () => ({
+  right: inset.right, bottom: inset.bottom, surfaceBottom: inset.surfaceBottom, labelBottom: inset.labelBottom,
+});
+export function setViewInset({ right = 0, bottom = 0, surfaceBottom = bottom, labelBottom = surfaceBottom } = {}) {
   inset.right = right;
   inset.bottom = bottom;
-  inset.labelBottom=labelBottom;
+  inset.surfaceBottom = surfaceBottom;
+  inset.labelBottom = Math.max(surfaceBottom, labelBottom);
   startAnimation("inset");
   requestRender();
 }

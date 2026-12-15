@@ -1,10 +1,11 @@
 // Sensor detail (section 10): grows out of the marker, the camera flies to the device and the
 // device gets a soft outline. Readings, history with ranges, trends, BIM properties, and the
 // fault simulation (demo mode only).
-import { t, pick, ago, formatNumber } from "../i18n.js";
+import { t, pick, ago, dateTime, formatNumber } from "../i18n.js";
 import { ui, settings, select, setView, on, emit } from "../state.js";
 import { data, provider } from "../data/store.js";
-import { deviceById } from "../data/devices.js";
+import { deviceById, metricDescriptor } from "../data/devices.js";
+import { SITE } from "../config/site.js";
 import { deviceState, sensorHealth, sensorReading, metricStatus } from "../data/derived.js";
 import { sceneState, focusDevice, focusItem, selectOutline, detailsFor, itemByKey } from "../scene/index.js";
 import { markerFor } from "../scene/markers.js";
@@ -16,14 +17,47 @@ import { controlUnlocked, unlockControl } from "./sockets.js";
 import { lineChart, cssVar } from "./charts/timeline.js";
 import { escapeHtml, icon, term, growFrom, shrinkTo } from "./dom.js";
 import { valueHtml, metricLabel, binaryText } from "./format.js";
-import { particlePairs, sensorWindow } from "../data/sensor-window.js";
+import { sensorWindow } from "../data/sensor-window.js";
+import { sensorEvidence } from "../data/sensor-evidence.js";
 
 const sheet = () => document.getElementById("sensor-sheet");
 const RANGES = [["1h", 1], ["12h", 12], ["24h", 24]];
-let range = { key: "1h", hours: 1 };
+let preferredRange = { key: "1h", hours: 1 };
+let range = preferredRange;
+let inspector = null;
+let loadingInspector = null;
+let inspection = {};
+let awaitingConnection = false;
+let revealChecks = false;
+let refreshTimer;
+let rendered;
+const L = (zh, tw, en) => pick({zh, "zh-Hant":tw, en});
 let details = null;
 let current = null;
 let chartMetric = null;
+
+// Load the evidence UI and its stylesheet on first inspection only.
+// Keep the chart and last measurements available if the chunk is offline.
+function loadInspector() {
+  if (inspector || loadingInspector || data().kind !== "live") return;
+  loadingInspector = import("./sensor-evidence.js").then(view => { inspector = view; })
+    .catch(() => { /* The inline retry keeps unrelated readings usable. */ })
+    .finally(() => {
+      loadingInspector = null;
+      if (current?.kind === "sensor" && data().kind === "live") refresh();
+    });
+}
+
+function requestHistory() {
+  const source = provider();
+  awaitingConnection = data().kind === "live" && source.isOpen?.() === false;
+  if (!awaitingConnection) source.requestSensorHistory(current.id, range.hours);
+}
+
+const channelAlias = new Map([["temp","temperature"], ["rh","humidity"], ["watts","activePower"], ["noise","noiseLaeq"]]);
+function period(hours) {
+  return { key: RANGES.find(([, n]) => n === hours)?.[0] || "custom", hours };
+}
 
 function originFor(selection) {
   if (selection?.kind === "sensor") {
@@ -36,17 +70,33 @@ function originFor(selection) {
 export async function openSelection(selection) {
   const element = sheet();
   const wasHidden = element.hidden;
-  if (selection?.id !== current?.id) chartMetric = null;
+  clearInterval(refreshTimer);
+  if (!selection || (selection.kind === "sensor" && !deviceById(selection.id))) {
+    await closeSheet();
+    return;
+  }
+  if (selection?.id !== current?.id || selection?.metric) chartMetric = channelAlias.get(selection?.metric) || selection?.metric || null;
+  revealChecks = Boolean(selection?.evidence);
+  inspection = { open: revealChecks };
+  awaitingConnection = false;
   current = selection;
   details = null;
-  if (!selection) { await closeSheet(); return; }
+  document.getElementById("sheet-body").scrollTop = 0;
+  if (selection.kind === "sensor") {
+    range = revealChecks ? period([1,12,24].includes(selection.hours) ? selection.hours : 24) : preferredRange;
+    loadInspector();
+    requestHistory();
+    // Keep the age of an individual field honest even during radio silence.
+    refreshTimer = window.setInterval(() => {
+      if (current?.kind === "sensor" && !document.hidden && !sheet().hidden && data().kind === "live") refresh();
+    }, 60000);
+  }
   render();
   if (wasHidden) growFrom(element, originFor(selection), { duration: 450 });
   if (selection.kind === "sensor") {
     const item = sceneState.deviceItems.get(selection.id);
     selectOutline(item || null);
     void focusDevice(selection.id);
-    provider().requestSensorHistory(selection.id, range.hours);
     if (item) {
       const next = await detailsFor(item);
       if (current===selection) details=next;
@@ -60,14 +110,16 @@ export async function openSelection(selection) {
       if (current===selection) details=next;
     }
   }
-  if (current === selection) render();
+  if (current === selection) refresh();
 }
 
 export async function closeSheet() {
+  clearInterval(refreshTimer);
   const element = sheet();
   selectOutline(null);
   const origin = originFor(current);
   current = null;
+  rendered = null;
   await shrinkTo(element, origin);
 }
 
@@ -75,7 +127,7 @@ function header(title) { document.getElementById("sheet-title").textContent = ti
 
 function bimSection() {
   if (!details) return "";
-  return `<details class="tw-collapse" ${settings.internal ? "open" : ""}><summary>${escapeHtml(t("bim"))}</summary><div><dl class="tw-props">
+  return `<details class="tw-collapse" data-info="bim" ${settings.internal ? "open" : ""}><summary>${escapeHtml(t("bim"))}</summary><div><dl class="tw-props">
     <div><dt>${escapeHtml(t("ifcType"))}</dt><dd>${escapeHtml(details.category)}</dd></div>
     ${details.guid ? `<div><dt>${escapeHtml(t("globalId"))}</dt><dd>${escapeHtml(details.guid)}</dd></div>` : ""}
     <div><dt>${escapeHtml(t("expressId"))}</dt><dd>${escapeHtml(details.localId)}</dd></div>
@@ -107,7 +159,7 @@ function assetSection(device) {
   const health = data().deviceHealth?.devices?.[device.id];
   const pending = `<span class="tw-unit">${escapeHtml(t("toBeAdded"))}</span>`;
   const row = (label, value) => `<div><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
-  return `<details class="tw-collapse"><summary>${escapeHtml(t("assetTitle"))}</summary><div><dl class="tw-props">
+  return `<details class="tw-collapse" data-info="asset"><summary>${escapeHtml(t("assetTitle"))}</summary><div><dl class="tw-props">
     ${row(t("assetModel"), escapeHtml(`${model.manufacturer} ${device.model} (${model.family})`))}
     ${row(t("assetRadio"), escapeHtml(`${model.radio} · ${t(model.power === "mains" ? "powerMains" : "powerBattery")}`))}
     ${health?.intervalMinutes ? row(t("assetInterval"), escapeHtml(t("gapMinutes", { n: health.intervalMinutes }))) : ""}
@@ -136,12 +188,14 @@ function bindNotes(body, target) {
   if (!form) return;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const selection = current;
     const text = form.text.value.trim();
     if (!text) return;
     if (!controlUnlocked() && !(await unlockControl())) return;
     const view = { position: camera.position.toArray(), target: getControls().target.toArray() };
     const result = await provider().writeRequest({ type: "note-add", target, text, camera: view });
-    if (result?.ok) form.text.value = "";
+    const active = body.querySelector(".tw-note-form textarea");
+    if (result?.ok && selection === current && active?.value.trim() === text) active.value = "";
   });
   body.querySelectorAll("[data-note-delete]").forEach((button) => button.addEventListener("click", () => void provider().writeRequest({ type: "note-delete", id: button.dataset.noteDelete })));
   body.querySelectorAll("[data-note-view]").forEach((button) => button.addEventListener("click", () => {
@@ -150,22 +204,43 @@ function bindNotes(body, target) {
   }));
 }
 
-// CO₂ sensors: raw reading, calibration offset and the health check's verdict.
-function qualitySection(device, snapshot) {
-  const calibration = data().calibration;
-  const offset = calibration?.offsets?.[device.id];
-  if (offset === undefined) return "";
-  const raw = snapshot?.corrections?.co2?.raw;
-  const health = sensorHealth(device.id);
-  const reasons = health?.state === "suspect" ? health.reasons.map((reason) => t({ "below-outdoor": "healthBelowOutdoor", flatline: "healthFlatline", deviates: "healthDeviates" }[reason] || reason, { v: calibration.outdoorPpm })) : [];
-  const row = (label, value) => `<div><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
-  return `<section class="tw-section"><h3>${escapeHtml(t("dataQuality"))}</h3>
-    ${reasons.length ? `<p class="tw-caption is-warning">${icon("ph-warning")} ${escapeHtml(reasons.join(" · "))} · ${escapeHtml(t("excludedFromRoom"))}</p>` : ""}
-    <dl class="tw-props">
-      ${Number.isFinite(raw) ? row(t("rawReading"), `${formatNumber(raw, 0)} ppm`) : ""}
-      ${row(t("correction"), `${offset > 0 ? "−" : offset < 0 ? "+" : "±"}${formatNumber(Math.abs(offset), 0)} ppm`)}
-      ${calibration.calibratedAt ? row(t("calibratedOn"), escapeHtml(new Date(calibration.calibratedAt).toLocaleDateString("en-CA", { timeZone: "Asia/Hong_Kong" }))) : ""}
-    </dl></section>`;
+function inspectChannel(device, metric, metrics, state, snapshot) {
+  const dataset = data();
+  if (dataset.kind !== "live") return null;
+  const peers = ["co2", "temperature", "humidity"].includes(metric.key)
+    ? SITE.envSensors.map(id => ({
+      id, snapshot: dataset.snapshots.get(id), online: deviceState(id).online, health: sensorHealth(id),
+      unit: deviceById(id)?.metrics.find(m => m.key === metric.key)?.unit,
+    })) : [];
+  return sensorEvidence({
+    deviceId: device.id, key: metric.key, hours: range.hours,
+    history: awaitingConnection ? null : dataset.sensorHistory, snapshot,
+    online: state.online, health: sensorHealth(device.id), calibration: dataset.calibration,
+    intervalMinutes: dataset.deviceHealth?.devices?.[device.id]?.intervalMinutes,
+    units: Object.fromEntries(metrics.map(m => [m.key, m.unit])), peers,
+  });
+}
+
+function inspectionMarkup(report, metric) {
+  if (!report) return "";
+  if (inspector) return inspector.evidencePanel(report, metric, inspection);
+  if (loadingInspector) return '<div class="tw-skeleton" style="height:2.5rem;margin-top:.7rem"></div>';
+  return `<button type="button" class="tw-button tw-button-small" data-check-retry>
+    ${L("重新加载测点核查", "重新載入測點核查", "Reload probe checks")}</button>`;
+}
+
+// Optional telemetry and chart redraws must not erase a draft or an in-flight
+// manual range entry. A device, member or data-source switch always wins.
+const sameContext = () => rendered?.selection === current && rendered.source === data() && rendered.member === data().member;
+function redrawAfterInput() { requestAnimationFrame(refresh); }
+function refresh() {
+  if (!current) return;
+  const field = document.activeElement?.closest?.("#sheet-body input, #sheet-body textarea");
+  if (field && sameContext()) {
+    field.addEventListener("blur", redrawAfterInput, { once: true });
+    return;
+  }
+  render();
 }
 
 function render() {
@@ -185,45 +260,62 @@ function render() {
   const snapshot = data().snapshots.get(device.id);
   const statusText = t(state.key);
   const metrics = device.metrics.filter((metric) => !(device.model === "WS301" && metric.key === "tamperStatus"));
+  if (device.model === "AM308" && data().kind === "live") {
+    // A direct check can open before the first PM uplink populates the registry.
+    for (const key of ["pm25", "pm10"]) {
+      if (!metrics.some(m => m.key === key)) metrics.push(metricDescriptor(key));
+    }
+  }
   const readings = metrics.map((metric) => ({ metric, reading: sensorReading(device.id, metric.key) })).filter(({ reading }) => reading.value !== null || settings.internal);
-  const history = data().sensorHistory;
-  const same = history.deviceId === device.id && history.hours === range.hours && data().kind === "live";
-  const loading = same && history.loading;
-  const error = same && history.error;
-  const series = same ? history.trends : snapshot?.trends;
-  const end = same && history.asOf && series ? history.asOf : Date.now();
+  // Pin an explicit metric, even if the response contains no valid values for it.
+  const has = key => metrics.some(m => m.key === key);
+  const particle = has("pm25") && metricStatus("pm25", snapshot?.values?.pm25)?.level === "poor";
+  const preferred = ui.view === "environment" && has(ui.focusMetric) ? ui.focusMetric : particle ? "pm25" : null;
+  const metric = metrics.find(m => m.key === (chartMetric || preferred)) || metrics[0];
+  if (!metric) return;
+  if (inspection.open) chartMetric = metric.key;
+  const report = inspectChannel(device, metric, metrics, state, snapshot);
+  const history = report?.history;
+  const loading = history?.status === "loading";
+  const error = history?.status === "failed" || history?.status === "unavailable";
+  const end = history?.end ?? Date.now();
   const start = end - range.hours * 3600000;
-  // Never default to a different channel merely because the desired one is empty.
-  const has = key => metrics.some(m=>m.key===key);
-  const particle = has("pm25") && metricStatus("pm25",snapshot?.values?.pm25)?.level === "poor";
-  const preferred = ui.view==="environment" && has(ui.focusMetric) ? ui.focusMetric : particle ? "pm25" : null;
-  const metric = metrics.find(m=>m.key===(chartMetric || preferred)) || metrics[0];
-  const points = sensorWindow(series,metric?.key,start,end);
-  const count = points.filter(p=>Number.isFinite(p.v)).length;
-  const pair = ["pm25","pm10"].includes(metric?.key) && data().kind==="live" ? particlePairs(series,start,end) : null;
-  const L=(zh,tw,en)=>pick({zh,"zh-Hant":tw,en});
-  const detail = pair?.pairs ? `<div class="tw-particle-pair">
-    <b>PM2.5 · PM10</b><span>${L("读数相同的窗口","讀數相同的窗口","Matches in paired windows")} ${pair.equal} / ${pair.pairs}</span>
-    <small>${L("两项来自同一台仪器，不能互相验证。","兩項來自同一部儀器，不能互相驗證。","Both fields come from one instrument and cannot validate each other.")}
-      ${particle ? L("请核对字段与单位，使用另一台仪器比对。","請核對欄位與單位，使用另一部儀器比對。","Check field mapping and units, then compare with a second instrument.") : ""}</small>
-  </div>` : "";
+  // A busy or offline bridge never silently falls back to the live buffer.
+  const points = report ? history.field?.rows.map(({t, v}) => ({t, v})) || []
+    : sensorWindow(snapshot?.trends, metric.key, start, end);
+  const count = points.filter(p => Number.isFinite(p.v)).length;
+  const caption = awaitingConnection ? L("等待数据连接", "等候數據連線", "Waiting for data connection")
+    : loading ? t("loading") : error ? t("historyFailed")
+    : t("readingsInRange", { range: range.hours + "h", count });
+  const asOf = history?.status === "ready"
+    ? " · " + L("窗口末值 · 查询于 ", "視窗末值 · 查詢於 ", "Last per window · retrieved ") + dateTime(end) + " HKT" : "";
+  const fieldChanged = inspection.key !== metric.key;
+  if (fieldChanged) inspection = { open: inspection.open, key: metric.key };
+  const preserve = sameContext();
+  const oldFocus = preserve && body.contains(document.activeElement) ? document.activeElement : null;
+  const draft = preserve ? body.querySelector(".tw-note-form textarea")?.value : "";
+  const expanded = preserve ? [...body.querySelectorAll("details[data-info][open]")].map(el => el.dataset.info) : [];
+  rendered = { selection: current, source: data(), member: data().member };
+  const focusedCheck = oldFocus?.closest?.("#sheet-body [data-check]")?.dataset.check;
+  const focusedAction = oldFocus?.dataset?.evidenceAction;
   body.innerHTML = `
     ${locationMap(device.id)}
-    ${ui.view === "diagnostics" ? `<p class="tw-caption">${pick({
-      zh: "详情显示最近上报的记录，趋势图截至当前时间。",
-      "zh-Hant": "詳情顯示最近上報的紀錄，趨勢圖截至目前時間。",
-      en: "Device details show the latest report. Trends end at the current time.",
-    })}</p>` : ""}
     <div class="tw-sheet-status">
       <span class="tw-pill" data-level="${state.level}"><span class="tw-dot" data-level="${state.level}"></span>${escapeHtml(statusText)}</span>
-      <span>${escapeHtml(snapshot?.updatedAt ? t("lastRecord", { ago: ago(snapshot.updatedAt) }) : t("noRecord"))}</span>
+      <span>${escapeHtml(snapshot?.updatedAt > Date.now() + 60000 ? L("时间戳超前", "時間戳超前", "Future timestamp")
+        : snapshot?.updatedAt ? t("lastRecord", { ago: ago(snapshot.updatedAt) }) : t("noRecord"))}</span>
       <button type="button" class="tw-button tw-button-small" data-action="qr">${icon("ph-qr-code")}<span>${escapeHtml(t("qrCode"))}</span></button>
     </div>
     ${!state.online && snapshot?.updatedAt && readings.length ? `<p class="tw-caption tw-cached-note">${icon("ph-clock-counter-clockwise")}${escapeHtml(t("offlineLastKnown", { ago: ago(snapshot.updatedAt) }))}</p>` : ""}
     ${readings.length ? `<div class="tw-metric-grid">${readings.map(({ metric, reading }) => `
       <div class="tw-metric${reading.stale || !state.online ? " is-stale" : ""}"><span>${icon(metric.icon)}${metric.glossary ? term(metric.glossary, metricLabel(metric)) : escapeHtml(metricLabel(metric))}</span>
       <strong>${reading.value !== null ? valueHtml(metric, reading.value) : `<span class="tw-unit">${escapeHtml(t("notConnected"))}</span>`}</strong></div>`).join("")}</div>` : ""}
-    <section class="tw-section">
+    <section class="tw-section" data-inspector>
+      ${ui.view === "diagnostics" && report ? `<p class="tw-caption">${L(
+        "以下为设备最近上报及独立查询的历史。诊断时刻保留在原面板。",
+        "以下為裝置最近上報及獨立查詢的歷史。診斷時刻保留在原面板。",
+        "Latest packet and separate device history. The diagnostic time stays in the original panel.",
+      )}</p>` : ""}
       <h3 class="tw-history-head">${escapeHtml(t("history"))}
         ${metrics.length>1?`<select aria-label="${escapeHtml(t("metricSwitch"))}" data-field>
           ${metrics.map(m=>`<option value="${escapeHtml(m.key)}" ${metric===m?"selected":""}>${escapeHtml(metricLabel(m))}</option>`).join("")}
@@ -231,14 +323,40 @@ function render() {
       </h3>
       <div class="tw-ranges"><div class="tw-seg">${RANGES.map(([key]) => `<button type="button" data-range="${key}" aria-pressed="${range.key === key}">${key}</button>`).join("")}</div>
         <label class="tw-custom-hours"><span>${escapeHtml(t("custom"))}</span><input type="number" min="1" max="720" step="1" inputmode="numeric" value="${range.key === "custom" ? range.hours : ""}" placeholder="…" aria-label="${escapeHtml(t("custom"))}"><span>${escapeHtml(t("hours"))}</span></label></div>
-      <p class="tw-caption${error?" is-error":""}">${escapeHtml(loading ? t("loading") : error ? t("historyFailed") : t("readingsInRange", { range: range.key === "custom" ? `${range.hours}h` : range.key, count }))}${count && same ? " · " + L("窗口末值 · 香港时间","窗口末值 · 香港時間","Last per interval · HKT") : ""}</p>
-      ${count ? `<div class="tw-chart tw-sheet-trend" data-device-chart></div>${detail}` : loading ? '<div class="tw-skeleton" style="height:120px;margin-top:12px"></div>' : `<div class="tw-empty">${icon("ph-chart-line")}<span>${escapeHtml(t("noRecords"))}</span></div>`}
+      <p class="tw-caption" role="status">${escapeHtml(caption + asOf)}</p>
+      ${error && !awaitingConnection ? `<button type="button" class="tw-button tw-button-small" data-range-retry>
+        ${L("重试历史查询", "重試歷史查詢", "Retry history")}</button>` : ""}
+      ${inspectionMarkup(report, metric)}
+      ${count ? '<div class="tw-chart tw-sheet-trend" data-device-chart></div>'
+        : loading ? '<div class="tw-skeleton" style="height:120px;margin-top:12px"></div>'
+        : error ? "" : `<div class="tw-empty">${icon("ph-chart-line")}<span>${escapeHtml(t("noRecords"))}</span></div>`}
     </section>
-    ${data().kind === "live" ? qualitySection(device, snapshot) : ""}
     ${notesSection(device.id)}
     ${assetSection(device)}
     ${bimSection()}
     ${settings.demo ? `<button type="button" class="tw-button ${data().faults?.has(device.id) ? "" : "tw-button-danger"}" data-action="fault" style="margin-top:14px;width:100%">${icon("ph-warning")}${escapeHtml(t(data().faults?.has(device.id) ? "restoreNormal" : "simulateFault"))}</button>` : ""}`;
+  for (const key of expanded) body.querySelector(`[data-info="${key}"]`)?.setAttribute("open", "");
+  const note = body.querySelector(".tw-note-form textarea");
+  if (note && draft) note.value = draft;
+  if (oldFocus?.hasAttribute("data-field")) body.querySelector("[data-field]")?.focus({ preventScroll: true });
+  if (oldFocus?.dataset.range) body.querySelector(`[data-range="${oldFocus.dataset.range}"]`)?.focus({ preventScroll: true });
+  const card = body.querySelector(".tw-evidence");
+  if (card) {
+    inspector.bindEvidence(card, report, metric, inspection);
+    if (revealChecks && !sheet().hidden) {
+      revealChecks = false;
+      body.querySelector("[data-inspector]").scrollIntoView({ block: "start", behavior: "instant" });
+      card.querySelector("summary").focus({ preventScroll: true });
+    } else if (oldFocus?.hasAttribute("aria-current") && focusedCheck === "samples") {
+      card.querySelector('tr[aria-current="true"]')?.focus({ preventScroll: true });
+    } else if (focusedCheck) {
+      const focus = focusedAction ? card.querySelector(`[data-evidence-action="${focusedAction}"]`)
+        : body.querySelector(`[data-check="${focusedCheck}"] > summary`);
+      focus?.focus({ preventScroll: true });
+    }
+  }
+  body.querySelector("[data-range-retry]")?.addEventListener("click", () => { requestHistory(); render(); });
+  body.querySelector("[data-check-retry]")?.addEventListener("click", () => { loadInspector(); render(); });
   body.querySelector("[data-field]")?.addEventListener("change",event=>{
     chartMetric=event.target.value;
     render();
@@ -248,22 +366,33 @@ function render() {
     lineChart(body.querySelector("[data-device-chart]"), {
       label: metricLabel(metric), unit: metric.unit, xMin: start, xMax: end, rightMargin: 12,
       series: [{ label:metricLabel(metric), color:cssVar("--series-1"), points,
-        gapMs:Math.max(25*60000, 1.6*Math.ceil(range.hours*3600/600)*1000), step:Boolean(metric.binary),
+        gapMs:history?.pace?.limitMs ?? Math.max(25*60000, 1.6*Math.ceil(range.hours*3600/600)*1000), step:Boolean(metric.binary),
         area:!metric.binary, digits:metric.digits, format:metric.binary ? p=>binaryText(metric.binary,p.v) : null }],
       yMin: metric.binary ? 0 : undefined, yMax: metric.binary ? 1 : undefined, minSpan: metric.key === "co2" ? 40 : metric.key === "temperature" ? 0.6 : 2,
       tickFormat: metric.binary ? v=>v===1 || v===0 ? binaryText(metric.binary,v) : "" : null,
     });
   }
   body.querySelectorAll("[data-range]").forEach((button) => button.addEventListener("click", () => {
-    const [key, hours] = RANGES.find(([k]) => k === button.dataset.range);
-    range = { key, hours };
-    provider().requestSensorHistory(device.id, hours);
+    const [,hours] = RANGES.find(([k]) => k === button.dataset.range);
+    if (loading && range.hours === hours) return;
+    range = preferredRange = period(hours);
+    inspection.page = 0;
+    inspection.at = null;
+    requestHistory();
     render();
+    body.querySelector(`[data-range="${range.key}"]`)?.focus({ preventScroll: true });
   }));
   const input = body.querySelector(".tw-custom-hours input");
   input.addEventListener("change", () => {
-    range = { key: "custom", hours: Math.max(1, Math.min(720, Math.round(Number(input.value)) || 6)) };
-    provider().requestSensorHistory(device.id, range.hours);
+    if (!input.value.trim() || !Number.isFinite(Number(input.value))) {
+      input.value = range.key === "custom" ? range.hours : "";
+      return;
+    }
+    const hours = Math.min(720, Math.max(1, Math.round(Number(input.value))));
+    range = preferredRange = period(hours);
+    inspection.page = 0;
+    inspection.at = null;
+    requestHistory();
     render();
   });
   bindNotes(body, device.id);
@@ -286,8 +415,17 @@ export function initSensorSheet() {
   });
   on("data", (event) => {
     if (!current || sheet().hidden) return;
-    if (document.activeElement?.closest?.("#sheet-body input") && event?.kind==="telemetry") return;
-    if (["sensor-history", "connection", "fault", "dataset", "sensor-health", "calibration", "notes", "control", "device-health"].includes(event?.kind) || (event?.kind === "telemetry" && (event.deviceId === current.id || event.demo))) render();
+    if (current.kind === "sensor" && event?.kind === "dataset") {
+      inspection = {};
+      revealChecks = false;
+      loadInspector();
+      requestHistory();
+    }
+    if (awaitingConnection && event?.kind === "connection" && current.kind === "sensor" && provider().isOpen?.()) requestHistory();
+    const peer = SITE.envSensors.includes(current.id) && ["co2", "temperature", "humidity"].includes(inspection.key)
+      && SITE.envSensors.includes(event?.deviceId);
+    if (["sensor-history", "connection", "fault", "dataset", "sensor-health", "calibration", "notes", "control", "device-health"].includes(event?.kind)
+      || (event?.kind === "telemetry" && (event.deviceId === current.id || event.demo || peer))) refresh();
   });
   on("scene-ready",async()=>{
     const choice = current;
@@ -297,9 +435,12 @@ export function initSensorSheet() {
     selectOutline(item);
     void focusDevice(choice.id);
     const extra = await detailsFor(item);
-    if (current === choice) { details=extra; render(); }
+    if (current === choice) { details=extra; refresh(); }
   });
-  on("settings", () => { if (current) render(); });
+  document.addEventListener?.("visibilitychange", () => {
+    if (!document.hidden && !sheet().hidden && current?.kind === "sensor") refresh();
+  });
+  on("settings", refresh);
 }
 
 export const currentSelection = () => current;

@@ -27,14 +27,34 @@ export function roomCo2(readings, nowMs, config, exclude = null) {
   return { ppm: median(chosen.map((item) => item.ppm)), sensors: chosen.map((item) => item.id) };
 }
 
-// readings: sensorId → { value, t }. Counts VS341 seats reporting presence when enough sensors are fresh.
+// One event state per configured seat. A future timestamp must not displace
+// a good reading or block a later correction. An invalid value or conflict
+// at the latest timestamp makes that state unknown until a newer event.
+export function recordOccupancy(latest, id, reading, nowMs, config) {
+  const key = sensorKey(id);
+  const t = reading?.t;
+  if (!key || !Number.isFinite(nowMs) || !Number.isFinite(t) || t > nowMs ||
+      !config.occupancy.occupancySensors.some(sensor => sensorKey(sensor) === key)) return;
+  const prior = latest.get(key);
+  if (prior && prior.t > t) return;
+  const value = reading.value;
+  const valid = (value === 0 || value === 1) && (prior?.t !== t || prior.value === value);
+  latest.set(key, { t, value: valid ? value : null });
+}
+
+// Accept a Map or object, including aliases such as VS341-01 and VS341_01.
 export function measuredOccupancy(readings, nowMs, config) {
-  const entries = readings instanceof Map ? [...readings] : Object.entries(readings || {});
+  const entries = readings instanceof Map ? readings : Object.entries(readings || {});
+  const latest = new Map();
+  for (const [id, reading] of entries) recordOccupancy(latest, id, reading, nowMs, config);
   const maxAge = config.occupancy.measuredMaxAgeMinutes * 60000;
-  const fresh = entries.filter(([id, reading]) => config.occupancy.occupancySensors.includes(sensorKey(id))
-    && Number.isFinite(reading?.value) && Number.isFinite(reading?.t) && nowMs - reading.t <= maxAge);
-  const count = fresh.filter(([, reading]) => reading.value > 0).length;
-  return { available: fresh.length >= config.occupancy.measuredMinReportingSensors, count, reporting: fresh.length };
+  let count = 0, reporting = 0;
+  for (const { t, value } of latest.values()) {
+    if (value === null || !Number.isFinite(maxAge) || nowMs - t > maxAge) continue;
+    reporting++;
+    count += value;
+  }
+  return { available: reporting >= config.occupancy.measuredMinReportingSensors, count, reporting };
 }
 
 // True when any door contact changed state in (fromMs, toMs].

@@ -1,6 +1,5 @@
 // Export and sharing (section D3): CSV downloads, a printable weekly report (save as PDF from the
 // print dialog), and QR codes that open a sensor or the current view on a phone.
-import qrcode from "qrcode-generator";
 import { t, pick } from "../i18n.js";
 import { data, provider } from "../data/store.js";
 import { deviceById } from "../data/devices.js";
@@ -49,14 +48,6 @@ export function exportSavingsCsv() {
   return true;
 }
 
-// ---- QR codes ----
-export function qrSvg(text, cellSize = 4) {
-  const qr = qrcode(0, "M");
-  qr.addData(text);
-  qr.make();
-  return qr.createSvgTag({ cellSize, margin: 2, scalable: true });
-}
-
 // Public link to a sensor (phones open its card) or to the current view; internal mode is never shared.
 export function shareUrl(hash = window.location.hash) {
   const url = new URL(window.location.href);
@@ -67,15 +58,41 @@ export function shareUrl(hash = window.location.hash) {
   return url.toString();
 }
 
-export function showQr(trigger, { title, url, printable = false }) {
+export async function showQr(trigger, { title, url, printable = false }) {
   const popover = document.getElementById("qr-popover");
   popover.innerHTML = `<header><h2>${escapeHtml(title)}</h2><button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button></header>
-    <div class="tw-qr">${qrSvg(url)}</div><p class="tw-caption tw-qr-url">${escapeHtml(url)}</p>
-    <div class="tw-confirm-actions"><button type="button" class="tw-button" data-action="copy">${icon("ph-copy")}${escapeHtml(t("copyLink"))}</button>${printable ? `<button type="button" class="tw-button tw-button-primary" data-action="print">${icon("ph-printer")}${escapeHtml(t("printLabel"))}</button>` : ""}</div>`;
-  openAsPopover(popover, trigger, { align: "end" });
+    <div class="tw-qr" role="status" aria-busy="true" style="min-height:15rem;color:#424a57;text-align:center">${escapeHtml(t("loading"))}</div><p class="tw-caption tw-qr-url">${escapeHtml(url)}</p>
+    <div class="tw-confirm-actions"><button type="button" class="tw-button" data-action="copy">${icon("ph-copy")}${escapeHtml(t("copyLink"))}</button>${printable ? `<button type="button" class="tw-button" data-action="print" disabled>${icon("ph-printer")}${escapeHtml(t("printLabel"))}</button>` : ""}</div>`;
+  let current = true;
+  openAsPopover(popover, trigger, { align: "end", onClose: () => { current = false; } });
+  const slot = popover.querySelector(".tw-qr");
+  const print = popover.querySelector('[data-action="print"]');
   popover.querySelector('[data-action="close"]').addEventListener("click", () => closePopover());
-  popover.querySelector('[data-action="copy"]').addEventListener("click", () => { void navigator.clipboard?.writeText(url); });
-  popover.querySelector('[data-action="print"]')?.addEventListener("click", () => printHtml(`<div class="tw-print-label"><div class="tw-print-qr">${qrSvg(url, 6)}</div><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(t("labelHint"))}</p><p class="tw-print-url">${escapeHtml(url)}</p></div></div>`));
+  popover.querySelector('[data-action="copy"]').addEventListener("click", async () => {
+    try { if (navigator.clipboard) return await navigator.clipboard.writeText(url); } catch { /* allow manual copy */ }
+    if (current) window.getSelection()?.selectAllChildren(popover.querySelector(".tw-qr-url"));
+  });
+  // Keep the link usable while loading. Never reopen a dismissed popover or
+  // replace a more recent sensor's label when a slow chunk finally arrives.
+  try {
+    const { default: qrcode } = await import("qrcode-generator");
+    if (!current) return;
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    const svg = cellSize => qr.createSvgTag({ cellSize, margin: 2, scalable: true });
+    slot.innerHTML = svg(4);
+    slot.setAttribute("role","img");
+    slot.setAttribute("aria-label",t("qrCode"));
+    if (print) {
+      print.addEventListener("click", () => printHtml(`<div class="tw-print-label"><div class="tw-print-qr">${svg(6)}</div><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(t("labelHint"))}</p><p class="tw-print-url">${escapeHtml(url)}</p></div></div>`));
+      print.disabled = false;
+    }
+  } catch {
+    if (current) slot.textContent = pick({zh:"二维码暂不可用，请复制链接。","zh-Hant":"二維碼暫時無法使用，請複製連結。",en:"QR code unavailable. Copy the link instead."});
+  } finally {
+    slot.removeAttribute("aria-busy");
+  }
 }
 
 // ---- Printing (the browser's print dialog also saves as PDF) ----

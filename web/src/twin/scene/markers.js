@@ -81,28 +81,34 @@ export function addMarker(deviceId, anchor, { kind = "sensor", halo = false } = 
 export const markerFor = (id) => markers.get(id);
 export const allMarkers = () => [...markers.values()];
 
+// A label may move for legibility, but only while its own dot can be seen.
+// Do not pull readouts from behind a panel into an unrelated part of the room.
+export function inRoomViewport(x, y, z, width, height, inset) {
+  return z > -1 && z < 1 && x >= 0 && y >= 0 &&
+    x < width - inset.right && y < height - inset.surfaceBottom;
+}
+
 function project() {
   if (!layer) return;
   const canvas = getCanvas();
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  const inset = viewInset();
   camera.updateMatrixWorld();
   for (const marker of [...markers.values(), ...seats.values()]) {
     if (!marker.visible) continue;
     projected.copy(marker.anchor).project(camera);
-    const onScreen = projected.z > -1 && projected.z < 1 && Math.abs(projected.x) < 1.05 && Math.abs(projected.y) < 1.05;
-    marker.onScreen = onScreen;
     marker.x = (projected.x + 1) * 0.5 * width;
     marker.y = (1 - projected.y) * 0.5 * height;
+    marker.onScreen = inRoomViewport(marker.x, marker.y, projected.z, width, height, inset);
     marker.el.style.transform = `translate3d(${marker.x.toFixed(1)}px, ${marker.y.toFixed(1)}px, 0)`;
-    marker.el.classList.toggle("is-offscreen", !onScreen);
+    marker.el.classList.toggle("is-offscreen", !marker.onScreen);
   }
-  placeLabels(width,height);
+  placeLabels(width,height,inset);
 }
 
 // Labels may move to avoid each other or a sheet. The IFC anchor never moves.
-function placeLabels(width,height) {
-  const inset = viewInset();
+function placeLabels(width,height,inset) {
   const edge = width - inset.right - 7;
   const historical = document.body.dataset.view==="diagnostics";
   const topSafe = historical ? (width<760 ? 51 : 57) : 8;

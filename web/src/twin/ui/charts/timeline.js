@@ -2,7 +2,7 @@
 // and the AI page. History, AI forecast, limit lines, "now" line, meeting bands, replay cursor.
 // Data gaps stay gaps.
 import { escapeHtml } from "../dom.js";
-import { t, clockTime, dateTime, locale } from "../../i18n.js";
+import { t, clockTime, dateTime, locale, formatNumber } from "../../i18n.js";
 
 
 
@@ -13,7 +13,7 @@ function niceStep(raw) {
   return [1, 2, 2.5, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= raw) ?? 10 * power;
 }
 
-const fmt = (value, digits) => value.toLocaleString(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const fmt = (value, digits) => digits == null ? value.toLocaleString(locale()) : formatNumber(value, digits);
 
 function segments(points, gapMs) {
   const result = [];
@@ -106,7 +106,7 @@ export function lineChart(container, spec) {
   }
   const hour = 3600000;
   const span = (xMax - xMin) / hour;
-  const xStep = span > 72 ? 24 * hour : span > 18 ? 6 * hour : span > 8 ? 2 * hour : span > 3 ? hour : 30 * 60000;
+  const xStep = spec.xStepMs > 0 && span * hour / spec.xStepMs <= 120 ? spec.xStepMs : span > 72 ? 24 * hour : span > 18 ? 6 * hour : span > 8 ? 2 * hour : span > 3 ? hour : 30 * 60000;
   const ticksX = [];
   // Align ticks to Hong Kong time.
   const hk = 8 * hour;
@@ -179,7 +179,9 @@ export function lineChart(container, spec) {
         return series.step ? `H${px}V${py}` : `L${px},${py}`;
       }).join("");
       if (series.area && piece.length > 1) parts.push(`<path class="area" fill="${series.areaFill || series.color}" d="${d}L${x(piece.at(-1).t).toFixed(1)},${margin.top + plotH}L${x(piece[0].t).toFixed(1)},${margin.top + plotH}Z"></path>`);
-      parts.push(`<path class="line${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${d}" pathLength="1"></path>`);
+      // Only solid paths use the unit-length drawing animation. Dashed paths
+      // retain physical SVG units so that a 5 4 dash repeats across the line.
+      parts.push(`<path class="line${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${d}"${series.dashed?"":' pathLength="1"'}></path>`);
       if (piece.length === 1) parts.push(`<circle cx="${x(piece[0].t)}" cy="${y(piece[0].v)}" r="2.5" fill="${series.color}"></circle>`);
     }
     const last = pieces.at(-1)?.at(-1);

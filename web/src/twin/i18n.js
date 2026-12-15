@@ -49,7 +49,7 @@ const zh = {
   tabHome: "总览", tabEnvironment: "环境", tabEnergy: "用电", tabDevices: "设备", tabAi: "AI", tabsAria: "主要功能",
   resetView: "回到默认视角", close: "关闭", back: "返回",
 
-  aiHomeProjection: "未来 {minutes} 分钟\n预计 CO₂ 峰值为 {ppm} ppm", aiTitle: "AI 新风量优化建议", aiDamper: "风阀 {pct}%", aiPeak: "60 分钟内 CO₂ 峰值", aiInterrupted: "推荐更新中断 · 最后更新 {time}",
+  aiHomeProjection: "未来 {minutes} 分钟\n预计 CO₂ 峰值为 {ppm} ppm", aiTitle: "AI 预测与新风试算", aiDamper: "风阀 {pct}%", aiPeak: "60 分钟内 CO₂ 峰值", aiInterrupted: "推荐更新中断 · 最后更新 {time}",
   aiWaiting: "等待第一条推荐", aiOpen: "查看 AI 新风详情", aiAtMax: "新风已达上限", aiReplayHidden: "回放期间不显示推荐",
   aiNoData: "最近 20 分钟没有 CO₂ 数据，暂无推荐",
 
@@ -219,7 +219,7 @@ const zhHant = {
   tabHome: "總覽", tabEnvironment: "環境", tabEnergy: "用電", tabDevices: "設備", tabsAria: "主要功能",
   tabDiagnostics: "診斷", diagTitle: "運行診斷",
   resetView: "回到預設視角", close: "關閉", back: "返回",
-  aiHomeProjection: "未來 {minutes} 分鐘\n預計 CO₂ 峰值為 {ppm} ppm", aiTitle: "AI 鮮風量優化建議", aiDamper: "風閥 {pct}%", aiPeak: "60 分鐘內 CO₂ 峰值", aiInterrupted: "推薦更新中斷 · 最後更新 {time}",
+  aiHomeProjection: "未來 {minutes} 分鐘\n預計 CO₂ 峰值為 {ppm} ppm", aiTitle: "AI 預測與鮮風試算", aiDamper: "風閥 {pct}%", aiPeak: "60 分鐘內 CO₂ 峰值", aiInterrupted: "推薦更新中斷 · 最後更新 {time}",
   aiWaiting: "等待第一條推薦", aiOpen: "查看 AI 新風詳情", aiAtMax: "新風已達上限", aiReplayHidden: "回放期間不顯示推薦", aiNoData: "最近 20 分鐘沒有 CO₂ 數據，暫無推薦",
   envTitle: "環境", metricSwitch: "指標", timeline: "{metric}時間軸", measured: "實測", forecast: "AI 預測", limitLine: "限值 {v}", nowLine: "現在",
   replay: "回放", indoor: "室內環境", outdoor: "室外環境", outdoorSource: "香港天文台京士柏站", trends: "趨勢", dryBulb: "乾球溫度", relHumidity: "相對濕度",
@@ -372,7 +372,7 @@ const en = {
   allClear: "No pending alarms", alarmsCount: (v) => (Number(v.n) === 1 ? "1 alarm" : `${v.n} alarms`), estimatedShort: "est.", snapshot: "Snapshot", settings: "Settings", toolsAria: "Tools", languageAria: "Language",
   tabHome: "Overview", tabEnvironment: "Environment", tabEnergy: "Power", tabDevices: "Devices", tabAi: "AI", tabsAria: "Main navigation",
   resetView: "Back to default view", close: "Close", back: "Back",
-  aiHomeProjection: "Next {minutes} min\nPredicted CO₂ peak: {ppm} ppm", aiTitle: "AI-Empowered Optimal Fresh Air", aiDamper: "Damper {pct}%", aiPeak: "CO₂ peak, next 60 min", aiInterrupted: "Updates interrupted · last at {time}",
+  aiHomeProjection: "Next {minutes} min\nPredicted CO₂ peak: {ppm} ppm", aiTitle: "AI forecasts & ventilation", aiDamper: "Damper {pct}%", aiPeak: "CO₂ peak, next 60 min", aiInterrupted: "Updates interrupted · last at {time}",
   aiWaiting: "Waiting for the first recommendation", aiOpen: "Open AI fresh-air details", aiAtMax: "Fresh air at maximum", aiReplayHidden: "Hidden during replay",
   aiNoData: "No CO₂ reading in the last 20 minutes; no recommendation",
   envTitle: "Environment", metricSwitch: "Metric", timeline: "{metric} timeline", measured: "Measured", forecast: "AI forecast", limitLine: "Limit {v}", nowLine: "Now",
@@ -609,16 +609,35 @@ export function ago(timeMs, now = Date.now()) {
   return t("daysAgo", { n: Math.round(minutes / 1440) });
 }
 
+// Reuse formatters across the chart ticks, table rows and live cards.
+// Keep local time and the display language separate from the Hong Kong clock.
+const formats = new Map();
+function cachedFormat(key, create) {
+  if (!formats.has(key)) formats.set(key, create());
+  return formats.get(key);
+}
 export function clockTime(timeMs) {
-  return new Date(timeMs).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Hong_Kong" });
+  const date = new Date(timeMs);
+  if (!Number.isFinite(date.getTime())) return date.toString();
+  return cachedFormat("clock", () => new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Hong_Kong"
+  })).format(date);
 }
 
 export function dateTime(timeMs) {
-  return new Date(timeMs).toLocaleString(locale(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Hong_Kong" });
+  const date = new Date(timeMs);
+  if (!Number.isFinite(date.getTime())) return date.toString();
+  const region = locale();
+  return cachedFormat("date/" + region, () => new Intl.DateTimeFormat(region, {
+    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Hong_Kong"
+  })).format(date);
 }
 
 export function formatNumber(value, digits = null) {
   if (!Number.isFinite(value)) return "";
   const decimals = digits ?? (Math.abs(value) >= 100 ? 0 : 1);
-  return value.toLocaleString(locale(), { maximumFractionDigits: decimals, minimumFractionDigits: decimals });
+  const region = locale();
+  return cachedFormat(region + "/" + decimals, () => new Intl.NumberFormat(region, {
+    maximumFractionDigits: decimals, minimumFractionDigits: decimals
+  })).format(value);
 }

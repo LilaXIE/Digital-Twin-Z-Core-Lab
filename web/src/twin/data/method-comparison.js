@@ -1,5 +1,9 @@
 // Shadow scenarios share the occupancy path and the physical CO₂ transition used by the bridge.
-import { impliedOccupancy, stepCo2 } from "../../../../scripts/strategy/co2-model.mjs";
+import { impliedOccupancy, stepWithArrival } from "../../../../scripts/strategy/co2-model.mjs";
+
+import { mixedAirReview, mixedAirRates } from "./mixed-air.js";
+import { searchVentilation } from "./ventilation-search.js";
+import { climateInputs, evaluateComfort, sameForecastCycle, supported } from "./policy-climate.js";
 
 const minute = 60000;
 const finite = Number.isFinite;
@@ -10,6 +14,7 @@ export function ventilationScenarios(rec, evidence = {}, extraPeople = 0) {
   const a = rec?.assumptions;
   const start = Date.parse(rec?.generatedAt);
   const stop = Date.parse(rec?.ahu?.nextStop);
+  if (rec?.ahu?.nextStop != null && !finite(stop)) return [];
   const duration = Math.min(60, rec?.horizonMinutes, finite(stop) ? (stop - start) / minute : Infinity);
   if (!a || rec.ahu?.running !== true || !(duration > 0) || !finite(start)) return [];
   const inputs = [
@@ -25,9 +30,11 @@ export function ventilationScenarios(rec, evidence = {}, extraPeople = 0) {
     a.minPerAreaLps,
     a.floorAreaM2,
   ];
-  if (!inputs.every((x) => finite(x) && x >= 0) || !a.volumeM3 || !a.maxLps || a.limitPpm <= a.targetPpm)
+  if (!inputs.every((x) => finite(x) && x >= 0) || !a.volumeM3 || !a.maxLps || !a.generationLpsPerPerson || !a.outdoorPpm || a.limitPpm <= a.targetPpm)
     return [];
-  const occupants = (rec.occupancy?.forecast || []).map((p) => ({ t: Date.parse(p.t), n: finite(p.n) ? p.n + extraPeople : NaN }));
+  if (!finite(duration) || a.existingLps>a.maxLps || extraPeople>100 ||
+      !Array.isArray(rec.occupancy?.forecast) || rec.co2.current<=0) return [];
+  const occupants = rec.occupancy.forecast.map((p) => ({ t: Date.parse(p?.t), n:p?.n }));
   if (
     !occupants.length ||
     occupants[0].t > start ||
@@ -36,89 +43,111 @@ export function ventilationScenarios(rec, evidence = {}, extraPeople = 0) {
   )
     return [];
   const config = { room: { volumeM3: a.volumeM3 }, co2: a };
-  const plan = (rec.airflow?.plan || []).map((p) => ({ t: Date.parse(p.t), lps: p.lps }));
+  const plan = (Array.isArray(rec.airflow?.plan)?rec.airflow.plan:[]).map((p) => ({ t: Date.parse(p?.t), lps:p?.lps }));
   const hasPlan =
     plan.length &&
     plan[0].t === start &&
     plan.every(
       (p, i) =>
-        finite(p.t) && finite(p.lps) && p.lps >= 0 && p.lps <= a.maxLps && (!i || plan[i - 1].t < p.t),
-    );
+        finite(p.t) && finite(p.lps) && p.lps >= 0 && p.lps <= a.maxLps && Number.isInteger((p.t-start)/minute) && (!i || plan[i - 1].t < p.t),
+    ) && (a.optimizer!=="dp" || Array.from({length:Math.ceil(duration/10)},(_,i) =>
+      plan[i]?.t===start+i*10*minute).every(Boolean));
   const at = (seq, t) => seq.findLast((p) => p.t <= t);
+  // Inputs common to every policy. An arrival is a change in equivalent CO₂
+  // load, not an observation or a forecast of actual future attendance.
+  const climate=evidence.climate;
+  const baseline60=rec.co2?.at60?.baseline;
+  const margin=finite(evidence.upper)&&finite(baseline60)?Math.max(0,evidence.upper-baseline60):0;
+  const loadGap=!rec.occupancy.measured&&finite(evidence.load)?Math.max(0,evidence.load-at(occupants,start).n):0;
+  const arrival=finite(evidence.arrival)?Math.max(0,evidence.arrival):0;
+  // An occupied seat is positive evidence of at least one person. An empty
+  // seat cannot prove an empty room. Test persistence of that lower bound
+  // separately from the central load estimate. Do not add it to the same
+  // occupants inferred through CO₂. A later live count cannot backfill data.
+  const seats=rec.occupancy.measured&&finite(rec.occupancy.current)&&rec.occupancy.current>0?rec.occupancy.current:0;
+  const liveSeats=Number.isInteger(evidence.seats)&&evidence.seats>=0?evidence.seats:0;
+  const since=Math.max(0,Math.ceil(((evidence.seatTime??start)-start)/minute));
+  const seatFloor=m=>Math.max(seats,m>=since?liveSeats:0);
+  const conflict=seats>=at(occupants,start).n+1 ||
+    (liveSeats>0&&since<duration&&liveSeats>=at(occupants,start+since*minute).n+1);
+  const slots=Array.from({length:Math.ceil(duration)},(_,m)=>{
+    const n=at(occupants,start+m*minute).n+(m>=arrival?extraPeople:0);
+    const dt=Math.min(1,duration-m);
+    const retained=seatFloor(m)+(m>=arrival?extraPeople:0);
+    const change=arrival>m&&arrival<m+dt&&extraPeople ? {added:extraPeople,delaySeconds:(arrival-m)*60} : {};
+    return {m,n,dt,high:Math.max(retained,n+loadGap*Math.max(0,1-m/30)),reserve:margin*(m+dt)/60,...change};
+  });
+  const minimum = (n) => Math.min(a.maxLps, a.minPerAreaLps*a.floorAreaM2+a.minPerPersonLps*n);
   function run(method, flow) {
-    let ppm = rec.co2.current,
-      peak = rec.co2.current,
-      volume = 0,
-      above = 0,
-      first;
-    const path = [];
-    let q = 0;
-    for (let i = 0; i < duration; i++) {
-      const dt = Math.min(1, duration - i);
-      const t = start + i * minute;
-      const n = at(occupants, t).n;
-      if (i % 10 === 0) q = flow(t, ppm, n);
-      if (!i) first = q;
-      path.push({t, ppm, q});
-      ppm = stepCo2(ppm, n, q, 60 * dt, config);
-      peak = Math.max(peak, ppm);
-      volume += q * dt * 0.06;
-      if (ppm > a.limitPpm) above += dt;
+    let ppm=rec.co2.current,high=ppm,peak=ppm,stressPeak=ppm,stress=ppm,first,volume=0,above=0,
+      minutesBelowMinimum=0,travel=0,q=0,firstLimit=ppm>a.limitPpm ? start : null;
+    const path=[];
+    for (const {m,n,dt,high:stressN,reserve,...change} of slots){
+      const t=start+m*minute;
+      if (m%10===0 || method==="planned"){
+        const next=flow(t,ppm,n,m);
+        if (m) travel+=Math.abs(q-next);
+        q=next;
+      }
+      if (!m) first=q;
+      path.push({t,ppm,q,n,stress,stressN,...change});
+      if (q+1e-6<a.minPerAreaLps*a.floorAreaM2+a.minPerPersonLps*stressN) minutesBelowMinimum+=dt;
+      else if(change.added && q+1e-6<a.minPerAreaLps*a.floorAreaM2+a.minPerPersonLps*(stressN+change.added))
+        minutesBelowMinimum+=dt-change.delaySeconds/60;
+      ppm=stepWithArrival(ppm,n,q,60*dt,config,change);
+      high=stepWithArrival(high,stressN,q,60*dt,config,change);
+      peak=Math.max(peak,ppm);
+      stress=Math.max(high,ppm+reserve);
+      stressPeak=Math.max(stressPeak,stress);
+      volume+=q*dt*0.06;
+      if (ppm>a.limitPpm) {above+=dt; firstLimit??=t+dt*minute;}
     }
-    path.push({t: start + duration * minute, ppm, q});
-    return { method, first, peak, volume, above, duration, path };
+    const last=slots.at(-1),late=last.added||0;
+    path.push({t:start+duration*minute,ppm,q,n:last.n+late,stress,stressN:last.high+late});
+    const row={method,first,peak,volume,above,duration,path,stressPeak,firstLimit,minutesBelowMinimum,travel,
+      targetPpm:a.targetPpm,limitPpm:a.limitPpm,
+      projection:{margin,loadGap,arrival,extraPeople,seatFloor:Math.max(seats,liveSeats),hasMargin:finite(evidence.upper)&&finite(baseline60),hasLoad:finite(evidence.load)},climate};
+    row.comfort=evaluateComfort(climate,row,a);
+    row.electricKwh=finite(climate?.perM3)?volume*climate.perM3:null;
+    const holds=[...(climate?.reasons||[])];
+    if (climate && !row.projection.hasMargin && !holds.includes("forecast")) holds.push("marginMissing");
+    if (climate && !rec.occupancy.measured && !row.projection.hasLoad) holds.push("loadMissing");
+    if (conflict) holds.push("occupancyConflict");
+    if (extraPeople && arrival >= duration) holds.unshift("arrivalOutside");
+    if (minutesBelowMinimum>0) holds.push("flow");
+    if (stressPeak>a.limitPpm+1e-6) holds.push("limit");
+    else if (stressPeak>a.targetPpm+1e-6) holds.push("reserve");
+    if (row.comfort?.riskMinutes>0) holds.push("comfortRisk");
+    if (climate?.path?.length && !row.comfort) holds.push("comfortMissing");
+    row.holds=[...new Set(holds)];
+    return row;
   }
-  const minimum = (n) => Math.min(a.maxLps, a.minPerAreaLps * a.floorAreaM2 + a.minPerPersonLps * n);
-  const fixed = run("fixed", () => a.existingLps);
-  const reactive = run("feedback", (_, ppm, n) => {
-    const low = minimum(n);
-    const fraction = Math.max(0, Math.min(1, (ppm - a.targetPpm) / (a.limitPpm - a.targetPpm)));
-    return low + fraction * (a.maxLps - low);
+  const fixed=run("fixed",()=>a.existingLps);
+  const reactive=run("feedback",(_,ppm,n)=>{
+    const low=minimum(n);
+    const fraction=Math.max(0,Math.min(1,(ppm-a.targetPpm)/(a.limitPpm-a.targetPpm)));
+    return low+fraction*(a.maxLps-low);
   });
-  const rows = [fixed, reactive];
-  if (hasPlan) rows.push(run("planned", (t) => at(plan, t).lps));
+  const rows=[fixed,reactive];
+  if(hasPlan) rows.push(run("planned",t=>at(plan,t).lps));
+  const issued=hasPlan ? slots.filter(s=>s.m%10===0).map(s=>at(plan,start+s.m*minute).lps) : null;
+  const result=searchVentilation({initial:rec.co2.current,a,slots,climate,previous:a.existingLps,issued});
 
-  // Estimate excess over the same room's fixed-flow forecast. Both estimates describe
-  // the same disturbance, so use their maximum rather than adding them together.
-  const baseline60 = rec.co2?.at60?.baseline;
-  const margin = finite(evidence.upper) && finite(baseline60)
-    ? Math.max(0, evidence.upper - baseline60) : 0;
-  const loadGap = !rec.occupancy.measured && finite(evidence.load)
-    ? Math.max(0, evidence.load - occupants[0].n + extraPeople) : 0;
-  let reason;
-  const hybrid = run("hybrid", (t, ppm) => {
-    const span = Math.min(30, (start + duration * minute - t) / minute);
-    const steps = Array.from({ length: Math.ceil(span) }, (_, i) => {
-      const elapsed = (t - start) / minute + i;
-      const scheduled = at(occupants, t + i * minute).n;
-      return { n: scheduled, stress: scheduled + loadGap * Math.max(0, 1 - elapsed / 30),
-        dt: Math.min(1, span - i), reserve: margin * Math.min(1, (elapsed + 1) / 60) };
-    });
-    const feasible = (q) => {
-      let nominal = ppm, stress = ppm, recovery = ppm;
-      return steps.every(({ n, stress: upperLoad, dt, reserve }) => {
-        nominal = stepCo2(nominal, n, q, 60 * dt, config);
-        stress = stepCo2(stress, upperLoad, q, 60 * dt, config);
-        // When starting above target, require recovery at the maximum achievable
-        // rate until the target can be met.
-        recovery = stepCo2(recovery, upperLoad, a.maxLps, 60 * dt, config);
-        return Math.max(nominal + reserve, stress) <= Math.max(a.targetPpm, recovery + reserve) + 1e-6;
-      });
-    };
-    let lower = Math.max(...steps.map((p) => minimum(p.stress))), upper = a.maxLps;
-    if (feasible(lower)) {
-      if (t === start) reason = "minimum";
-      return lower;
+  const hybrid=run("hybrid",(_t,_ppm,_n,m)=>result.blocks[Math.floor(m/10)].q);
+  const reason=result.insufficient||hybrid.first>=a.maxLps-1e-6?"capacity":
+    hybrid.first<=result.blocks[0].floor+1e-6?"minimum":
+    hybrid.comfort && (reactive.comfort?.minutes>hybrid.comfort.minutes)?"comfortLimit":"concentration";
+  rows.push({...hybrid,reason,search:result});
+  for(const row of rows) {
+    const steps=row.path.slice(0,-1);
+    row.maxJump=Math.max(...steps.map((p,i)=>Math.abs(p.q-(i?steps[i-1].q:a.existingLps))));
+    if (row.maxJump>result.maxChange+1e-6) row.holds.push("ramp");
+    if (row.search?.shortfall>0 || row.search?.insufficient) {
+      if(!row.holds.includes("flow"))row.holds.push("flow");
     }
-    while (upper - lower > 0.25) {
-      const mid = (lower + upper) / 2;
-      if (feasible(mid)) upper = mid;
-      else lower = mid;
-    }
-    if (t === start) reason = upper >= a.maxLps - 0.25 ? "capacity" : "concentration";
-    return upper;
-  });
-  rows.push({...hybrid, reason});
+    row.electricDelta=finite(row.electricKwh)?fixed.electricKwh-row.electricKwh:null;
+    row.flowDelta=fixed.volume-row.volume;
+  }
   return rows;
 }
 
@@ -171,8 +200,8 @@ export function residualReview(track, lead, now, forecast, limit = 800) {
 // Exact timestamps keep a gap from pairing a forecast with the wrong persistence reference.
 export function adaptiveBlend(track, lead, now, current, prediction, limit) {
   const series = new Map();
-  for (const row of track || []) {
-    const time = Date.parse(row.t);
+  for (const row of Array.isArray(track) ? track : []) {
+    const time = Date.parse(row?.t);
     if (finite(time) && time <= now && finite(row.actual) && finite(row.predicted)) series.set(time, row);
   }
   const pairs = [];
@@ -242,7 +271,7 @@ export function occupancySensitivity(history, rec, at) {
     !finite(at)
   )
     return null;
-  const observations = new Map((history || []).filter((p) => finite(p.v)).map((p) => [Date.parse(p.t), p.v]));
+  const observations = new Map((Array.isArray(history) ? history : []).filter((p) => finite(p?.v)).map((p) => [Date.parse(p.t), p.v]));
   const config = { room: { volumeM3: a.volumeM3 }, co2: a };
   const estimates = [];
   for (const q of [0, a.existingLps, a.maxLps]) {
@@ -260,16 +289,53 @@ export function occupancySensitivity(history, rec, at) {
 }
 
 // Used by both the homepage and the server-side assistant.
-export function linkedScenarios({ fc, rec, valid, stale, demo, fresh, extraPeople = 0 }) {
+export function linkedScenarios({ fc, rec, valid, stale, demo, fresh, extraPeople = 0,
+  outdoor, now=Date.now(), arrival=0, reference, supply, pm, chamber, system="dedicated", occupancy }) {
   const entry = fc?.targets?.co2;
   const observationTime = Date.parse(entry?.now?.t);
   const target = rec?.co2?.limit ?? 800;
-  const load =
-    !demo && valid && !stale && fresh ? occupancySensitivity(entry?.history, rec, observationTime) : null;
-  const linked = !demo && fresh && entry?.quality?.grade === "good" &&
-    Math.abs(Date.parse(rec?.generatedAt) - observationTime) <= 25 * 60000;
-  const point = entry?.points?.find((p) => p.leadMinutes === 60);
+  const at=Date.parse(rec?.generatedAt);
+  if (!valid || stale || !rec || !finite(at) || (!demo && (at>now+minute || at<now-25*minute))) return [];
+  const stop=Date.parse(rec?.ahu?.nextStop);
+  const end=Math.min(at+Math.min(60,rec.horizonMinutes)*minute,finite(stop)?stop:Infinity);
+  if (!finite(now) || end<=now || (!demo && at>now) || !Number.isInteger(arrival) || arrival<0 || arrival>60) return [];
+  const linked = !demo && fresh && sameForecastCycle(fc,at,now) && supported(entry,at);
+  const load = linked ? occupancySensitivity(entry?.history, rec, observationTime) : null;
+  const point = (Array.isArray(entry?.points)?entry.points:[]).find((p) => p?.leadMinutes === 60 &&
+    (!p.t || Date.parse(p.t) === observationTime+60*minute));
   const fit = linked ? adaptiveBlend(entry.track?.[60], 60, observationTime, entry.now.value, point?.value, target) : null;
   const upper = Number.isFinite(fit?.value) && Number.isFinite(fit?.upperError) ? fit.value + fit.upperError : null;
-  return valid && !stale ? ventilationScenarios(rec, {upper, load: linked ? load?.nominal : null}, extraPeople) : [];
+  const climate = climateInputs({fc,rec,outdoor,now,fresh,demo,reference,supply,pm,chamber});
+  climate.system=system==="mixed"?"mixed":"dedicated";
+  if(climate.system==="mixed"){
+    const duration=(end-at)/minute;
+    climate.rates=Array.from({length:Math.ceil(duration)},(_,m)=>mixedAirRates(climate,m,Math.min(1,duration-m)));
+  }
+  // The comparisons stay on the *issued* trajectory, including any elapsed
+  // part. A user's relative time is measured from the review instant.
+  // Keep the original millisecond stamp, including arrivals just before stop.
+  const offset=extraPeople>0 ? (arrival*minute+Math.max(0,now-at))/minute : 0;
+  const liveCount=occupancy?.measured && occupancy.seats>0 && occupancy.seats<=occupancy.totalSeats &&
+    occupancy.count<=occupancy.seats && occupancy.at<=now && now-occupancy.at<=15*minute?occupancy.count:0;
+  const rows=ventilationScenarios(rec,{upper,load:linked?load?.nominal:null,arrival:offset,climate,
+    seats:liveCount,seatTime:now},extraPeople);
+  for (const row of rows) {
+    row.projection.requestedDelay=arrival;
+    row.projection.basis=["forecast","schedule"].includes(rec.assumptions.basis)?rec.assumptions.basis:"unspecified";
+    row.projection.arrivalAt=extraPeople>0?at+offset*minute:null;
+    row.projection.reviewedAt=now;
+    if(climate.system==="mixed"){
+      const result=mixedAirReview(row,rec.assumptions);
+      row.mixed=result;
+      // The measured supply flow, valve position and coil state are unknown.
+      // Do not expose absolute plant consumption for the mixed-air system.
+      row.dedicatedDelta=row.electricDelta;
+      row.electricKwh=null;
+      const n=result.nominal;
+      row.electricDelta=n&&Math.abs(n.high-n.low)<1e-9?n.low:null;
+      if(!result.available && !row.holds.includes("energyMissing"))row.holds.push("mixedMissing");
+    }
+    if (now>=at+10*minute) row.holds.push("stepElapsed");
+  }
+  return rows;
 }

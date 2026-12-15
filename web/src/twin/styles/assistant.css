@@ -71,7 +71,7 @@ body[data-assistant] .tw-assistant-fab i { transform: rotate(90deg); }
 
 /* ---- Window (compact) and page (expanded) ---- */
 .tw-assistant {
-  position: fixed; z-index: 41; right: var(--edge); bottom: calc(var(--edge) + 4.25rem);
+  position: fixed; z-index: 101; right: var(--edge); bottom: calc(var(--edge) + 4.25rem);
   width: min(25rem, calc(100vw - 2 * var(--edge))); height: min(38rem, calc(100vh - 2 * var(--edge) - 5.5rem));
   display: flex; flex-direction: column; border-radius: var(--r-panel); overflow: hidden;
   background: var(--layer-panel); box-shadow: var(--elev-3);
@@ -125,6 +125,37 @@ body[data-assistant] .tw-dock-right { opacity: 0; transform: translateX(0.75rem)
 .tw-steps li[data-state="fail"] .tw-step-mark::before, .tw-steps li[data-state="fail"] .tw-step-mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 0.5625rem; height: 2px; margin: -1px 0 0 -0.28rem; border-radius: 1px; background: var(--text-3); transform: rotate(45deg); }
 .tw-steps li[data-state="fail"] .tw-step-mark::after { transform: rotate(-45deg); }
 .tw-steps li[data-state="done"] span { color: var(--text-3); }
+body.tw [data-planner-notice]:not([hidden]) {display:block;font-size:.72rem;line-height:1.42;color:var(--text-2);padding:.23rem .95rem}
+#ask-box [data-planner-notice] {display:none}
+#ask-box.is-open [data-planner-notice]:not([hidden]) {display:block;background:var(--layer-chrome);border-radius:1rem;padding:.46rem .84rem}
+#assistant textarea:focus-visible {outline:0;box-shadow:none}
+#assistant .tw-assistant-input:focus-within {box-shadow:inset 0 0 0 1px var(--line-strong)}
+#assistant .tw-step-mark {color:var(--text-2)}
+#assistant .tw-steps [data-state=done] .tw-step-mark {background:var(--control-on);color:var(--opaque-bg)}
+#sensor-sheet details.tw-collapse summary::after {display:block;line-height:1;transform-origin:center}
+.tw-evidence-actions {display:flex;flex-wrap:wrap;gap:.38rem;margin-block:.25rem}
+.tw-evidence-actions:empty {display:none}
+#assistant .tw-evidence-actions :is(a,button) {line-height:1.4;white-space:normal;text-decoration:none;text-align:start;min-height:2.45rem;max-width:100%}
+#assistant .tw-answer-card {min-width:0;overflow-wrap:anywhere}
+#assistant .tw-answer-card .tw-unit {font-size:.77rem;margin-inline-start:.22rem;color:var(--text-2)}
+#assistant .tw-steps {margin-block:0}
+#assistant .tw-msglink,#assistant .tw-answer,#assistant .tw-source,#assistant .tw-msg p {overflow-wrap:anywhere}
+#assistant .tw-assistant-head>div {min-width:0;line-height:1.35}
+#assistant .tw-assistant-head>.tw-icon-button {flex-shrink:0}
+#assistant .tw-answer {font-variant-numeric:tabular-nums}
+#assistant .tw-msg.is-user p {color:var(--text);background:var(--control-selected);box-shadow:var(--control-rim)}
+#assistant .tw-msg [data-part="actions"] {opacity:1;transition:opacity .16s}
+#assistant .tw-msg:not(.is-done) [data-part="actions"] {opacity:0;pointer-events:none}
+@media(max-width:480px) {
+  #assistant .tw-assistant-head {gap:.35rem;padding:.65rem .7rem}
+  #assistant .tw-assistant-head .tw-ask-orb {display:none}
+  #assistant .tw-assistant-head p {font-size:.72rem;overflow-wrap:anywhere}
+  #assistant .tw-assistant-log {padding:.88rem}
+  #assistant .tw-answer-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #assistant .tw-answer-card strong {font-size:1.16rem}
+  #assistant .tw-assistant-input {padding:.6rem}
+  body[data-view=ai] #assistant {bottom:max(.55rem,env(safe-area-inset-bottom));height:min(83dvh,45rem)}
+}
 .tw-answer { font-size: 0.9375rem; line-height: 1.65; color: var(--text); white-space: pre-wrap; }
 .tw-answer:empty { display: none; }
 .tw-msg.is-thinking .tw-answer:empty + .tw-answer-cards:empty::before { content: ""; display: block; width: 3rem; height: 0.5rem; border-radius: 62.4375rem; background: linear-gradient(90deg, var(--brand-100), var(--brand-200), var(--brand-100)); background-size: 200% 100%; animation: tw-skeleton 1.2s linear infinite; }

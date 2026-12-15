@@ -1,10 +1,13 @@
 import "dotenv/config";
-import { planQuestion, groundedAnswer } from "./assistant.mjs";
+import { planQuestion, partitionPlan, groundedAnswer } from "./assistant.mjs";
 import { InfluxDB, Point } from "@influxdata/influxdb-client";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "node:http";
 import mqtt from "mqtt";
+import { createBatchHistory } from "./diagnostic-batch.mjs";
+import { calibratedHistory, normalizeField, sensorTrends } from "./sensor-fields.mjs";
+import { acceptSeatRow } from "./seat-events.mjs";
 import { buildSensorHistoryQuery } from "./sensor-history.mjs";
 import { buildRoomHistoryQueries, roomHistoryFromRows, roomHistoryWindow } from "./room-history.mjs";
 import { SOLAR_URL, SOLAR_MEASUREMENT, parseSolarCsv, solarPoint } from "./hko-solar.mjs";
@@ -133,6 +136,11 @@ async function pollOutdoor() {
   outdoorPolling = false;
 }
 const strategyConfig = loadConfig();
+// A project with a custom single-measurement schema keeps the legacy API.
+const batchHistory = measurement ? null : createBatchHistory({
+  query: flux => queryApi.collectRows(flux), bucket, normalizeField, config:strategyConfig,
+  hasViewers: () => websocketServer.clients.size>0,
+});
 const strategyWriteApi = strategyEnabled && strategyWriteInflux ? new InfluxDB({ url, token, timeout: queryTimeoutMs }).getWriteApi(org, strategyBucket, "s") : null;
 const strategy = strategyEnabled ? new StrategyService({
   config: strategyConfig,
@@ -259,15 +267,7 @@ async function sendSensorHistory(socket, message) {
   const stop = new Date().toISOString();
   try {
     const rows = await queryApi.collectRows(buildSensorHistoryQuery({ bucket, measurement, deviceColumn, devEui: message.devEui, deviceId: message.deviceId, hours, stop }));
-    const trends = {};
-    for (const row of rows) {
-      const field = normalizeField(row._field);
-      const time = Date.parse(row._time);
-      const value = Number(row._value);
-      if (!field || !Number.isFinite(time) || !Number.isFinite(value)) continue;
-      (trends[field.key] ||= []).push({ time, value });
-    }
-    if (trends.co2) trends.co2 = correctCo2Samples(message.deviceId, trends.co2, strategyConfig);
+    const trends = sensorTrends(rows, message.deviceId, strategyConfig);
     send(socket, { type: "sensor-history", requestId: message.requestId, deviceId: message.deviceId, hours, trends });
   } catch (error) {
     send(socket, { type: "sensor-history", requestId: message.requestId, deviceId: message.deviceId, hours, trends: {}, error: error.message });
@@ -305,7 +305,7 @@ async function sendRoomHistory(socket, message) {
           queryApi.collectRows(queries.events),
         ]);
         const history = roomHistoryFromRows({ env, power, solar, events });
-        for (const [id, metrics] of Object.entries(history.sensors)) if (metrics.co2) metrics.co2 = correctCo2Samples(id, metrics.co2, strategyConfig);
+        for (const [id, metrics] of Object.entries(history.sensors)) if (metrics.co2) metrics.co2 = calibratedHistory(id, metrics.co2, strategyConfig);
         return history;
       })();
       roomHistoryCache.set(cacheKey, task);
@@ -514,7 +514,7 @@ function rememberRow(rowKey) {
 }
 
 function databaseStatus() {
-  return { type: "bridge-status", features: {assistant: Boolean(process.env.DEEPSEEK_API_KEY)}, connected: databaseConnected, source: "influxdb", bucket,
+  return { type: "bridge-status", features: {assistant: Boolean(process.env.DEEPSEEK_API_KEY), assistantTools:1, diagnosticGrid:batchHistory ? 1 : 0}, connected: databaseConnected, source: "influxdb", bucket,
     startedAt: bridgeStartedAt, lastSuccessAt: lastQuerySuccessAt, error: lastQueryError,
     consecutiveFailures, queryTimeoutMs };
 }
@@ -533,38 +533,15 @@ function normalizeDevice(row) {
   return { devEui: "", deviceId: /^[a-zA-Z0-9_-]{1,80}$/.test(deviceId) ? deviceId : "" };
 }
 
-function normalizeField(field) {
-  const rawField = String(field || "").trim();
-  const compact = rawField.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const knownFields = {
-    temperaturec: ["temperature", "°C"], temperature: ["temperature", "°C"], temp: ["temperature", "°C"],
-    relativehumiditypct: ["humidity", "%"], humidity: ["humidity", "%"], relativehumidity: ["humidity", "%"], rh: ["humidity", "%"],
-    co2ppm: ["co2", "ppm"], co2: ["co2", "ppm"], co2concentration: ["co2", "ppm"],
-    batterypct: ["battery", "%"], lightlevel: ["light", "lx"], pir: ["pir", ""],
-    pm25ugm3: ["pm25", "µg/m³"], pm10ugm3: ["pm10", "µg/m³"], pressurehpa: ["pressure", "hPa"],
-    tvocindex: ["tvoc", "index"], occupancy: ["occupancy", ""], magnetstatus: ["magnetStatus", ""],
-    tamperstatus: ["tamperStatus", ""], noiselaeqdb: ["noiseLaeq", "dB(A)"], noiselaidb: ["noiseLai", "dB(A)"],
-    noiselaimaxdb: ["noiseLaiMax", "dB(A)"], leakagestatus: ["leakageStatus", ""],
-    activepower: ["activePower", "W"], current: ["current", "mA"], powerconsumption: ["powerConsumption", "Wh"],
-    powerfactor: ["powerFactor", "%"], socketstatus: ["socketStatus", ""], voltage: ["voltage", "V"],
-    windspeed: ["windSpeed", "m/s"], windspeedms: ["windSpeed", "m/s"], windspeedmps: ["windSpeed", "m/s"],
-    winddirection: ["windDirection", "°"], winddirectiondeg: ["windDirection", "°"], winddir: ["windDirection", "°"],
-    winddirction: ["windDirection", "°"],
-    rainfall: ["rainfall", "mm"], rainfallmm: ["rainfall", "mm"], precipitation: ["rainfall", "mm"],
-    weathercode: ["weatherCode", ""], conditioncode: ["weatherCode", ""],
-  };
-  const known = knownFields[compact];
-  if (known) return { key: known[0], unit: known[1], sourceField: rawField };
-  const key = rawField.toLowerCase().replace(/[^a-z0-9]+(.)/g, (_, letter) => letter.toUpperCase()).replace(/[^a-zA-Z0-9]/g, "");
-  return key ? { key, unit: "", sourceField: rawField } : null;
-}
-
 function acceptRow(row) {
   if (row._measurement === SOLAR_MEASUREMENT) return null;
   const { devEui, deviceId } = normalizeDevice(row);
   const field = normalizeField(row._field);
-  const value = Number(row._value);
   const receivedAtMs = Date.parse(row._time);
+  if (field?.key === "occupancy" && /^VS341[-_]\d{2}$/i.test(String(row._measurement || "").trim())) {
+    return acceptSeatRow({ row, field, devEui, deviceId, receivedAtMs, historyByDevice, seenRows, rememberRow });
+  }
+  const value = Number(row._value);
   if ((!devEui && !deviceId) || !field || !Number.isFinite(value) || !Number.isFinite(receivedAtMs)) return null;
   const receivedAt = new Date(receivedAtMs).toISOString();
   const deviceKey = devEui || deviceId;
@@ -833,15 +810,19 @@ function bindAssistant(socket) {
     try {
       const previous = Array.isArray(message.previous) ? message.previous.slice(-3).filter(v=>typeof v==="string").map(v=>v.slice(0,500)) : [];
       const method = ["fixed","feedback","planned","hybrid"].includes(message.method) ? message.method : "hybrid";
-      const requests = await planQuestion(message.question, previous, now, controller.signal, method);
+      const interactive=message.workspaceVersion===1;
+      const plan=await planQuestion(message.question,previous,now,controller.signal,method,interactive);
+      const {dashboard,evidence:requests}=partitionPlan(plan,interactive);
+      controller.signal.throwIfAborted();
       const result = await groundedAnswer(requests,{
         connected:databaseConnected, rec:strategy?.latest, fc:forecast?.latest, health:latestSensorHealth, outdoor:latestOutdoor,
         devices:()=>Array.from(historyByDevice.values(),h=>h.map(v=>correctTelemetry(v,strategyConfig))),
         history:assistantHistory,
-      },message.lang,now,controller.signal);
+      },message.lang,Date.now(),controller.signal);
       controller.signal.throwIfAborted();
-      emit({kind:"text",delta:result.text});
-      emit({kind:"sources",items:result.sources});
+      if(result.text) emit({kind:"text",delta:result.text});
+      if(result.sources.length) emit({kind:"sources",items:result.sources});
+      if(dashboard.length) emit({kind:"workspace",requests:dashboard});
       emit({kind:"done"});
     } catch {
       emit({kind:"error"});
@@ -863,6 +844,7 @@ websocketServer.on("connection", (socket) => {
   socket.on("pong", () => { socket.isAlive = true; });
   socket.on("error", (error) => console.warn(`[Bridge] Client error: ${error.message}`));
   send(socket, databaseStatus());
+  batchHistory?.prepare();
   const pendingHistory = new Set();
   socket.member = null;
   send(socket, { type: "control-status", connected: mqttConnected, readOnly, writeProtected, source: "mqtt", supportedDevices: [...socketDevices.keys()] });
@@ -903,6 +885,17 @@ websocketServer.on("connection", (socket) => {
     if (["recommendation-history-request", "ai-review-request", "calendar-update", "control-mode-request"].includes(message.type)) void handleStrategyMessage(socket, message, member);
     if (message.type === "device-health-request") void sendDeviceHealth(socket, message);
     if (message.type === "standby-report-request") void sendStandbyReport(socket, message);
+    if (message.type==="diagnostic-history-request") {
+      const requestId=String(message.requestId||"").slice(0,90);
+      const reject = error=>send(socket,{type:"diagnostic-history",requestId,error});
+      if (!batchHistory) return reject("unsupported");
+      if (pendingHistory.has(message.type)) return reject("busy");
+      pendingHistory.add(message.type);
+      void batchHistory.read({days:message.days,stop:message.stop,force:message.force===true})
+        .then(result=>send(socket,{...result,requestId})).catch(()=>reject("unavailable"))
+        .finally(()=>pendingHistory.delete(message.type));
+      return;
+    }
     if (["sensor-history-request", "demand-history-request", "room-history-request"].includes(message.type)) {
       if (pendingHistory.has(message.type)) {
         send(socket, message.type === "sensor-history-request"

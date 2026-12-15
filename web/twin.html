@@ -5,6 +5,87 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="ZB202 AI-Empowered Digital Twin Platform" />
   <title>ZB202 Digital Twin</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a2029'/%3E%3Cpath d='M8 8h16L8 24h16' fill='none' stroke='white' stroke-linejoin='round' stroke-width='3'/%3E%3C/svg%3E">
+  <!-- Keep recovery independent of the entry bundle and the main stylesheet. -->
+  <script id="startup-guard">
+    (() => {
+      if (typeof window === "undefined") return;
+      const find = id => document.getElementById(id);
+      let state, timer, lastProgress;
+      function render() {
+        const notice = find("boot-notice");
+        if (!notice) {
+          document.addEventListener("readystatechange", render, { once:true });
+          return;
+        }
+        if (state === "ready") { notice.hidden = true; return; }
+        let lang = new URLSearchParams(location.search).get("lang");
+        try { lang ||= localStorage.getItem("lang"); } catch { /* optional */ }
+        lang ||= navigator.languages?.[0] || navigator.language;
+        const failed = state === "failed";
+        const [title, hint, action, locale] = /^en\b/i.test(lang)
+          ? [failed ? "ZB202 could not start" : "ZB202 is still loading",
+             failed ? "Check your connection and reload the page." : "You can keep waiting or reload the page.", "Reload", "en"]
+          : /^zh-(HK|TW|MO|Hant)/i.test(lang)
+          ? [failed ? "ZB202 未能啟動" : "ZB202 仍在載入",
+             failed ? "請檢查網絡連線後重新載入。" : "可繼續等候，或重新載入頁面。", "重新載入", "zh-Hant"]
+          : [failed ? "ZB202 未能启动" : "ZB202 仍在加载",
+             failed ? "请检查网络连接后重新加载。" : "可以继续等待，或重新加载页面。", "重新加载", "zh-Hans"];
+        notice.lang = locale;
+        find("boot-title").textContent = title;
+        find("boot-hint").textContent = hint;
+        const button = find("boot-reload");
+        button.textContent = action;
+        button.onclick = () => { if (!button.disabled) { button.disabled = true; location.reload(); } };
+        notice.hidden = false;
+      }
+      function settle(event) {
+        clearTimeout(timer);
+        window.removeEventListener("error", resourceError, true);
+        window.removeEventListener("tw:boot-ready", settle);
+        window.removeEventListener("tw:boot-failed", settle);
+        state = event.type === "tw:boot-ready" ? "ready" : "failed";
+        render();
+      }
+      function resourceError(event) {
+        const tag = event.target;
+        if ((tag?.tagName === "SCRIPT" && tag.type === "module" && tag.src && !tag.src.endsWith("/@vite/client")) ||
+            (tag?.tagName === "LINK" && tag.rel === "stylesheet" && tag === document.querySelector('link[rel="stylesheet"]'))) {
+          settle(event);
+        }
+      }
+      function check() {
+        const progress = find("intro-percent")?.textContent;
+        if (progress && progress !== lastProgress) {
+          lastProgress = progress;
+          timer = setTimeout(check, 12000);
+          return;
+        }
+        state = "slow";
+        render();
+      }
+      window.addEventListener("error", resourceError, true);
+      window.addEventListener("tw:boot-ready", settle);
+      window.addEventListener("tw:boot-failed", settle);
+      timer = setTimeout(check, 12000);
+    })();
+  </script>
+  <style>
+    #boot-notice:not([hidden]) {
+      position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:120;
+      display:flex!important;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;
+      box-sizing:border-box;width:min(26rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;
+      padding:1.125rem 1.25rem;border-radius:1.5rem;background:var(--glass-thick-bg,#f7f7f9);
+      color:var(--text,#16171a);font:500 1rem/1.4 var(--font-ui,system-ui,sans-serif);pointer-events:auto
+    }
+    #boot-notice:not([hidden]) ~ #intro {visibility:hidden}
+    #boot-notice div {flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
+    #boot-notice strong {font-weight:600}
+    #boot-notice p {margin:.25rem 0 0;font-size:.875rem;font-weight:400;color:var(--text-2,#484950)}
+    #boot-reload {flex:1 0 auto;min-height:44px;padding:.5rem 1rem;border:1px solid var(--line,#ddd);
+      background:var(--surface-sunken,#ededf0);color:inherit;font:inherit;font-size:.875rem;border-radius:2rem;cursor:pointer}
+    #boot-reload:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+  </style>
   <script>
     (() => {
       let theme = null, transparency = null;
@@ -19,7 +100,7 @@
       if (!root.hasAttribute("data-phone") || new URLSearchParams(location.search).get("bim") === "1") {
         const preload = document.createElement("link");
         preload.fetchPriority = "low"; preload.rel = "preload"; preload.as = "fetch"; preload.crossOrigin = "anonymous";
-        preload.href = "./models/fragments/zb202.bim?v=2";
+        preload.href = "./models/fragments/zb202.bim?v=3";
         document.head.append(preload);
       }
       root.dataset.touch = String(matchMedia("(pointer: coarse)").matches || matchMedia("(hover: none)").matches);
@@ -38,6 +119,10 @@
     <div class="tw-flash" id="flash" aria-hidden="true"></div>
   </main>
 
+  <aside id="boot-notice" class="glass-thick" role="alert" aria-atomic="true" hidden>
+    <div><strong id="boot-title"></strong><p id="boot-hint"></p></div>
+    <button id="boot-reload" type="button"></button>
+  </aside>
   <section class="tw-intro" id="intro" role="status" aria-live="polite">
     <p class="tw-intro-status"><strong class="tw-loading-name">ZB202</strong><span id="intro-text" data-i18n="introLoading">正在载入 BIM 模型</span> <b id="intro-percent"></b></p>
     <div class="tw-intro-bar" aria-hidden="true"><i id="intro-bar"></i></div>

@@ -1,0 +1,68 @@
+/* Source selection shares the glass controls and motion of the rest of AI. */
+#ai-page .tw-card .fa-chooser {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.22rem;
+  width:min(100%,28rem); box-sizing:border-box; margin:.72rem 0;
+  padding:.2rem; background:var(--control-well); border-radius:1.05rem;
+}
+#ai-page .tw-card .fa-chooser button {
+  display:grid; place-items:center; width:100%; min-width:0; min-height:2.1rem;
+  padding:.36rem .22rem; font-size:var(--fs-caption); line-height:1.28; font-weight:530;
+  border-radius:.88rem; white-space:normal; text-wrap:balance; overflow-wrap:anywhere;
+}
+#ai-page .fa-chooser button[aria-pressed="false"] {color:var(--text-2);background:transparent;box-shadow:none}
+#ai-page .fa-chooser button[aria-pressed="true"] {font-weight:620}
+#ai-page .fa-warning {
+  font-size:var(--fs-caption); line-height:1.55; padding:.7rem .85rem; margin:.6rem 0;
+  border-inline-start:2px solid var(--text-2); border-radius:.2rem .8rem .8rem .2rem;
+  background:var(--control-well); color:var(--text); text-wrap:pretty;
+}
+#ai-page .fa-warning [data-forecast-inspect] {display:flex; width:fit-content; margin-top:.48rem}
+#ai-page .fa-trial {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .65rem;margin:.7rem 0;color:var(--text-2)}
+#ai-page .fa-trial small {font-size:var(--fs-caption)}
+#ai-page .fa-proof {
+  min-width:0; max-width:100%; font-size:var(--fs-caption); line-height:1.45;
+  font-variant-numeric:tabular-nums; container:forecast / inline-size;
+}
+#ai-page .fa-note {margin:.55rem 0; line-height:1.53; text-wrap:pretty; color:var(--text-2)}
+#ai-page .fa-strip {
+  display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
+  gap:.55rem; margin:.75rem 0; padding:0;
+}
+#ai-page .fa-strip > div {display:flex;flex-direction:column;justify-content:space-between;gap:.35rem;min-width:0}
+#ai-page .fa-strip > div + div {border-inline-start:1px solid var(--line);padding-inline-start:.7rem}
+#ai-page .fa-strip dt,#ai-page .fa-strip dd {overflow-wrap:anywhere; text-wrap:balance; margin:0}
+#ai-page .fa-strip dt {color:var(--text-2)}
+#ai-page .fa-strip dd {font-size:clamp(.92rem,3.8cqi,1.1rem);font-weight:590;line-height:1.2;color:var(--text)}
+#ai-page .fa-measure {font-size:inherit;font-weight:580;margin:.9rem 0 .4rem}
+#ai-page .fa-bars {margin:.5rem 0 1rem;display:grid;gap:.5rem}
+#ai-page .fa-bars > div {display:grid;grid-template-columns:minmax(0,min(7.2rem,34%)) minmax(0,1fr);align-items:center;gap:.45rem}
+#ai-page .fa-bars dd {display:grid;grid-template-columns:minmax(0,1fr) minmax(3.6rem,auto);align-items:center;gap:.42rem;margin:0}
+#ai-page .fa-bars i {display:block;background:var(--control-well);height:.44rem;border-radius:1rem;overflow:hidden}
+#ai-page .fa-bars i span {display:block;height:100%;border-radius:inherit;background:var(--text-2);opacity:.75}
+#ai-page .fa-bars strong {font-weight:560;text-align:right}
+#ai-page .fa-details > summary {color:var(--text-2);min-height:2.1rem;line-height:1.6;padding:.3rem 0;box-sizing:border-box}
+#ai-page .fa-proof .fa-table {
+  width:100%; max-width:100%; border-collapse:collapse; table-layout:fixed; margin:.95rem 0;
+  font-size:inherit; color:var(--text); white-space:normal;
+}
+#ai-page .fa-table caption {
+  color:var(--text);text-align:start;font-weight:580;padding-block-end:.4rem;overflow-wrap:anywhere;
+}
+#ai-page .fa-table :is(th,td) {
+  white-space:normal; text-align:end; overflow-wrap:anywhere; line-height:1.38;
+  padding:.43rem .3rem; border-bottom:1px solid var(--line); font-weight:500;
+}
+#ai-page .fa-table thead th {vertical-align:bottom;color:var(--text-2);text-wrap:balance}
+#ai-page .fa-table th:first-child {text-align:start;width:23%;padding-inline-start:0}
+#ai-page .fa-table :is(th,td):last-child {padding-inline-end:0}
+#ai-page .fa-table tr:has(:nth-child(5)) > :nth-child(2) {width:13%}
+#ai-page .fa-table tbody tr:last-child > * {border:none}
+#ai-page .fa-details [data-evidence-csv] {margin:.3rem 0;inline-size:auto}
+#ai-page .fa-recent {white-space:pre-line;line-height:1.55;overflow-wrap:anywhere}
+@container forecast (max-width:23rem) {
+  #ai-page .fa-table :is(th,td) {padding-inline:.13rem;font-size:.77rem}
+  #ai-page .fa-strip {gap:.25rem}
+  #ai-page .fa-strip > div + div {padding-inline-start:.34rem}
+  #ai-page .fa-strip dt {font-size:.77rem}
+  #ai-page .fa-strip dd {font-size:.91rem}
+}

@@ -7,10 +7,11 @@
 // to be stored between restarts.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { AdaptiveLevel, BANDS, halfWidthFromTable } from "./conformal.mjs";
+import { AdaptiveLevel, BANDS, boundedRange, halfWidthFromTable } from "./conformal.mjs";
 import { buildDataset } from "./dataset.mjs";
 import { assembleDays, dateKeyOf, dayStartMs, fetchDay } from "./fetch-history.mjs";
 import { pointScores, skill } from "./metrics.mjs";
+import { dayType, inWorkHours } from "./grid.mjs";
 import { HORIZONS, SLOT_MS, TARGETS, WINDOW_SLOTS, featureRow, makeContext, predictLevels, unpackTrees } from "./model.mjs";
 import { fetchRecentOutdoor, outdoorSampler } from "./outdoor.mjs";
 import { projectRoot } from "../strategy/config.mjs";
@@ -47,12 +48,12 @@ export function assessQuality(ds, target, nowIndex) {
   const completeness = present / WINDOW_SLOTS;
   const ageMinutes = (nowIndex - origin) * 10;
   const grade = ageMinutes <= 20 && completeness >= 0.8 ? "good" : ageMinutes <= 60 && completeness >= 0.5 ? "fair" : "poor";
-  const fresh = ds.sensorsFresh[target];
+  const fresh = ds.sensorsFresh?.[target];
   return {
     grade, origin, ageMinutes, completeness: round(completeness, 2),
     sensors: fresh ? Math.max(fresh[origin], fresh[Math.max(0, origin - 1)]) : 1,
     sensorsTotal: fresh ? 5 : 1,
-    spread: ds.sensorSpread[target] ? round(ds.sensorSpread[target][origin], 1) : null,
+    spread: ds.sensorSpread?.[target] ? round(ds.sensorSpread[target][origin], 1) : null,
   };
 }
 
@@ -111,7 +112,8 @@ export class ForecastService {
       const levels = predictLevels(entry.fitted, row, TARGETS[target]);
       let level = grade === "good" ? entry.level : grade === "fair" ? SIMPLER[entry.level] : "profile";
       if (levels[level] === null) level = "damped";
-      points.push({ h: entry.h, t: context.ds.t[i] + entry.h * SLOT_MS, value: levels[level], level, work: isWorkTime(context.ds.t[i] + entry.h * SLOT_MS), entry });
+      const t = context.ds.t[i] + entry.h * SLOT_MS;
+      points.push({ h: entry.h, t, value: levels[level], level, work: inWorkHours(t), entry });
     }
     return points;
   }
@@ -120,9 +122,12 @@ export class ForecastService {
     const nowMs = this.now();
     const outdoor = this.outdoor ? Object.fromEntries(["temperature", "humidity", "solar", "pm25"].map((field) => [field, outdoorSampler(this.outdoor.hours, field)])) : null;
     const context = makeContext(ds, outdoor, ds.n, 6, this.model.profiles);
-    let nowIndex = ds.t.findIndex((t) => t > nowMs) - 1; // the latest slot that has ended
-    if (nowIndex < 0) nowIndex = ds.n - 1;
+    // A feed entirely ahead of the clock has no closed slot. Do not fall back
+    // to the final (future) row when the first future observation is index 0.
+    const firstFuture = ds.t.findIndex((t) => t > nowMs);
+    const nowIndex = firstFuture === -1 ? ds.n - 1 : firstFuture - 1;
     const targets = {};
+    const outcomeTimes = new Set();
     for (const target of Object.keys(this.model.targets)) {
       const spec = TARGETS[target];
       const digits = spec.digits + 1;
@@ -134,13 +139,18 @@ export class ForecastService {
           const item = { t: new Date(point.t).toISOString(), leadMinutes: Math.round((point.t - ds.t[quality.origin]) / 60000), value: round(point.value, digits), level: point.level };
           for (const band of BANDS) {
             const half = halfWidthFromTable(point.entry.ranges[point.level], point.work, replay.adaptive[point.h][band].current);
-            item[`p${Math.round(band * 100)}`] = half === null ? null : [round(Math.max(spec.min, point.value - half), digits), round(Math.min(spec.max, point.value + half), digits)];
+            item[`p${Math.round(band * 100)}`] = boundedRange(point.value, half, spec)?.map(v => round(v, digits)) ?? null;
           }
           return item;
         });
       }
       const history = [];
-      for (let i = Math.max(0, nowIndex - 12 * 6); i <= nowIndex; i += 1) if (finite(ds.measured[target][i])) history.push({ t: new Date(ds.t[i]).toISOString(), v: round(ds[target][i], digits) });
+      for (let i = Math.max(0, nowIndex - 12 * 6); i <= nowIndex; i += 1) {
+        if (!finite(ds.measured[target][i])) continue;
+        history.push({ t: new Date(ds.t[i]).toISOString(), v: round(ds.measured[target][i], digits) });
+        outcomeTimes.add(ds.t[i]);
+      }
+      for (const track of Object.values(replay.track)) for (const point of track) outcomeTimes.add(Date.parse(point.t));
       const { origin, ...qualityOut } = quality;
       targets[target] = {
         unit: spec.unit,
@@ -152,8 +162,15 @@ export class ForecastService {
         backtest: this.backtest?.targets?.[target]?.horizons || null,
       };
     }
+    // Send a single optional status per already reported outcome. No raw seat
+    // ID, event, count, future label or additional database read is required.
+    const seatWindows = [];
+    if (ds.closedSeats) for (let i = Math.max(0, nowIndex - 3 * 144); i <= nowIndex; i++) {
+      if (outcomeTimes.has(ds.t[i])) seatWindows.push([ds.t[i], ds.closedSeats[i] ?? null]);
+    }
     return {
       type: "forecast", generatedAt: new Date(nowMs).toISOString(),
+      ...(seatWindows.length ? { seatWindows } : {}),
       model: { trainedAt: this.model.trainedAt, dataFrom: this.model.dataFrom, dataTo: this.model.dataTo, testWeeks: this.backtest?.folds?.length ?? null, inputWindowMinutes: WINDOW_SLOTS * 10, horizons: HORIZONS.map((h) => h * 10), bands: BANDS },
       outdoor: this.outdoor ? { source: "open-meteo", fetchedAt: new Date(this.outdoor.fetchedAt).toISOString() } : null,
       targets,
@@ -171,9 +188,23 @@ export class ForecastService {
     const pairs = Object.fromEntries(entries.map((entry) => [entry.h, { model: [], naive: [], hits: 0, scored: 0 }]));
     const track = Object.fromEntries(TRACK_LEADS.map((h) => [h * 10, []]));
     const start = Math.max(1008 + WINDOW_SLOTS, nowIndex - REPLAY_SLOTS);
+    // A three-hour outcome cannot influence the band issued half an hour later.
+    // Horizons mature out of order, so settle by observation slot, not by issue.
+    const pending = new Map();
+    let cursor = start;
+    function settleThrough(end) {
+      for (; cursor <= end; cursor++) {
+        for (const { level, hit } of pending.get(cursor) || []) level.update(hit);
+        pending.delete(cursor);
+      }
+    }
     for (let i = start; i <= nowIndex; i += REPLAY_STRIDE) {
+      settleThrough(i);
       if (!finite(measured[i])) continue;
-      const points = this.forecastFrom(context, target, i);
+      // Preserve the same quality fallback as a real forecast from this
+      // measured origin. assessQuality reads only its preceding input window.
+      const { grade } = assessQuality(ds, target, i);
+      const points = this.forecastFrom(context, target, i, grade);
       if (!points) continue;
       for (const point of points) {
         const at = i + point.h;
@@ -184,18 +215,23 @@ export class ForecastService {
         const table = point.entry.ranges[point.level];
         bucket.model.push({ actual, predicted: point.value });
         bucket.naive.push({ actual, predicted: measured[i] });
-        const half80 = halfWidthFromTable(table, point.work, state[0.8].current);
-        if (half80 !== null) { bucket.scored += 1; if (Math.abs(actual - point.value) <= half80) bucket.hits += 1; }
-        if (track[point.h * 10] && at >= nowIndex - 3 * 144) {
-          track[point.h * 10].push({ t: new Date(ds.t[at]).toISOString(), predicted: round(point.value, 2), low: half80 === null ? null : round(point.value - half80, 2), high: half80 === null ? null : round(point.value + half80, 2), actual: round(actual, 2) });
-        }
-        // Updating in origin order approximates the live order closely enough for a slow-moving level.
+        if (!pending.has(at)) pending.set(at, []);
         for (const band of BANDS) {
           const half = halfWidthFromTable(table, point.work, state[band].current);
-          if (half !== null) state[band].update(Math.abs(actual - point.value) <= half);
+          const interval = boundedRange(point.value, half, TARGETS[target]);
+          const hit = interval && actual >= interval[0] && actual <= interval[1];
+          if (interval) pending.get(at).push({ level: state[band], hit });
+          if (band !== 0.8) continue;
+          if (interval) { bucket.scored += 1; if (hit) bucket.hits += 1; }
+          if (track[point.h * 10] && at >= nowIndex - 3 * 144) {
+            track[point.h * 10].push({ t: new Date(ds.t[at]).toISOString(), predicted: round(point.value, 2),
+              low: round(interval?.[0], 2), high: round(interval?.[1], 2), actual: round(actual, 2),
+              ...(grade === "good" ? {} : { grade }) });
+          }
         }
       }
     }
+    settleThrough(nowIndex);
     const summary = entries.map((entry) => {
       const bucket = pairs[entry.h];
       const model = pointScores(bucket.model);
@@ -206,21 +242,12 @@ export class ForecastService {
   }
 }
 
-function isWorkTime(tMs) {
-  const local = new Date(tMs - 1 + 8 * 3600000);
-  const day = local.getUTCDay();
-  const hour = local.getUTCHours() + local.getUTCMinutes() / 60;
-  return day >= 1 && day <= 5 && hour >= 8.5 && hour < 19;
-}
-
 // The typical-day curve for the next 24 hours (every 30 minutes), drawn as a faint reference.
 function typicalCurve(table, nowMs) {
   const points = [];
   for (let t = Math.ceil(nowMs / (3 * SLOT_MS)) * 3 * SLOT_MS; t <= nowMs + 24 * 3600000; t += 3 * SLOT_MS) {
-    const local = new Date(t - 1 + 8 * 3600000);
-    const day = local.getUTCDay();
-    const slot = local.getUTCHours() * 6 + Math.floor(local.getUTCMinutes() / 10);
-    points.push({ t: new Date(t).toISOString(), v: Math.round(table[day === 0 || day === 6 ? 1 : 0][slot] * 100) / 100 });
+    const { type, slot } = dayType(t);
+    points.push({ t: new Date(t).toISOString(), v: Math.round(table[type][slot] * 100) / 100 });
   }
   return points;
 }

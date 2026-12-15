@@ -87,6 +87,10 @@ function act(action) {
   if (kind === "rate") { if (["10","25","50"].includes(arg)) ratio = Number(arg); refresh(); return; }
   if (kind === "cases") { showWorkOrders(); return; }
   if (kind === "diagnose") { diagnose(arg); return; }
+  if (kind === "evidence" && arg==="AM308-01") {
+    void import("./open-evidence.js").then(m=>m.openEvidence(arg,"pm25"));
+    return;
+  }
   if (kind === "weekly") { void module.weekly(); return; }
   if (kind === "sensor" && !deviceById(arg)) return;
   if (document.body.hasAttribute("data-mobile") && !(kind==="view" && arg==="ai")) {

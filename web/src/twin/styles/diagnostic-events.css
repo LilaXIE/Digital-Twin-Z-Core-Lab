@@ -1,0 +1,56 @@
+.tw-diag .dg-event {
+  container:eventlog / inline-size;
+  min-width:0;display:grid;gap:.57rem;grid-template-columns:minmax(0,1fr);
+  padding:.86rem .92rem;margin-block:.5rem .85rem;border-radius:1.15rem;
+  background:color-mix(in srgb,var(--glass-thin-bg) 70%,transparent);
+  box-shadow:var(--card-inset-rim);font-variant-numeric:tabular-nums
+}
+.tw-diag .dg-event button {border:0;appearance:none;font-family:inherit;cursor:pointer}
+.tw-diag .dg-event button:disabled {opacity:.55;cursor:default}
+.tw-diag .dg-event button:focus-visible {outline:2px solid currentColor;outline-offset:1px}
+.tw-diag .dg-event header,.tw-diag .dg-event-meta,.tw-diag .dg-event-coverage {
+  display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .65rem;justify-content:space-between
+}
+.tw-diag .dg-event header h3,.tw-diag .dg-event p {margin:0}
+.tw-diag .dg-event :is(p,summary,small),.tw-diag .dg-event-meta span,.tw-diag .dg-event-coverage {color:var(--text-2);font-size:.79rem;line-height:1.55;overflow-wrap:anywhere}
+.tw-diag .dg-event-types {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.16rem;padding:.22rem;border-radius:.86rem;background:var(--control-well)}
+.tw-diag .dg-event-types button {
+  display:flex;align-items:center;justify-content:center;gap:.3rem;flex-wrap:wrap;min-width:0;min-height:2.3rem;
+  border-radius:.67rem;padding:.24rem .14rem;background:none;color:var(--text-2);font-size:.81rem;font-weight:520;text-align:center;line-height:1.26
+}
+.tw-diag .dg-event-types button span {overflow-wrap:anywhere;text-wrap:balance}
+.tw-diag .dg-event-types button[aria-pressed=true] {background:var(--control-selected);box-shadow:var(--control-rim),var(--control-shadow);color:var(--text);font-weight:610}
+.tw-diag .dg-event-meta {font-size:.86rem;justify-content:flex-start}
+.tw-diag .dg-event-meta nav {margin-inline-start:auto;display:flex;gap:.26rem}
+.tw-diag .dg-event-meta nav button {display:grid;place-items:center;min-height:2.15rem;min-width:2.15rem;border-radius:50%;color:var(--text);background:var(--control-face);box-shadow:var(--control-rim);padding:.25rem}
+.tw-diag .dg-event-points {display:grid;gap:.19rem}
+.tw-diag .dg-event-points button {
+  position:relative;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.24fr) minmax(0,1.1fr);
+  gap:.14rem .3rem;text-align:start;align-items:center;white-space:normal;padding:.52rem .38rem .52rem 1.15rem;
+  color:var(--text);background:none;border-radius:.73rem;min-width:0;font-size:.8rem;line-height:1.4
+}
+.tw-diag .dg-event-points button::before {content:"";position:absolute;inset-inline-start:.42rem;inset-block:0;border-inline-start:1px solid var(--line-strong)}
+.tw-diag .dg-event-points button:first-child::before {inset-block-start:50%}
+.tw-diag .dg-event-points button:last-child::before {inset-block-end:50%}
+.tw-diag .dg-event-points button::after {content:"";position:absolute;inset-inline-start:.24rem;top:calc(50% - .21rem);width:.44rem;height:.44rem;border-radius:50%;background:var(--text-2)}
+.tw-diag .dg-event-points button:hover {background:var(--control-well)}
+.tw-diag .dg-event-points button[aria-current] {background:var(--control-selected);box-shadow:var(--control-rim)}
+.tw-diag .dg-event-points button[aria-current]::after {background:var(--text);box-shadow:0 0 0 .2rem var(--control-well)}
+.tw-diag .dg-event-points button > * {min-width:0;overflow-wrap:anywhere}
+.tw-diag .dg-event-points time {color:var(--text-2);font-size:.79rem}
+.tw-diag .dg-event-points b {text-align:end;font-weight:580}
+.tw-diag .dg-event-points small {grid-column:1/-1}
+.tw-diag .dg-event-coverage {padding-block-start:.58rem;border-block-start:1px solid var(--line)}
+.tw-diag .dg-event-coverage strong,.tw-diag .dg-event-coverage b {color:var(--text);font-weight:560}
+.tw-diag .dg-event details p {margin-top:.48rem}
+.tw-diag .dg-event summary {padding-block:.25rem}
+.tw-diag .dg-evidence {display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-top:.54rem}
+.tw-diag .dg-evidence button {white-space:normal;text-align:start;line-height:1.34;font-size:.8rem}
+.tw-diag .dg-evidence small {flex:1 1 9rem;overflow-wrap:anywhere;line-height:1.45}
+@container eventlog (max-width:20rem) {
+  .tw-diag .dg-event-types button {flex-direction:column;gap:.08rem}
+  .tw-diag .dg-event-points button {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .tw-diag .dg-event-points button time {grid-row:2;grid-column:1/-1}
+  .tw-diag .dg-event-points b {grid-row:1;grid-column:2}
+  .tw-diag .dg-event-coverage strong {flex-basis:100%}
+}

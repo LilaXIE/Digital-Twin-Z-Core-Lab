@@ -10,7 +10,7 @@ import { MODELS } from "../web/src/twin/scene/model-loader.js";
 import { extractModel } from "../web/src/twin/scene/model-geometry.js";
 import { buildDigitalGeometry } from "../web/src/twin/scene/digital-layer.js";
 import { camera } from "../web/src/twin/scene/viewer.js";
-import { unpackBim } from "../web/src/twin/scene/model-binary.js";
+import { unpackBim, unpackOverlay } from "../web/src/twin/scene/model-binary.js";
 import { registry } from "../web/src/twin/data/devices.js";
 import assert from "node:assert/strict";
 
@@ -110,17 +110,33 @@ for (const [id, records] of Object.entries(models)) {
     meshes: meshes.map(mesh => ({ ...mesh, geometry: geometry(mesh.geometry) })),
   }));
 }
-const packedDigital = { lines: geometry(digital.lines), ghostMesh: geometry(digital.ghostMesh) };
-const header = Buffer.from(JSON.stringify({ version: 2, sources, models: packedModels, digital: packedDigital, bytes: length }));
-const prefix = Buffer.alloc(8);
-prefix.write("ZB20");
-prefix.writeUInt32LE(header.length, 4);
-const payload = Buffer.concat([prefix, header, Buffer.alloc((4 - header.length % 4) % 4), ...blocks]);
-const packed = gzipSync(payload, { level: 9 });
-console.info(payload.length, "raw bytes,", packed.length, "gzip bytes");
+// Separate address spaces. An overlay cannot borrow an array from the
+// main buffer, even when two spans happen to have the same contents.
+const modelBytes = length;
+const modelBlocks = blocks.splice(0);
+shared.clear();
+length = 0;
+const packedDigital = { lines: geometry(digital.lines), ghostMesh: digital.ghostMesh ? geometry(digital.ghostMesh) : null };
+const key = checksum(Buffer.concat([Buffer.from(JSON.stringify({ sources, packedDigital })), ...blocks]));
+function encode(name, magic, manifest, buffers) {
+  const header = Buffer.from(JSON.stringify(manifest));
+  const prefix = Buffer.alloc(8);
+  prefix.write(magic);
+  prefix.writeUInt32LE(header.length, 4);
+  const payload = Buffer.concat([prefix, header, Buffer.alloc((4 - header.length % 4) % 4), ...buffers]);
+  const packed = gzipSync(payload, { level: 9 });
+  console.info(name, payload.length, "raw bytes,", packed.length, "gzip bytes");
+  return { name, packed, payload };
+}
+const main = encode("zb202.bim", "ZB20", {
+  version: 3, sources, models: packedModels, digital: { key }, bytes: modelBytes,
+}, modelBlocks);
+const overlay = encode("zb202.zbd", "ZBD1", { version: 1, key, digital: packedDigital, bytes: length }, blocks);
+const decode = ({ packed }) => new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 console.time("Decode precomputed geometry");
-const actual = unpackBim(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+const actual = unpackBim(await decode(main));
 console.timeEnd("Decode precomputed geometry");
+const actualDigital = unpackOverlay(await decode(overlay), actual.digital.key);
 function verifyGeometry(original, copy) {
   assert.deepEqual(copy.index?.array, original.index?.array);
   for (const [key, attribute] of Object.entries(original.attributes)) {
@@ -143,15 +159,17 @@ for (const [id, records] of Object.entries(models)) {
     });
   }
 }
-verifyGeometry(digital.lines, actual.digital.lines);
-verifyGeometry(digital.ghostMesh, actual.digital.ghostMesh);
+verifyGeometry(digital.lines, actualDigital.lines);
+if (digital.ghostMesh) verifyGeometry(digital.ghostMesh, actualDigital.ghostMesh);
 const byGuid = new Set(actual.models.sensor.map(item => item.guid));
 const sensors = registry.devices.filter(device => device.sensorGuid);
 for (const device of sensors) assert.ok(byGuid.has(device.sensorGuid), `Missing IFC binding for ${device.id}`);
 console.info(`Matched all ${sensors.length} sensor bindings and verified all geometry buffers.`);
-const output = new URL("models/fragments/zb202.bim", root);
-if (process.argv.includes("--check")) {
-  assert.ok(gunzipSync(await readFile(output)).equals(payload), "Stale BIM package. Run node scripts/compile-bim.mjs");
-} else {
-  await writeFile(output, packed);
+for (const { name, payload, packed } of [overlay, main]) {
+  const output = new URL("models/fragments/" + name, root);
+  if (process.argv.includes("--check")) {
+    assert.ok(gunzipSync(await readFile(output)).equals(payload), "Stale " + name + ". Run node scripts/compile-bim.mjs");
+  } else {
+    await writeFile(output, packed);
+  }
 }

@@ -1,0 +1,101 @@
+/* The sheet already has a glass surface. Use a single inset, lightweight
+   separators and native disclosures. Tables never force the sheet wider. */
+#sheet-body .tw-evidence {
+  margin:.7rem 0 0; border-radius:1rem; padding:0 .8rem;
+  background:var(--control-well); color:var(--text);
+  font-size:.84rem; line-height:1.45; font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere; container-type:inline-size;
+}
+.tw-evidence :is(summary, header) {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:.25rem .5rem; padding:.48rem 0;
+}
+.tw-evidence summary {
+  min-height:2.65rem; cursor:pointer; list-style:none;
+  color:var(--text); line-height:1.28;
+}
+.tw-evidence summary::-webkit-details-marker { display:none }
+.tw-evidence summary::after {
+  content:""; width:.38rem; height:.38rem; flex:none;
+  border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
+  transform:rotate(-45deg); margin-right:.16rem; color:var(--text-2);
+}
+.tw-evidence[open] > summary::after,
+.tw-evidence details[open] > summary::after { transform:rotate(45deg) translate(-1px,-1px) }
+.tw-evidence summary span {min-width:0;margin-inline-end:auto}
+.tw-evidence summary b {text-align:end;min-width:0;font-weight:520}
+.tw-evidence > summary span {font-weight:600;display:flex;align-items:center;gap:.4rem}
+.tw-evidence > summary i {font-size:1.05rem}
+.tw-evidence > summary b {color:var(--text-2)}
+.tw-evidence button {appearance:none;border:0;font-family:inherit;cursor:pointer}
+.tw-evidence button:disabled {opacity:.48;cursor:default}
+.tw-evidence :is(summary,button):focus-visible {
+  outline:2px solid var(--text);outline-offset:2px;border-radius:.65rem;
+}
+.tw-evidence section {padding:.64rem 0;border-top:1px solid var(--line)}
+.tw-evidence header {flex-wrap:wrap;padding:0 0 .25rem}
+.tw-evidence header b {font-weight:600}
+.tw-evidence header span {color:var(--text-2);font-size:.78rem;white-space:normal}
+.tw-evidence details {border-top:1px solid var(--line);margin-top:.28rem}
+.tw-evidence details + details {margin-top:0}
+.tw-evidence details[open] {padding-bottom:.46rem}
+.tw-evidence details:last-child:not([open]) {margin-bottom:-.4rem}
+.tw-evidence dl {display:grid;gap:.28rem;margin:0;padding:.15rem 0;font-size:.825rem}
+.tw-evidence dl > div {display:flex;align-items:baseline;justify-content:space-between;gap:.15rem .8rem;flex-wrap:wrap}
+.tw-evidence dt {color:var(--text-2)}
+.tw-evidence dd {margin:0 0 0 auto;color:var(--text);text-align:end}
+.tw-evidence :is(dd,td,th,header span) {user-select:text;-webkit-user-select:text}
+.tw-evidence p {color:var(--text-2);font-size:.8rem;line-height:1.5;margin:.3rem 0}
+.tw-evidence .ev-step {margin:0 0 .62rem;color:var(--text)}
+.tw-evidence table {
+  table-layout:fixed; width:100%; border-collapse:collapse;
+  color:var(--text); font-size:.79rem;
+}
+.tw-evidence :is(th,td) {padding:.3rem .15rem;text-align:end}
+.tw-evidence th {font-weight:530}
+.tw-evidence tbody th {font-weight:400;color:var(--text-2)}
+.tw-evidence th:first-child {width:43%;text-align:start}
+.tw-evidence tbody tr {border-top:1px solid var(--line)}
+.tw-evidence footer {display:flex;align-items:center;gap:.44rem;margin-top:.5rem;flex-wrap:wrap}
+#sheet-body [data-evidence-action] {
+  min-height:2.2rem;min-width:2.2rem;padding:.45rem;
+  border-radius:1.2rem;display:inline-flex;align-items:center;justify-content:center;
+  gap:.25rem;color:var(--text);background:var(--control-face);
+  box-shadow:var(--control-rim);font-size:.81rem;font-weight:520;
+}
+#sheet-body [data-evidence-action]:not(:disabled):is(:hover,:active) {background:var(--control-selected)}
+#sheet-body [data-evidence-action]:disabled {opacity:.5}
+#sheet-body [data-evidence-action="csv"] {padding-inline:.72rem;margin-right:auto}
+.tw-evidence output {font-size:.78rem}
+#sheet-body [data-evidence-action="locate"] {
+  border-radius:.52rem;min-height:1.72rem;max-width:100%;padding:.14rem .36rem;
+  font-size:inherit;font-weight:inherit;line-height:inherit;overflow-wrap:anywhere;
+  box-shadow:none;gap:.18rem;
+}
+#sheet-body [data-evidence-action="locate"] i {font-size:.72rem;color:var(--text-2)}
+.tw-evidence tr[aria-current] {background:var(--control-selected);outline:1px solid var(--text-2)}
+.tw-evidence tr[aria-current] th {font-weight:600;color:var(--text)}
+@container (max-width:16.5rem) {
+  .tw-evidence > summary i {display:none}
+  .tw-evidence summary {font-size:.82rem;column-gap:.34rem}
+  .tw-evidence :is(th,td) {font-size:.77rem}
+  .tw-evidence footer {gap:.32rem}
+}
+@media (pointer:coarse) {
+  #sheet-body [data-evidence-action] {min-height:2.6rem;min-width:2.6rem}
+  #sheet-body [data-evidence-action="locate"] {min-height:2rem}
+  .tw-evidence summary {min-height:2.8rem}
+}
+
+/* A stream of packets should not repeatedly animate the inspector. */
+body.tw #sensor-sheet .tw-panel-body > .tw-section {animation:none}
+body.tw #sensor-sheet .tw-metric > span {min-width:0;overflow-wrap:anywhere}
+body.tw #sensor-sheet .tw-metric strong {
+  display:flex;align-items:baseline;gap:.15rem;flex-wrap:wrap;
+  overflow:visible;white-space:normal;overflow-wrap:anywhere;
+}
+body.tw #sensor-sheet .tw-metric strong :is(.tw-num,.tw-unit) {
+  white-space:normal;overflow-wrap:anywhere;min-width:0;
+}
+body.tw #sensor-sheet .tw-history-head {flex-wrap:wrap}
+body.tw #sensor-sheet .tw-history-head select {min-width:0}

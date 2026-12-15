@@ -1,6 +1,7 @@
 // Camera positions for each theme, the "back to default view" check, and the standby sway.
 import * as THREE from "three";
 import { camera, getControls, flyTo, onCameraStep, viewInset, startAnimation, stopAnimation } from "./viewer.js";
+import { readingFrame, sensorFrame } from "./room-framing.js";
 
 let presets = {};
 let room = null;
@@ -15,8 +16,9 @@ export function chooseHomeView(next) { homeView = next; }
 export function activeHomeView() { return homeView; }
 
 // The door is on the south wall (+Z). Positions are derived from the model so they follow model changes.
-export function initPresets({ box, floorY, tableCenter }) {
-  room = { box, floorY, center: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()) };
+export function initPresets({ box, floorY, tableCenter, slab, air, sockets }) {
+  room = { box, floorY, slab, air, sockets, table: tableCenter,
+    center: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()) };
   const c = room.center;
   const s = room.size;
   // Camera coordinates use the same world transform as the IFC sensors.
@@ -28,15 +30,9 @@ export function initPresets({ box, floorY, tableCenter }) {
     // Look along the table from the door end, beneath the service deck.
     interior: { target: table.clone().add(new THREE.Vector3(.11, 0, .38)).setY(floorY + 1.25), position: new THREE.Vector3(table.x - 1.12, floorY + 2.16, room.box.max.z + 3.28) },
     services: { target: new THREE.Vector3(c.x, floorY + s.y * .6, c.z), position: new THREE.Vector3(c.x - s.x * 1.1, floorY + s.y * 1.88, c.z + s.z * 1.04) },
-    // From the door (south), below the 4 m grating, looking down across the meeting table.
-    environment: { target: table.clone().setY(table.y - 0.2), position: new THREE.Vector3(table.x - 0.9, floorY + 3.1, room.box.max.z + 4.4) },
-    // From the door side, below the 4 m grating and west of the ladder, looking along the west wall:
-    // all sockets and the lines to the total meter are in view (the old east view looked through the ladder).
-    energy: { target: new THREE.Vector3(room.box.min.x + 0.8, floorY + 0.4, c.z - 0.2), position: new THREE.Vector3(c.x + 1.5, floorY + 3.3, room.box.max.z + 5.0) },
     // High, steep view to show the ducts and terminals.
     devices: { target: new THREE.Vector3(c.x, floorY + 2.2, c.z), position: new THREE.Vector3(c.x - s.x * 0.45, floorY + s.y * 2.05, c.z + s.z * 0.55) },
   };
-  presets.diagnostics = presets.environment;
   const controls = getControls();
   controls.minDistance = 1.2;
   controls.maxDistance = s.length() * (innerWidth < 760 ? 4 : 2.6);
@@ -64,9 +60,16 @@ export function frameInterior(base, aspect, scale = 1) {
 // occupied zone central, with only enough setback for labels or a sheet.
 // Orbiting and manual zoom always override automatic reframing.
 export function presetFor(view) {
-  const selected = view === "home" ? homeView : view === "ai" ? "interior" : view==="diagnostics" && diagnosticPlugs ? "energy" : view;
+  const selected = view === "home" ? homeView : view === "ai" ? "interior" :
+    view === "diagnostics" ? (diagnosticPlugs ? "energy" : "environment") : view;
+  const inset = viewInset();
+  if (selected === "environment" || selected === "energy") {
+    return readingFrame(room, {
+      width: innerWidth, height: innerHeight, fov: camera.fov, ...inset,
+    }, selected === "energy");
+  }
   const base = presets[selected] || presets.home;
-  const { right, bottom } = viewInset();
+  const { right, bottom } = inset;
   const w = Math.max(innerWidth * .28, innerWidth - right);
   const h = Math.max(innerHeight * .22, innerHeight - bottom);
   const aspect = w / h;
@@ -90,8 +93,7 @@ export function presetFor(view) {
     }
     return { target, position:target.clone().addScaledVector(dir, Math.min(d * innerHeight / h, size.length() * 3.8)) };
   }
-  const scale = Math.min(3.45, innerHeight / h * Math.max(.95, 1.16 / aspect));
-  return { target: base.target, position: base.target.clone().addScaledVector(eye, scale) };
+  return base;
 }
 
 // A navigation target outside the only surveyed room has no data to show.
@@ -113,8 +115,8 @@ export function constrainRoom(box, floorY, position, target, maxDistance) {
 
 let previousBounds;
 export function navigationBounds(view) {
-  const {right,bottom}=viewInset();
-  const key=[view,homeView,diagnosticPlugs,innerWidth,innerHeight,right,bottom].join("/");
+  const {right,bottom,surfaceBottom}=viewInset();
+  const key=[view,homeView,diagnosticPlugs,innerWidth,innerHeight,right,bottom,surfaceBottom].join("/");
   if (previousBounds?.key !== key) {
     const {position,target}=presetFor(view);
     const interior=view==="ai" || (view==="home" && homeView==="interior");
@@ -145,7 +147,12 @@ export function offPreset(view) {
   return camera.position.distanceTo(preset.position) > 0.6 || getControls().target.distanceTo(preset.target) > 0.4;
 }
 
-// Focus on one object: keep the current viewing direction, move in to a comfortable distance.
+export function focusSensor(box, seat) {
+  const { position, target } = sensorFrame(room, box.getCenter(new THREE.Vector3()), seat);
+  return flyTo(position, target, 620);
+}
+
+// For freely selectable IFC components keep the current viewing direction.
 export function focusBox(box, duration = 1000) {
   const center = box.getCenter(new THREE.Vector3());
   const radius = Math.max(box.getSize(new THREE.Vector3()).length() * 0.5, 0.35);

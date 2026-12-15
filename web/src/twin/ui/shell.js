@@ -1,5 +1,5 @@
 import { visibleViews } from "../data/workspaces.js";
-import { homeProjection } from "./ventilation-methods.js";
+import { homeProjection } from "./policy-store.js";
 // The home layer (section 4): identity, up to four status capsules, the one-line status,
 // mode badges, the alarm capsule, the language switch, tools and the tab bar.
 import { t, ago, clockTime, formatNumber, getLang, pick } from "../i18n.js";
@@ -144,9 +144,9 @@ function renderSentence() {
   if (rec && valid && !stale) {
     const row = homeProjection();
     if (rec.ahu?.running === false) parts.push(t("lineAhuOff"));
-    else if (row) parts.push(t("lineAi", { lps: formatNumber(row.first, 1) }));
+    else if (row && !row.holds?.length) parts.push(pick({zh:"新风试算", "zh-Hant":"新風試算", en:"Simulated airflow"})+" "+formatNumber(row.first, 1)+" L/s");
     const kwh = rec.energy?.savedTodayKwhElectric;
-    if (kwh >= 0.01) parts.push(t("lineSaved", { kwh: formatNumber(kwh, kwh < 1 ? 2 : 1), kg: formatNumber(kwh * SITE.carbonKgPerKwh, kwh * SITE.carbonKgPerKwh < 1 ? 2 : 1) }));
+    if (row && !row.holds?.length && kwh >= 0.01) parts.push(t("lineSaved", { kwh: formatNumber(kwh, kwh < 1 ? 2 : 1), kg: formatNumber(kwh * SITE.carbonKgPerKwh, kwh * SITE.carbonKgPerKwh < 1 ? 2 : 1) }));
   }
   const text = parts.join(" · ");
   if (element.textContent !== text) element.textContent = text;

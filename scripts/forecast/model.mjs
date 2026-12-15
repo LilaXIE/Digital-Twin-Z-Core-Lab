@@ -9,32 +9,18 @@
 //   L2 damped anomaly   profile + the current deviation from it, shrinking with lead time
 //   L3 ridge            linear regression on the whole input window, one model per lead time
 //   L4 ridge + trees    L3 plus boosted regression trees fitted to what L3 leaves unexplained
-import { hkClock, median } from "./dataset.mjs";
+import { median } from "./dataset.mjs";
+import { SLOT_MS, TARGETS, dayType, isWork } from "./grid.mjs";
+export { HOLIDAYS, SLOT_MS, TARGETS, dayType } from "./grid.mjs";
 
-export const SLOT_MS = 10 * 60000;
 export const HORIZONS = [1, 2, 3, 6, 9, 12, 18, 24, 36, 48, 72, 108, 144]; // slots: 10 min … 24 h
 export const LEVELS = ["persistence", "profile", "damped", "ridge", "boosted"];
 export const WINDOW_SLOTS = 36; // 6-hour input window
 const WINSOR = 0.05; // share of training targets capped at each end (robust fit)
 
-export const TARGETS = {
-  co2: { unit: "ppm", digits: 0, min: 380, max: 5000 },
-  temperature: { unit: "°C", digits: 1, min: 5, max: 45 },
-  humidity: { unit: "%", digits: 0, min: 5, max: 100 },
-  pm25: { unit: "µg/m³", digits: 0, min: 0, max: 500 },
-  tvoc: { unit: "", digits: 1, min: 0, max: 500 },
-};
 const CONTEXT = ["co2", "temperature", "humidity", "noise", "power", "light"];
 
-// Hong Kong general holidays in the data period; the room then follows the weekend pattern.
-export const HOLIDAYS = new Set(["2026-09-26", "2026-10-01", "2026-10-19", "2026-12-25", "2026-12-26", "2027-01-01"]);
-
 const finite = Number.isFinite;
-
-export function dayType(tMs) {
-  const clock = hkClock(tMs - 1); // a slot is labelled by its end, so 00:00 belongs to the day before
-  return { type: clock.weekend || HOLIDAYS.has(clock.dateKey) ? 1 : 0, slot: clock.slot, hour: clock.hour };
-}
 
 // Typical value for each (weekday | weekend, 10-minute slot): the median of the last `weeks` weeks
 // before index `end`, smoothed over ±20 minutes. Slots without data fall back to the overall median.
@@ -86,8 +72,6 @@ export const FEATURE_NAMES = [
   // in summer would extrapolate in winter.
   "out.tempChange", "out.tempVsDay", "out.moistChange", "out.moistVsDay", "out.solarNow", "out.solarTarget", "out.pm25Change", "out.pm25VsDay",
 ];
-
-const isWork = (clock) => clock.type === 0 && clock.hour >= 8.5 && clock.hour < 19;
 
 // Shared state for building rows: profiles of every series (from data before `end` only) and
 // samplers for the outdoor series.

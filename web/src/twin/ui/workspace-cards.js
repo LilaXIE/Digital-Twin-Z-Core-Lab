@@ -7,7 +7,8 @@ import { SITE } from "../config/site.js";
 import { PLUG_IDS, latestPlugDemand, afterHoursPlugEnergy, todayPlugEnergy } from "../data/plug-energy.js";
 import { healthSummary, isSuspect, alarms, roomMetric, metricStatus, occupancyInfo, recommendationState, socketInfo, silenceLimitMs, todaySummary, lastReadingAt } from "../data/derived.js";
 import { caseSummary } from "../../review/cases.js";
-import { homeProjection } from "./ventilation-methods.js";
+import { statusLine } from "./policy-lab.js";
+import { homeProjection } from "./policy-store.js";
 import { feedbackHtml } from "./today.js";
 import { escapeHtml as esc, icon, toast } from "./dom.js";
 import { printWeeklyReport } from "./export.js";
@@ -37,7 +38,8 @@ const pmAlert = () => {
   return value != null && metricStatus("pm25",value)?.level==="poor";
 };
 const pmCheck = ()=>row("AM308-01 · PM2.5",fmt(reading("pm25"),0," µg/m³"),"diagnose:pm25",pmAlert());
-const checkNote = ()=>note(L("单点偏高，先复核单位和设备，再用独立仪器比对。","單點偏高，先覆核單位和設備，再用獨立儀器比對。","One high reading source. Check units and device, then compare with an independent meter."));
+const checkNote = ()=>settings.demo ? note(L("演示读数","示範讀數","Demo data")) :
+  row(L("单点偏高，核查测点","單點偏高，核查測點","High reading · Inspect"),"AM308-01","evidence:AM308-01");
 const risk = () => (pmAlert()?pmCheck()+checkNote():"");
 
 export async function weekly() {
@@ -142,7 +144,7 @@ function occupant() {
       actions(button(t("tabEnvironment"),"view:environment","ph-thermometer-simple"),button("CO₂ · "+fmt(reading("co2"),0," ppm"),"diagnose:co2","ph-chart-line")),
     side:head(L("接下来一小时","接下來一小時","Next hour"))+
       (project?figure(L("预计 CO₂ 峰值","預計 CO₂ 峰值","Projected CO₂ peak"),fmt(project.peak)," ppm")+
-       note(L("基于新风建议的模型情景，不代表颗粒物水平。","基於新風建議的模型情景，不代表顆粒物水平。","Ventilation model scenario. Does not predict particles.")):
+       note(project.holds?.length?statusLine(project):L("新风模型试算，未预测颗粒物变化。","新風模型試算，未預測顆粒物變化。","Ventilation scenario. Particle changes are unknown.")):
        note(valid&&!stale&&rec?.ahu?.running===false?t("ahuOffTitle"):t("aiWaiting")))+
        actions(button(L("查看新风依据","查看新風依據","Ventilation details"),"view:ai","ph-wind"))+
        feedbackHtml()

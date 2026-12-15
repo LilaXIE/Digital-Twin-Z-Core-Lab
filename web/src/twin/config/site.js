@@ -7,6 +7,9 @@ export const SITE = Object.freeze({
   latitude: 22.304,
   longitude: 114.18,
   timeZone: "Asia/Hong_Kong",
+  // ZB202 AHU-LG1-10, documented in docs/strategy/ai-recommendation-strategy.md.
+  // No measured OA flow or proof of valve position. This selects a shadow model.
+  ventilationSystem: "mixed",
   // The door faces south, so IFC +Y is true north. Change here if the model is re-oriented.
   trueNorthDeg: 0,
   // Working hours for the room-state sentence (Hong Kong time).

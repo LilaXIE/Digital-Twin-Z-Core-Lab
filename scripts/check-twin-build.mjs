@@ -2,6 +2,7 @@
 // explicit hints and transitive static imports. Browser timing tests separately
 // cover runtime fetches, e.g. telemetry, user-selected panels and late finishes.
 import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { parseSync } from "vite";
@@ -12,14 +13,15 @@ const html = readFileSync(page, "utf8");
 const problems = new Set();
 const check = (condition, message) => { if (!condition) problems.add(message); };
 const kib = bytes => (bytes / 1024).toFixed(1);
+const packages = new Map();
 
 // Catch common packaging mistakes without printing sensitive file contents.
 for (const name of readdirSync(dist, {recursive: true})) {
   check(!/(^|[\\/])(?:\.env(?:\..*)?|scripts[\\/])|\.(?:map|ps1|cmd|rvt|fbx)$/i.test(name),
     `Unexpected private source file or sourcemap in dist: ${name}`);
-  if (!/\.(?:html|css|m?js|json|md|bim)$/i.test(name)) continue;
+  if (!/\.(?:html|css|m?js|json|md|bim|zbd)$/i.test(name)) continue;
   const file = new URL(name, dist);
-  const source = name.endsWith(".bim") ? bimHeader(file) : readFileSync(file, "utf8");
+  const source = /\.(?:bim|zbd)$/i.test(name) ? bimHeader(file) : readFileSync(file, "utf8");
   check(!/(?:[a-z]:[\\/]+Users[\\/]|\/(?:Users|home)\/[\w.-]+\/|file:\/\/\/)/i.test(source),
     `Local filesystem path in ${name}`);
   check(!/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|sourceMappingURL=data:/i.test(source),
@@ -31,10 +33,36 @@ function bimHeader(file) {
   const data = gunzipSync(readFileSync(file));
   const length = data.readUInt32LE(4);
   const header = data.toString("utf8", 8, 8 + length);
-  const {bytes, models} = JSON.parse(header);
-  check(data.readUInt32BE() === 0x5a423230 && ((length + 11) & ~3) + bytes === data.length &&
-    ["archi", "mep", "sensor"].every(id => models[id]?.length), "Invalid or incomplete BIM package");
+  const manifest = JSON.parse(header);
+  const start = (length + 11) & ~3;
+  check(start + manifest.bytes === data.length, "Invalid BIM package length");
+  const overlay = file.pathname.endsWith(".zbd");
+  if (overlay) {
+    check(data.readUInt32BE() === 0x5a424431 && manifest.version === 1 && manifest.digital?.lines,
+      "Invalid digital overlay package");
+  } else {
+    check(data.readUInt32BE() === 0x5a423230 && manifest.version === 3 && !manifest.digital?.lines &&
+      ["archi", "mep", "sensor"].every(id => manifest.models?.[id]?.length), "Invalid or incomplete BIM package");
+  }
+  packages.set(file.href, { manifest, binary: data.subarray(start) });
   return header;
+}
+
+const packageAt = ext => packages.get(new URL("models/fragments/zb202." + ext, dist).href);
+const primary = packageAt("bim"), overlay = packageAt("zbd");
+check(primary && overlay, "Missing main BIM or deferred digital overlay");
+if (primary && overlay) {
+  const digest = createHash("sha256")
+    .update(JSON.stringify({ sources: primary.manifest.sources, packedDigital: overlay.manifest.digital }))
+    .update(overlay.binary).digest("hex");
+  check(primary.manifest.digital?.key === digest && overlay.manifest.key === digest,
+    "BIM and digital overlay are not from the same build");
+  // A paired but stale set would still disagree with the offline fallback.
+  for (const [id, name] of [["archi", "Lab-archi.frag"], ["mep", "Lab-mep.frag"], ["sensor", "Sensor.frag"]]) {
+    const source = readFileSync(new URL("models/fragments/" + name, dist));
+    check(primary.manifest.sources?.[id] === createHash("sha256").update(source).digest("hex"),
+      "Stale BIM source " + name + ". Run node scripts/compile-bim.mjs");
+  }
 }
 
 // Only the trusted HTML bootstrap runs here, without starting the application.
@@ -102,7 +130,7 @@ function budget(label, width, search, include3D, maxRequests, maxKiB) {
   const hints = links.map(link => link.href);
   const has = pattern => files.some(file => pattern.test(file.name));
   for (const file of files) {
-    check(!/(?:^|\/)(?:diagnostic|report|weekly-report|ai-page|cases|findings|dist-|worker-|fragments-)|\.(?:frag|zbl|wasm|jpg)\b/i.test(file.name),
+    check(!/(?:^|\/)(?:diagnostic|report|weekly-report|ai-page|cases|findings|dist-|worker-|fragments-)|\.(?:frag|zbl|zbd|wasm|jpg)\b/i.test(file.name),
       `${label}: deferred asset is now critical: ${file.name}`);
   }
   for (const pattern of [/\/twin-app-/, /\/twin-early-/, /\/twin-icons\.woff2$/, /\.css$/]) {
@@ -126,8 +154,8 @@ function budget(label, width, search, include3D, maxRequests, maxKiB) {
 }
 
 budget("Portrait phone", 390, "", false, 10, 365);
-budget("Desktop", 1440, "", true, 13, 1024);
-budget("Portrait 3D", 390, "?bim=1", true, 13, 1024);
+budget("Desktop", 1440, "", true, 13, 900);
+budget("Portrait 3D", 390, "?bim=1", true, 13, 900);
 if (problems.size) {
   console.error([...problems].join("\n"));
   process.exitCode = 1;

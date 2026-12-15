@@ -4,26 +4,13 @@ import { metrics, fmt, date, clock, stamp, findIssues } from "./findings.js";
 import { SITE } from "../twin/config/site.js";
 import { sourceAt } from "../shared/review-snapshot.js";
 import { localizeIssue } from "./issue-i18n.js";
+import { band, dayType, floors, median, normalKey, outsideBand, rules } from "./screening.js";
+import { eventTimeline } from "./event-timeline.js";
 
 const DAY = 86400000;
 export const MIN_PAIRS = 0.8;
 export const REVIEW_KEYS = ["co2","pm25","temp","rh","watts"];
-// Instrument-scale floors for exploratory screening. These are editable
-// product settings in code, not compliance criteria or calibrated tolerances.
-const floors = { co2:75, pm25:15, temp:1, rh:5, watts:25 };
-export function median(values){
-  if (!values.length) return null;
-  const sorted = values.slice().sort((a,b)=>a-b);
-  const i = Math.floor(sorted.length/2);
-  return sorted.length%2 ? sorted[i] : (sorted[i-1]+sorted[i])/2;
-}
-const dayType = ms => [0,6].includes(new Date(ms).getUTCDay()) ? "weekend" : "weekday";
-const normalKey = (key,ids) => {
-  const members=(ids||"").split("|").filter(Boolean);
-  if (key==="pm25") return ids==="AM308-01";
-  if (key==="watts") return members.length===4;
-  return members.length>=3;
-};
+export { median };
 
 // Comparable windows have the exact same contributing devices. A grid shift,
 // dropout, or change of interval must never appear as a reduction in consumption.
@@ -53,7 +40,7 @@ export function weekPairs(a, key, membership, end=a.end) {
 // A strictly forward-in-time reference. It is recalculated before adding each
 // observation. No future data, no self-inclusion, no borrowing a nearby bin.
 // The result is a screening prompt, not an automated fault classification.
-export function references(a,key,membership){
+export function references(a,key,membership,priorTimes){
   const pool=new Map(),ref=new Map(),runs=[];
   let run=null;
   const dt=a.stepMinutes*60000, floor=floors[key];
@@ -63,13 +50,14 @@ export function references(a,key,membership){
     if(!normalKey(key,ids)||!Number.isFinite(row[key])){run=null;continue;}
     const bucket=dayType(row.t)+"|"+(row.t%DAY)+"|"+ids;
     const prior=pool.get(bucket)||[];
-    if(prior.length>=4){
-      const center=median(prior);
-      const mad=median(prior.map(x=>Math.abs(x-center)));
-      const radius=Math.max(3*mad,floor);
+    if(prior.length>=rules.baselineN){
+      const {center,mad,radius}=band(prior.map(r=>r[key]),floor,rules.baselineMultiplier);
       const gap=row[key]-center;
       ref.set(row.t,{center,radius,n:prior.length,gap,mad});
-      if(Math.abs(gap)>radius){
+      if(outsideBand(row[key],center,radius)){
+        // Only collect timestamps for candidate events. Profile's reference
+        // shape and the identity of existing checklist items stay unchanged.
+        priorTimes?.set(row.t,prior.map(r=>r.t));
         const sign=Math.sign(gap);
         if(!run || run.sign!==sign || run.end!==row.t || run.ids!==ids){
           run={key,sign,start:row.t,end:row.t,ids,count:0,peak:row.t,delta:gap};
@@ -79,9 +67,9 @@ export function references(a,key,membership){
         if(Math.abs(gap)>Math.abs(run.delta)){run.delta=gap;run.peak=row.t;}
       }else run=null;
     }else run=null;
-    prior.push(row[key]); pool.set(bucket,prior);
+    prior.push(row); pool.set(bucket,prior);
   }
-  return {ref,runs:runs.filter(r=>r.count>=3),floor};
+  return {ref,runs:runs.filter(r=>r.count>=rules.confirmN),floor};
 }
 
 export function profile(a,key,p,membership) {
@@ -98,8 +86,11 @@ export function profile(a,key,p,membership) {
     grouped.set(id,block);
   }
   const days=Array.from(grouped.values(),({values,...d})=>({...d,median:median(values)}));
+  const priorTimes=new Map();
+  const reference=references(a,key,membership,priorTimes);
   return {key,days,validDays:days.filter(d=>d.count>0).length,highDays:days.filter(d=>d.above>0).length,
-    pairs:weekPairs(a,key,membership),...references(a,key,membership)};
+    pairs:weekPairs(a,key,membership),...reference,
+    timeline:eventTimeline(a,key,p,membership,reference.ref,priorTimes)};
 }
 
 // Attribute only intervals whose exact contributors also formed the room

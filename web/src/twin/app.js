@@ -104,9 +104,15 @@ function updateSceneBindings() {
     let stale = !state.online;
     let powered = false;
     if (ui.view === "diagnostics") {
-      label = markerReadout("diagnostics", device.id);
-      stale = false;
-      halo = label?.level || null;
+      // The inspector is a new live query. Do not leave a value from the
+      // hidden historical panel floating over the same sensor in that view.
+      if (ui.selection) {
+        if (ui.selection.id===device.id) label = {text:device.id,unit:""};
+      } else {
+        label = markerReadout("diagnostics", device.id);
+        stale = false;
+        halo = label?.level || null;
+      }
     } else if (ui.view === "home" && device.id === "AM308-01" && !ui.replay && !settings.demo && !stale) {
       const pm = roomMetric("pm25");
       const level = !pm.stale && pm.value != null && metricStatus("pm25", pm.value)?.level;
@@ -129,7 +135,7 @@ function updateSceneBindings() {
       powered = !stale && info.on === true;
       if (label) label = { ...label, level: powered ? "power" : null };
     }
-    const historical = ui.view === "diagnostics" || Boolean(ui.replay);
+    const historical = (ui.view === "diagnostics" && !ui.selection) || Boolean(ui.replay);
     // History changes the label and ring, never the meaning of the device core.
     // No live socket-state glow, warning strike-through or seat status in replay.
     if (ui.replay && label) {
@@ -412,5 +418,6 @@ function requestHistory(force = false) {
 
 window.addEventListener("hashchange", applyRoute);
 
-void boot();
+// launch.js waits for asynchronous initialization as well as module evaluation.
+export const startup = boot();
 export { updateSetting, queryParams };

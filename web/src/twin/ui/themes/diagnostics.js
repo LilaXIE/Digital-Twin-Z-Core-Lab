@@ -18,6 +18,9 @@ import { rangeInsights, baselineHint, openStudy, plugBreakdown } from "./diagnos
 import { chart } from "../../../review/plot.js";
 import { openTool } from "./diagnostic-tools.js";
 import { chooseReading, visibleEvidence, metricKey, screenFor, adjacentChange, sensorComparison, readingText } from "../../../review/diagnostic-summary.js";
+import { eventPanel, focusEvent, toggleEventDetails } from "./diagnostic-events.js";
+import { openEvidence } from "../open-evidence.js";
+import "../../styles/diagnostic-events.css";
 import { metricBrief, summaryStrip, weeklySummary } from "./diagnostic-brief.js";
 
 export const titleKey = "diagTitle";
@@ -40,6 +43,15 @@ const byKey = (key,a) => a.stats[key]?.count > 0;
 const interval = row => stamp(row.t) + (ctx.a.bridgeStepMinutes || ctx.a.sampled ? " – " + clock(row.t+ctx.a.stepMinutes*60000) : "");
 const action = (id,ico,label,small=false) => `<button type="button" class="${small?"tw-icon-button":"tw-button tw-button-small"}" data-do="${id}" aria-label="${esc(label)}" title="${esc(label)}">${glyph(ico)}${small?"":esc(label)}</button>`;
 const cache = new Map();
+let screen=null;
+export function screenReadout(){return {plugs:showingPlugs(), reading:screen};}
+function showOnDisplay(row,metric,source,status){
+  screen=source==="site"&&Number.isFinite(row?.t)?{
+    // Engine rows already encode Hong Kong wall time in UTC fields. The
+    // canvas uses true instants for both its history and live HKT clocks.
+    t:row.t-8*3600000, label:title(metric), value:Number.isFinite(row[metric])?value(metric,row[metric])+" "+unit(metric):"—", status
+  }:null;
+}
 const prefix="zb202:diagnostics:1:";
 let host, headerTools, root, contextInput, ctx, key, selected, stop, dialog, badge, lastState, day="", pin="", noteKey;
 let p = {...initial};
@@ -81,9 +93,13 @@ function fingerprint(input,opts) {
   }
   return prefix+s.length+":"+h+":"+b;
 }
-function activate(input,opts=p,reset=false,at=null) {
+function compiled(input,opts) {
   const a=analyzeCSV(input.text,{...opts,...(input.sampled?{sampledStepMinutes:input.stepMinutes}:{bridgeStepMinutes:input.stepMinutes})});
   const period=input.kind==="site"?periodEvidence(a,opts,input):null;
+  return {a,period};
+}
+function activate(input,opts=p,reset=false,at=null) {
+  const {a,period}=compiled(input,opts);
   const issues=findingsFor(a,opts,input,period);
   const id=fingerprint(input,opts);
   let records=cache.get(id);
@@ -120,6 +136,34 @@ function historyInput(history,demo){
   return {...snap,history,kind:demo?"demo":"site",name:"ZB202",capturedAt:new Date().toISOString(),
     source:demo?"ZB202 演示模式 · 模拟数据":"ZB202 传感器历史 · "+snap.stepMinutes+" 分钟完整窗口"+pm};
 }
+// Share the diagnostic settings and source transformation without mutating
+// the currently selected day, metric, imported CSV or highlighted event.
+export async function reviewForAssistant(metric,days,signal,onProgress) {
+  if(![7,30].includes(days)||!metricKey(metric)||ui.replay||!data().connection.connected||data().kind!=="live")return null;
+  const history=await loadRange(provider(),days,{signal,onProgress,priority:()=>metric});
+  if(signal.aborted||ui.replay||data().kind!=="live"||!data().connection.connected)return null;
+  const input=historyInput(history,false);
+  if(!input)return null;
+  const {period}=compiled(input,p);
+  return {timeline:period.profiles[metric]?.timeline,snapshot:history};
+}
+export function followSnapshot(action) {
+  const {snapshot,metric,at,signal}=action;
+  if(!host||snapshot?.kind!=="sampled"||data().kind!=="live"||!metricKey(metric)||dialog)return false;
+  const input=historyInput(snapshot,false);
+  if(!input)return false;
+  cancelRange();
+  requestedMetric=metric;
+  activate(input,p,true,at);
+  const timeline=ctx.period?.profiles?.[metric]?.timeline;
+  if(timeline && Number.isFinite(at)){
+    const index=timeline.events.findIndex(ev=>ev.start===at&&ev.kind===signal);
+    if(index>=0){focusEvent(timeline,index);render();}
+  }
+  host.scrollTop=0;
+  return true;
+}
+
 let request=null, rangeError=null, awaiting=null;
 function cancelRange(){
   request?.controller.abort();
@@ -197,6 +241,10 @@ function previewStrip(job){
 function progressHtml(){
   if(request){
     const {done,total,days,deviceId,remaining=[],failed=[],reused}=request;
+    if(request.batch)return `<div class="dg-progress"><div class="dg-line">
+      <span>${rangeTitle(days)} · ${L("核对完整时段与测点","核對完整時段與測點","Checking time windows and sensors")}</span>
+      <button type="button" class="dg-link" data-do="cancel">${L("取消","取消","Cancel")}</button>
+      </div><progress></progress></div>`;
     const pending=remaining.length?`${L("另有","另有","Plus")} ${remaining.length} ${L("台排队","台排隊","queued")}`:"";
     const saved=reused?`${L("复用","沿用","Reused")} ${reused}`:"";
     const problem=failed.length?`${L("未返回","未傳回","Failed")} ${failed.length}`:"";
@@ -385,6 +433,7 @@ export function mount(body, opts={}) {
   });
   document.body.append(badge);
   lastState=null;
+  if(opts.snapshot && followSnapshot(opts.snapshot))return;
   if(requestedMetric && ctx){
     const metric=requestedMetric;requestedMetric="";
     focusMetric({detail:{metric}});
@@ -398,7 +447,7 @@ export function unmount(){
   cancelRange();
   stop?.(); stop=null; badge?.remove(); badge=null;
   headerTools?.remove(); headerTools=null;
-  host=null; root=null; labels.clear();
+  host=null; root=null; screen=null; labels.clear();
   dialog?.close(); dialog=null;
 }
 on("scene-ready",()=>{ if (host && ctx) render(); });
@@ -464,6 +513,7 @@ function selectRow(row){
   const step=(n,label,arrow)=>`<button type="button" class="tw-icon-button" data-step="${n}" title="${label}" aria-label="${label}" ${row.t===(n<0?ctx.a.rows[0].t:ctx.a.rows.at(-1).t)?"disabled":""}>${glyph(arrow)}</button>`;
   const source=pin || title(key);
   const kind=sensors.length?(ctx.sampled?L("抽样","抽樣","Sample"):L("历史","歷史","History")):L("缺测","缺測","Missing");
+  showOnDisplay(row,key,contextInput.kind,kind);
   badge.innerHTML=`${step(-1,L("上一个窗口","上一個窗口","Previous window"),"caret-left")}
     <span>${glyph("clock-counter-clockwise")} ${esc(source)} · ${kind}</span>
     <strong>${interval(row)} HKT</strong>
@@ -484,9 +534,16 @@ function selectRow(row){
     return `<button type="button" data-pin="${esc(id)}" ${enabled?"":"disabled"} aria-pressed="${pin===id}" title="${hint} · ${name}">
       ${enabled?glyph("crosshair"):""}<span>${esc(id)}</span><b>${value(key,n)} ${unit(key)}</b>${!enabled&&sceneState.ready?`<small>${place}</small>`:""}</button>`;
   }).join("");
+  const check=pin||(sensors.length===1?sensors[0].id:null);
+  const sensorCheck=check?`<div class="dg-evidence"><button type="button" class="tw-button tw-button-small" data-verify-sensor="${esc(check)}">${glyph("magnifying-glass")} ${L("核查","核查","Inspect")} ${esc(check)}</button>
+    <small>${L("另查最近 24 小时，保留此处选时。","另查最近 24 小時，保留此處選時。","Open a separate 24h check. Your selection stays here.")}</small></div>`:"";
+  for(const point of root.querySelectorAll("[data-event-point]")){
+    if(Number(point.dataset.at)===selected)point.setAttribute("aria-current","time");
+    else point.removeAttribute("aria-current");
+  }
   $("[data-sensors]",root).innerHTML=sensors.length ?
     `<div class="dg-line"><h3>${title(key)} · ${L("测点","測點","Sensors")}</h3><small>${stamp(row.t)} HKT</small></div>
-    ${sensorHint(sensors,row)}<div class="dg-pin-grid">${sensorButtons}</div>` : site && row[key]==null ?
+    ${sensorHint(sensors,row)}<div class="dg-pin-grid">${sensorButtons}</div>${sensorCheck}` : site && row[key]==null ?
     `<small>${missingHint(missing)}</small>`:"";
   emit("diagnosis");
 }
@@ -561,6 +618,7 @@ function previewSurface(job){
       labels.set(s.id,{text:value(metric,s.value),unit:unit(metric),level:readingLevel(metric,s.value),metric});
     }
     badge.hidden=!sceneState.ready;
+    showOnDisplay(row,metric,"site",L("预览","預覽","Preview"));
     badge.innerHTML=`<span>${glyph("clock-counter-clockwise")}${title(metric)} · ${L("预览","預覽","Preview")}</span><strong>${range}</strong>`;
     emit("diagnosis");
   };
@@ -581,7 +639,7 @@ function pendingView(job){
 }
 function render(){
   if(!root)return;
-  stop?.(); stop=null; labels.clear(); badge.hidden=true;
+  stop?.(); stop=null; labels.clear(); badge.hidden=true; screen=null;
   if(request){pendingView(request);return;}
   if(!ctx){
     const d=data();
@@ -625,6 +683,8 @@ function render(){
         ${summary}
       </div>
       <div class="dg-summary">
+        ${site&&ctx.sampled&&key==="co2"&&!day?`<button type="button" class="tw-button tw-button-small" data-decay>${glyph("chart-line")}${L("CO₂ 衰减试验","CO₂ 衰減試驗","CO₂ decay study")}</button>`:""}
+        ${site&&e.profile&&e.count?eventPanel(e.profile.timeline,L):""}
         ${study?weeklySummary(e,L,glyph)+rangeInsights(ctx,key,L):""}
         ${metricBrief(ctx,e,{L,glyph})}
         <div data-sensors></div>
@@ -632,6 +692,8 @@ function render(){
         ${site && e.partial?`<button type="button" class="dg-link dg-warn dg-device-gaps" data-do="quality">${glyph("warning-circle")}${title(key)} · ${L("全期部分设备缺读","全期部分設備缺讀","Incomplete device coverage over full period")} ${glyph("caret-right")}</button>`:""}
       </div>
     </div>`;
+  const expanded=root.querySelector("[data-event-details]");
+  if(expanded)expanded.ontoggle=()=>toggleEventDetails(e.profile.timeline,expanded.open);
   selectRow(current);
   stop=chart($("[data-plot]",root),e.rows,key,{...p,selectedT:current.t,screen:screenFor(key,p),level:v=>readingLevel(key,v),hkt:contextInput.kind!=="file"},false,row=>selectRow(row));
   const slider=$("[data-reduction]",root);
@@ -767,6 +829,24 @@ function click(e){
   const button=e.target.closest("button");
   if(!button || button.disabled)return;
   const {pin:id,at,issue,do:actionId,period,companion}=button.dataset;
+  if(button.dataset.decay!==undefined && contextInput?.kind==="site" && ctx?.sampled){
+    const snapshot=contextInput.history;
+    void import("../decay-study.js").then(m=>{if(host&&contextInput?.history===snapshot)m.openDecay(snapshot);});
+    return;
+  }
+  if(button.dataset.verifySensor && contextInput.kind==="site"){
+    openEvidence(button.dataset.verifySensor,key);
+    return;
+  }
+  if(button.dataset.signal && contextInput.kind==="site"){
+    const start=focusEvent(ctx.period?.profiles[key]?.timeline,Number(button.dataset.signal));
+    if(start==null)return;
+    selected=start;pin="";render();
+    const focus=root.querySelector(".dg-event-types [aria-pressed=true]");
+    focus?.focus({preventScroll:true});
+    root.querySelector(".dg-event")?.scrollIntoView({block:"nearest"});
+    return;
+  }
   const metric=button.dataset.metric||companion;
   if(period){void changeRange(Number(period));return;}
   const {study,plug,peak,date:dateId}=button.dataset;

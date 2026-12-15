@@ -124,8 +124,10 @@ Socket control, meeting edits and mode changes on the public site need the acces
 
 ### DeepSeek assistant
 
+See [助手与数据边界](docs/architecture/assistant-evidence.md), [预报核验](docs/architecture/forecast-evaluation.md), [混风能耗假设](docs/strategy/mixed-air.md) and [现场试验](docs/strategy/field-trials.md). The local preview supports read-only checks using the same room inputs, without the paid planner.
+
 On the Render service running `npm run influx:bridge`, set `DEEPSEEK_API_KEY` under **Environment** and redeploy. Locally, set it in the bridge process environment or the local untracked `.env`. The optional `DEEPSEEK_MODEL` defaults to `deepseek-flash`. Keep the key server-side. The web client discovers availability from the bridge's `features.assistant` status.
 
-The model receives the question, up to three prior user questions, and the clock to plan read-only requests. The bridge renders the answer from calibrated InfluxDB readings, bounded historical queries, sensor-health checks, issued forecasts and the same ventilation scenario calculation used on the homepage. Energy savings are estimates. Historical environmental and socket-power summaries use bin means over a maximum of seven days per interval. Timestamps are shown in Hong Kong time. Missing observations, unsupported scopes and stale predictions are reported explicitly. In demo mode the live assistant is unavailable.
+For online routing the model receives the question, up to three prior online questions, clock, time zone and selected policy to plan read-only requests. The bridge renders the answer from calibrated InfluxDB readings, bounded historical queries, sensor-health checks, issued forecasts and the same ventilation scenario calculation used on the homepage. Energy savings are estimates. Historical environmental and socket-power summaries use bin means over a maximum of seven days per interval. Timestamps are shown in Hong Kong time. Missing observations, unsupported scopes and stale predictions are reported explicitly. In demo mode the live assistant is unavailable.
 
 Verify with `node --test tests/assistant.test.mjs tests/method-comparison.test.mjs`. After adding the key, open the live homepage and ask “为什么现在建议这个新风量？” and “昨天上午 9 点到 10 点的 CO₂ 有什么变化？”. Compare the first reply with the homepage at the same issue time, and check the sensor identifiers and time range in the second.

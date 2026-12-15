@@ -1,4 +1,5 @@
 import { fmt } from "./findings.js";
+import { rules } from "./screening.js";
 
 // Export copy is selected once per snapshot. No read or write of the app's
 // mutable language, and no translation of rendered HTML, filenames or notes.
@@ -86,8 +87,14 @@ export function reportLocale({lang:requested, a, p, source, sourceKind, days, so
     dates:[metric,...L(["有值日 / 日期数","越线日","日中位数范围","最高中位数日期"],
       ["有值日 / 日期數","越線日","日中位數範圍","最高中位數日期"],
       ["Dates covered / total","Dates above","Daily median range","Highest median on"])],
-    deviation:[metric,...L(["偏差下限","有可比基线的样本","连续偏离段"],["偏差下限","有可比基線的樣本","連續偏離段"],
-      ["Minimum deviation","Samples with baseline","Sustained shifts"])],
+    deviation:[metric,...L(
+      ["偏差下限","同刻基线样本","连续偏离段","周末局部参照","周末同刻基线"],
+      ["偏差下限","同刻基線樣本","連續偏離段","週末局部參照","週末同刻基線"],
+      ["Minimum deviation","Samples with baseline","Sustained shifts","Weekend local reference","Weekend time match"])],
+    signals:L(
+      ["指标 · 规则","首窗读数与界值","首个证据窗","确认窗","回带首窗","回带确认 / 状态"],
+      ["指標 · 規則","首窗讀數與界值","首個證據窗","確認窗","回帶首窗","回帶確認 / 狀態"],
+      ["Metric · Rule","First value vs. limit","First window","Confirmed","In band","Return / status"]),
     events:[L("峰值项","峰值項","Peak"), L("时刻","時刻","Time"), ...readings],
   };
   const absentSockets = L("无有效记录的登记插座","無有效記錄的已登記插座","Registered sockets with no valid readings");
@@ -117,6 +124,7 @@ export function reportLocale({lang:requested, a, p, source, sourceKind, days, so
   return {
     lang, htmlLang:lang === "zh" ? "zh-Hans" : lang, metrics, states, status, differenceUnit, sep, hkt,
     columns, csvHeader, schedule, integration, absentSockets, coverage, average, median, minimum,
+    timeline:timelineLabels(L),
     provenance:provenance(),
     zone:a.sampled || a.bridgeStepMinutes || sources ? hkt : L("表内本地时间","表內本地時間","Local time in file"),
     unknownIds:L("未提供设备编号","未提供設備編號","Device IDs unavailable"),
@@ -274,9 +282,9 @@ export function reportLocale({lang:requested, a, p, source, sourceKind, days, so
     series:a.sampled ? L("末次样本","末次樣本","Last sample") : a.bridgeStepMinutes ?
       L("分窗汇总","分窗彙總","Window summary") : L("表内读数","表內讀數","File reading"),
     particle:(device,time) => L(
-      `PM2.5 仅来自 ${device}。本期首次越线记录于 ${time}。请核对测点单位和状态，并用独立仪器复测。`,
-      `PM2.5 僅來自 ${device}。本期首次越線記錄於 ${time}。請核對測點單位和狀態，並以獨立儀器複測。`,
-      `PM2.5 comes from ${device} alone. First exceedance this period at ${time}. Check units and device status, then verify with an independent instrument.`,
+      `PM2.5 仅来自 ${device}。本期首条高于筛查线的记录为 ${time}。请核对测点单位和状态，并用独立仪器复测。`,
+      `PM2.5 僅來自 ${device}。本期首筆高於篩查線的記錄為 ${time}。請核對測點單位和狀態，並以獨立儀器複測。`,
+      `PM2.5 comes from ${device} alone. First reading above the line this period at ${time}. Check units and device status, then verify with an independent instrument.`,
     ),
     peaks:L("峰值与同期工况","峰值與同期工況","Conditions at the peak"),
     ties:a.sampled || a.bridgeStepMinutes ? L("并列时列首次出现的窗口起点","並列時列首次出現的窗口起點",
@@ -325,5 +333,55 @@ export function reportLocale({lang:requested, a, p, source, sourceKind, days, so
     archive:L("缺测保留为空白。设备参与情况、数据覆盖和筛查参数应随核查记录归档。",
       "缺測保留為空白。設備參與情況、數據覆蓋和篩查參數應隨核查記錄歸檔。",
       "Missing values remain blank. Archive the device list, coverage and screening parameters with follow-up records."),
+  };
+}
+
+function timelineLabels(L) {
+  const { localN, multiplier, confirmN, recoveryN, baselineN } = rules;
+  return {
+    title:L("事件时间轴","事件時間軸","Event timeline"),
+    count:(shown,total) => L(`选列 ${shown} / ${total} 条信号`, `選列 ${shown} / ${total} 條訊號`, `${shown} of ${total} signals shown`),
+    level:L("筛查线","篩查線","Limit"),
+    comfort:L("舒适带","舒適帶","Comfort"),
+    change:L("局部变化","局部變化","Local shift"),
+    baseline:L("同刻基线","同刻基線","Time match"),
+    left:{
+      window:L("期初已偏离","期初已偏離","At period start"),
+      gap:L("缺测后","缺測後","After gap"),
+      devices:L("测点变动后","測點變動後","Device change"),
+      reference:L("前窗无基线","前窗無基線","No prior baseline"),
+      priorSide:L("前窗已在同侧","前窗已在同側","Already outside"),
+    },
+    interruption:{
+      gap:L("缺测中断","缺測中斷","Data gap"),
+      devices:L("测点变动","測點變動","Device change"),
+      reference:L("参照中断","參照中斷","No reference"),
+      reversal:L("方向反转","方向反轉","Reversal"),
+      short:L("仅回带一窗","僅回帶一窗","One in band"),
+    },
+    open:L("末窗仍偏离","末窗仍偏離","Outside at end"),
+    unconfirmed:L(`不足 ${confirmN} 窗`, `不足 ${confirmN} 窗`, `Under ${confirmN} windows`),
+    note:L(
+      `同一组测点连续 ${confirmN} 窗同向偏离才确认，连续 ${recoveryN} 窗回到范围内才确认回带。规则可重叠。首窗无法确定实际起点，回带不能证明设备已修复。`,
+      `同一組測點連續 ${confirmN} 窗同向偏離才確認，連續 ${recoveryN} 窗回到範圍內才確認回帶。規則可重疊。首窗無法確定實際起點，回帶不能證明設備已修復。`,
+      `With the same devices, ${confirmN} consecutive windows on one side confirm a signal and ${recoveryN} back in range confirm a return. Rules may overlap. These windows establish neither the actual onset nor a repair.`),
+    weekend:L(
+      "周末两列为有相应参照的窗口数 / 测点符合条件的周末窗口数。",
+      "週末兩欄為有相應參照的窗口數 / 測點符合條件的週末窗口數。",
+      "Weekend columns show windows with that reference / weekend windows meeting device requirements."),
+    noMatch:L(
+      `本期周末缺少 ${baselineN} 个更早的同刻样本，无法据此判断是否偏离。`,
+      `本期週末缺少 ${baselineN} 個較早的同刻樣本，無法據此判斷是否偏離。`,
+      `No weekend slot has ${baselineN} earlier matches. Time-matched shifts cannot be assessed there.`),
+    local:L(
+      `局部变化以此前同测点连续 ${localN} 窗的中位数为中心，半宽取 ${multiplier} 倍中位数绝对偏差（MAD）与偏差下限的较大值。首次偏离后固定该参照，缺测或测点变化时重新积累。`,
+      `局部變化以此前同測點連續 ${localN} 窗的中位數為中心，半寬取 ${multiplier} 倍中位數絕對偏差（MAD）與偏差下限的較大值。首次偏離後固定該參照，缺測或測點變化時重新累積。`,
+      `Local shifts use the median of the previous ${localN} adjacent windows from the same devices. The half-width is the larger of ${multiplier} × median absolute deviation (MAD) and the minimum deviation. The reference stays fixed during an excursion and resets on gaps or device changes.`),
+    floors:L("偏差下限","偏差下限","Minimum deviations"),
+    inspect:L("核对所列信号的参照和测点","核對所列訊號的參照和測點","Check references and devices for the signals shown"),
+    consecutive:n => L(`连续偏离 ${n} 窗`, `連續偏離 ${n} 窗`, `${n} consecutive outside`),
+    basis:L("首窗参照","首窗參照","First-window reference"),
+    prior:L("前窗","前窗","Previous window"),
+    last:L("末次偏离","末次偏離","Last outside"),
   };
 }

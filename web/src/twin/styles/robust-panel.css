@@ -1,0 +1,101 @@
+/* Scoped to the AI workspace and the standalone archive export. */
+.rd-panel {container:dispatch / inline-size; min-width:0; font-variant-numeric:tabular-nums; color:var(--text); line-height:1.4}
+.rd-panel *, .rd-panel *::before, .rd-panel *::after {box-sizing:border-box;min-width:0}
+.rd-panel [hidden] {display:none!important}
+.rd-panel button,.rd-panel input {font:inherit;color:inherit;cursor:pointer}
+.rd-panel button {border:0;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.rd-panel :is(.rd-nav,.rd-switch) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem}
+.rd-panel .rd-nav button {display:flex;align-items:center;justify-content:center;gap:.45rem;padding:.68rem .3rem;min-height:2.65rem;background:var(--control-face);border-radius:1rem;box-shadow:var(--control-rim);font-size:.91rem;font-weight:550}
+.rd-panel .rd-nav button i {font-size:1.22rem;flex:none}
+.rd-panel .rd-nav [aria-expanded=true] {background:var(--control-selected);box-shadow:var(--control-rim),var(--control-shadow);font-weight:680}
+.rd-panel .rd-nav [aria-expanded]::after {content:"";border:solid currentColor;border-width:0 1.4px 1.4px 0;transform:rotate(45deg);width:.4rem;height:.4rem;margin-top:-.15rem}
+.rd-panel .rd-nav [aria-expanded=false]::after {transform:rotate(-45deg);margin-top:0}
+.rd-panel .rd-presets {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin:1.15rem 0 1rem;font-size:.88rem;color:var(--text-2)}
+.rd-panel .rd-switch {background:var(--control-well);border-radius:1rem;padding:.2rem;flex:0 1 19rem}
+.rd-panel .rd-switch button {background:transparent;box-shadow:none;border-radius:.82rem;font-size:.88rem;padding:.35rem .45rem;min-height:2rem}
+.rd-panel [data-rd-status],.rd-panel [data-rd-empty] {margin-top:.95rem}
+.rd-panel .rd-case {display:flex;gap:.5rem;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:.83rem;margin:1rem 0 0;padding-bottom:.8rem;border-bottom:1px solid var(--line)}
+.rd-case span:not(:empty) {display:block;color:var(--text-2);margin-top:.22rem}
+.rd-panel .rd-case button {background:var(--control-selected);box-shadow:var(--control-rim);border-radius:2rem;font-size:.83rem;padding:.48rem .87rem}
+body.tw #ai-page .rd-panel .rd-switch [aria-pressed=false],body.tw #ai-page .rd-panel .rd-cols[aria-pressed=false] {box-shadow:none;background:transparent;color:var(--text-2)}
+.rd-panel .rd-cols span.rd-cost {display:flex;flex-wrap:wrap;column-gap:.3em;justify-content:end}
+.rd-cost>span {white-space:nowrap}
+.rd-heading,.rd-legend {display:flex;align-items:center;justify-content:space-between;gap:.6rem;color:var(--text-3);font-size:.83rem}
+.rd-heading>span {flex:none;text-align:end}
+.rd-heading>span b {display:block;font-size:.91rem;color:var(--text);font-weight:590}
+.rd-panel .rd-heading h2 {margin:.28rem 0 0;color:var(--text);font-size:1.26rem;font-weight:625;line-height:1.34;letter-spacing:-.015em;text-wrap:balance}
+.rd-stats {display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:.5rem;padding:1rem 0 1.15rem}
+.rd-stats>div+div {border-inline-start:1px solid var(--line);padding-inline-start:1rem}
+.rd-stats span,.rd-flow-label {display:block;font-size:.84rem;color:var(--text-2);margin:0 0 .28rem}
+.rd-stats b {font-size:clamp(1.18rem,3.4cqw,1.78rem);font-weight:610;line-height:1.2;letter-spacing:-.025em}
+.rd-stats small {color:var(--text-3);font-size:.79rem;font-weight:520;letter-spacing:0}
+.rd-grid {display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:1.25rem;align-items:center}
+.rd-grid>div {min-width:0}
+.rd-chart svg {display:block;overflow:visible;cursor:crosshair}
+.rd-axis {fill:var(--text-3);font:11px var(--font-ui);font-variant-numeric:tabular-nums}
+.rd-c0 {--trace:var(--series-2)}
+.rd-c1 {--trace:var(--series-3)}
+.rd-c2 {--trace:var(--series-1)}
+.rd-guide {stroke:var(--series-grid)}
+.rd-ceiling,.rd-arrival,.rd-cursor {stroke:var(--text-3);stroke-width:1;stroke-dasharray:4 3;opacity:.76}
+.rd-cursor {stroke-dasharray:none;opacity:.28}
+.rd-arrival {stroke-dasharray:2 3;opacity:.58}
+.rd-zone {fill:var(--surface-sunken)}
+.rd-trace {fill:none;stroke:var(--trace);stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}
+.rd-trace.rd-c1 {stroke-dasharray:4 4;stroke-width:1.8}
+.rd-chart circle {fill:var(--trace);stroke:var(--surface-raised);stroke-width:1.25}
+.rd-chart input[type=range] {display:block;padding:0;margin:.26rem 0 .5rem;width:100%;height:.9rem;accent-color:var(--text-2);background:transparent}
+.rd-readouts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-size:.79rem;color:var(--text-2);text-align:center}
+.rd-readouts b {margin-inline-start:.15rem;color:var(--text);font-weight:620;font-size:.9rem}
+.rd-readouts i {display:inline-block;width:.53rem;height:.53rem;border-radius:50%;background:var(--trace);margin-inline-end:.35rem}
+.rd-legend b {font-size:.9rem;color:var(--text);font-weight:585}
+.rd-panel .rd-cols {display:grid;grid-template-columns:1.26fr 1fr .75fr 1.24fr;align-items:center;gap:.24rem;text-align:end;width:100%;border-radius:.8rem;font-size:.87rem;min-height:2.7rem;padding:.5rem .58rem;background:transparent;box-shadow:none}
+.rd-cols>*:first-child {text-align:start;font-weight:560;text-wrap:balance}
+.rd-cols>*:last-child {text-wrap:balance;overflow-wrap:normal}
+.rd-panel .rd-head {color:var(--text-3);padding-top:0;font-size:.79rem}
+.rd-head small {display:block;font-size:.74rem;font-weight:470}
+.rd-panel :is(.rd-cols,.rd-switch button)[aria-pressed=true] {background:var(--control-selected);box-shadow:var(--control-shadow),var(--control-rim);color:var(--text);font-weight:610}
+.rd-panel .rd-cols[aria-pressed=true]>span:first-child::before {content:"✓ ";font-weight:650}
+.rd-panel .rd-spare {display:flex;align-items:baseline;justify-content:space-between;gap:.32rem .65rem;flex-wrap:wrap;margin-top:1rem;font-size:.87rem;color:var(--text-2);border-radius:.9rem;padding:.67rem .8rem;background:var(--surface-sunken)}
+.rd-panel .rd-spare b {color:var(--text);white-space:nowrap}
+.rd-flow {display:grid;grid-template-columns:repeat(auto-fit,minmax(3rem,1fr));gap:.24rem}
+.rd-flow-label {margin:1rem 0 .35rem}
+.rd-flow span {display:grid;padding:.4rem .15rem;text-align:center;border-radius:.67rem;background:var(--surface-sunken);font-size:.92rem}
+.rd-flow small {font-size:.74rem;color:var(--text-3)}
+.rd-flow b {font-weight:590}
+.rd-panel .rd-end {margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--line);font-size:.84rem;color:var(--text-2);line-height:1.62;overflow-wrap:anywhere}
+.rd-panel .rd-end>span {display:block;margin-bottom:.37rem}
+.rd-panel .rd-end summary {cursor:pointer;font-weight:580;color:var(--text)}
+.rd-panel .rd-info p,.rd-panel p.rd-note {margin:.5rem 0;font-size:.85rem}
+.rd-panel .rd-info button {background:var(--control-selected);border-radius:1rem;padding:.55rem 1rem;box-shadow:var(--control-rim),var(--control-shadow)}
+@media(hover:hover){.rd-panel :is(.rd-nav button,.rd-switch button,.rd-cols[aria-pressed=false]):hover {background:var(--control-well)}}
+@container dispatch (max-width:53rem){
+  .rd-grid {grid-template-columns:minmax(0,1fr);gap:1.2rem}
+  .rd-panel .rd-cols {min-height:2.5rem}
+}
+@container dispatch (max-width:34rem){
+  .rd-panel .rd-nav button {flex-direction:column;gap:.26rem;line-height:1.2;font-size:.8rem;padding:.55rem .15rem;min-height:3.5rem}
+  .rd-panel .rd-nav [aria-expanded]::after {display:none}
+  .rd-panel .rd-presets {margin:.9rem 0}
+  .rd-panel .rd-switch {flex:1 1 13rem}
+  .rd-heading {align-items:start;flex-wrap:wrap}
+  .rd-heading>span {display:flex;gap:.55rem;align-items:baseline}
+  .rd-panel .rd-heading h2 {font-size:1.15rem}
+  .rd-stats {grid-template-columns:1.4fr .9fr 1fr;gap:.36rem;padding:.82rem 0}
+  .rd-stats>div+div {padding-inline-start:.48rem}
+  .rd-stats span {font-size:.77rem}
+  .rd-stats b {font-size:1.06rem}
+  .rd-stats small {font-size:.72rem}
+  .rd-panel .rd-cols {font-size:.82rem;padding:.44rem .25rem;gap:.18rem}
+  .rd-panel .rd-head {font-size:.76rem}
+  .rd-readouts b {display:block;margin:0}
+}
+@container dispatch (max-width:23rem){
+  .rd-stats {grid-template-columns:1.54fr .85fr 1fr}
+  .rd-stats b {font-size:.97rem}
+  .rd-stats small {display:block}
+  .rd-panel .rd-cols {grid-template-columns:1.03fr .9fr .7fr 1fr}
+  .rd-flow {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .rd-panel .rd-nav button {font-size:.74rem}
+  :lang(en) .rd-panel .rd-nav {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

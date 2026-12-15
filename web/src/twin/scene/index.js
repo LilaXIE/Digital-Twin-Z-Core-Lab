@@ -4,14 +4,14 @@ import { cancelFlight, initViewer, scene, camera, getControls, getCanvas, reques
 import { loadModels, itemDetails, warmFragments } from "./model-loader.js";
 import { initLighting, warmRoomPrograms } from "./lighting.js";
 import { initNight } from "./night.js";
-import { activeHomeView, navigationBounds, initPresets, flyToView, focusBox, presetFor, offPreset, startSway, stopSway, jumpToView } from "./camera-presets.js";
+import { activeHomeView, navigationBounds, initPresets, flyToView, focusBox, focusSensor, presetFor, offPreset, startSway, stopSway, jumpToView } from "./camera-presets.js";
 import { initCutaway, fadedWallMeshes } from "./cutaway.js";
 import { initMarkers, addMarker, setDisplayMode } from "./markers.js";
-import { initDigitalLayer } from "./digital-layer.js";
-import { presentation, startPlan, setPlanProgress, alignPlan, failPlan, playIntro } from "./intro.js";
+import { createOverlaySource, initDigitalLayer } from "./digital-layer.js";
+import { presentation, firstVisit, startPlan, setPlanProgress, alignPlan, failPlan, playIntro } from "./intro.js";
 import { setSelectionOutline, setHoverOutline } from "./outline.js";
 import { applyTier, initialTier, startMeasuring } from "./quality.js";
-import { registry } from "../data/devices.js";
+import { deviceById, registry } from "../data/devices.js";
 import { emit, settings, ui } from "../state.js";
 import { mark } from "../perf.js";
 import { refineVinyl } from "./materials.js";
@@ -39,16 +39,23 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
     throw error;
   }
   sceneState.result = result;
-  for (const group of Object.values(result.groups)) scene.add(group);
+  const source = createOverlaySource(result.items);
+  // The repeat intro reveals realistic surfaces directly. Only the first
+  // guided tour needs the digital surfaces before its first animation frame.
+  const guidedReveal = presentation && firstVisit();
+  const overlayTask = guidedReveal ? source(true) : null;
   const archiBox = new THREE.Box3().setFromObject(result.groups.archi);
   sceneState.roomBox.copy(archiBox);
   const slab = result.byCategory.get("IFCSLAB")?.[0];
   sceneState.floorY = slab ? slab.box.max.y : archiBox.min.y;
   const floorY = sceneState.floorY;
   // A missing 2D outline must never delay the actual room or its controls.
-  if (presentation) { await planTask; alignPlan(archiBox); }
+  // Keep the plan alone on stage during a slow optional fetch. Otherwise
+  // its animation loop would draw the entire room before the reveal.
+  if (presentation) { await Promise.all([planTask, overlayTask]); alignPlan(archiBox); }
   else void planTask.then(() => alignPlan(archiBox));
 
+  for (const group of Object.values(result.groups)) scene.add(group);
   initLighting(archiBox, result, floorY);
   initNight(result.lamps, floorY);
 
@@ -80,7 +87,10 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
   const table = (result.byCategory.get("IFCFURNISHINGELEMENT") || []).find((item) => /Table/i.test(item.name));
   const tableCenter = table ? table.box.getCenter(new THREE.Vector3()).setY(table.box.max.y) : null;
   mark("sensors-bound");
-  initPresets({ box: archiBox, floorY, tableCenter });
+  const positionsFor = (...models) => sensorDevices.filter(d => models.includes(d.model))
+    .map(d => sceneState.anchors.get(d.id)).filter(Boolean);
+  initPresets({ box: archiBox, floorY, tableCenter, slab: slab?.box,
+    air: positionsFor("AM103", "AM308"), sockets: positionsFor("WS523") });
   onBeforeRender(()=>{
     if (sceneState.userMoved && !ui.selection) navigationBounds(ui.view);
   });
@@ -89,7 +99,8 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
   // Powered sockets glow in the Energy theme (no wiring is drawn). The ring lies on what the socket stands on.
 
   const markerAnchors = [...sceneState.anchors.entries()].map(([id, anchor]) => ({ id, anchor }));
-  initDigitalLayer({ items: result.items, sensorAnchors: markerAnchors, topY: Math.min(archiBox.max.y, floorY + 4.2), element: markerLayer });
+  const overlayReady = initDigitalLayer({ source, presentation: guidedReveal, sensorAnchors: markerAnchors,
+    topY: Math.min(archiBox.max.y, floorY + 4.2), element: markerLayer });
 
   const allMeshes = Object.values(result.groups).flatMap((group) => group.children);
   initMarkers({ element: markerLayer, floorLevel: floorY, meshes: allMeshes, excluded: fadedWallMeshes, table: table?.box || null, room: archiBox });
@@ -111,6 +122,7 @@ export async function initScene({ canvas, markerLayer, onProgress }) {
   // MEP items for the Devices list.
   registry.mep = (result.byCategory.get("IFCFLOWSEGMENT") || []).concat(result.byCategory.get("IFCFLOWTERMINAL") || [], result.byCategory.get("IFCFLOWFITTING") || [], (result.byCategory.get("IFCBUILDINGELEMENTPROXY") || []).filter((item) => item.modelId === "mep"))
     .map((item) => ({ key: `${item.modelId}:${item.localId}`, name: item.name, category: item.category, modelId: item.modelId, localId: item.localId, guid: item.guid }));
+  if (guidedReveal) await overlayReady;
   sceneState.ready = true;
   mark("scene-built");
   requestRender();
@@ -236,7 +248,7 @@ export function pick(clientX, clientY, { selectableOnly = true } = {}) {
 export function focusDevice(deviceId) {
   const item = sceneState.deviceItems.get(deviceId);
   const anchor = sceneState.anchors.get(deviceId);
-  if (item) return focusBox(item.box);
+  if (item) return focusSensor(item.box, deviceById(deviceId)?.model === "VS341");
   if (anchor) return focusBox(new THREE.Box3(anchor.clone().subScalar(0.2), anchor.clone().addScalar(0.2)));
   return Promise.resolve();
 }

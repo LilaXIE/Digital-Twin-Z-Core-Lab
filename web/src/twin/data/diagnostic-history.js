@@ -3,6 +3,7 @@
 // the END of its window, not at the time the instrument actually reported it.
 import { SITE } from "../config/site.js";
 import { registry } from "./devices.js";
+import { historyGrid, unpackGrid, validSample } from "../../shared/history-grid.js";
 
 const HOUR = 3600000;
 const DEVICES = [...SITE.envSensors, ...registry.devices
@@ -11,26 +12,13 @@ const SOCKETS = DEVICES.filter(id => id.startsWith("WS523-"));
 const sessions = new WeakMap();
 const retries = [400, 800, 1600, 3200, 5000]; // allow a user-opened device chart to go first
 const MAX_TIME_MS = 180000;
-const fields = {
-  co2: v => v > 0 && v <= 1e6,
-  temperature: v => v >= -100 && v <= 100,
-  humidity: v => v >= 0 && v <= 100,
-  pm25: v => v >= 0,
-  activePower: v => v >= 0,
-};
 const failure = code => Object.assign(new Error("Diagnostic history: " + code), { code });
 const aborted = () => new DOMException("History request cancelled", "AbortError");
 
 function plan(days) {
-  if (days !== 7 && days !== 30) throw failure("unsupported");
-  // scripts/sensor-history.mjs selects a spacing of ceil(hours × 3600 / 600) s.
-  // Padding the week to 200 h gives 20-minute sample windows, matching the
-  // WS523 reporting cycle. At the bridge's 720 h cap the grid is 72 minutes.
-  const requestHours = days === 7 ? 200 : 720;
-  const step = Math.ceil(requestHours * 3600 / 600) * 1000;
-  const stop = Math.floor(Date.now() / step) * step;
-  const start = stop - days * 24 * HOUR;
-  return { days, hours: days * 24, requestHours, stepMinutes: step / 60000, start, stop, expected: (stop - start) / step };
+  const range = historyGrid(days);
+  if (!range) throw failure("unsupported");
+  return range;
 }
 
 function samples(points, key, from, stop, step) {
@@ -42,7 +30,7 @@ function samples(points, key, from, stop, step) {
     if (!Number.isSafeInteger(time) || time % step || time > stop || time - step < from) continue;
     // Equal duplicates have no extra weight. Conflicting or invalid samples
     // invalidate this device & metric only, even if a third duplicate arrives.
-    const valid = Number.isFinite(value) && value <= Number.MAX_SAFE_INTEGER && fields[key](value);
+    const valid = validSample(key,value);
     const conflict = byTime.has(time) && byTime.get(time) !== value;
     byTime.set(time, valid && !conflict ? value : null);
   }
@@ -167,6 +155,26 @@ async function collect(provider, range, job, state) {
   const deadline = Date.now() + MAX_TIME_MS;
   // Check at the head of the serial queue: a cancelled predecessor might
   // still be draining its single outstanding bridge response at enqueue time.
+  // Batch support is opt-in on each connection. A fallback starts from the
+  // original closed boundary and never splices an invalid batch into a curve.
+  if (provider.supportsHistoryGrid?.() && provider.requestDiagnosticRange) {
+    job.progress={batch:true,done:0,total:DEVICES.length,deviceId:null,failed:[],remaining:[]};
+    for (const listener of job.listeners) listener(job.progress);
+    if (signal.aborted) throw aborted();
+    let packet;
+    try { packet=await provider.requestDiagnosticRange(range.days,range.stop,{force:job.force}); }
+    catch { /* a legacy relay can still serve the individual histories */ }
+    if (signal.aborted) throw aborted();
+    const bundle=job.force && packet?.cached ? null : unpackGrid(packet,range);
+    if (bundle) {
+      state.paused.delete(range.days);
+      job.since=Date.now();
+      job.progress={batch:false,done:DEVICES.length,total:DEVICES.length,deviceId:null,remaining:[],
+        failed:[],reused:packet.cached?DEVICES.length:0};
+      for (const listener of job.listeners) listener(job.progress);
+      return bundle;
+    }
+  }
   const previous = state.paused.get(range.days);
   state.paused.delete(range.days);
   const resume = !job.force && fresh(previous, range.stop) ? previous : null;
@@ -178,9 +186,17 @@ async function collect(provider, range, job, state) {
   const pending = new Set(DEVICES.filter(id => !result.sensors[id] && !result.sockets[id]));
   const reused = DEVICES.length - pending.size;
   const notify = remaining => {
+    // CO₂ studies require all five environmental devices and no plugs.
+    // Deliver a separate, closed air-only record without promoting any
+    // preview or saving it as a complete room + power history.
+    if(!job.air && SITE.envSensors.every(id=>result.sensors[id]?.co2?.length)){
+      job.air={...range,kind:"sampled",aggregation:"last",scope:"air",
+        sensors:{...result.sensors},failed:[],capturedAt:new Date(Date.now()).toISOString()};
+    }
     if (remaining.length) preparePreviews(job,range,result);
-    job.progress = { done:DEVICES.length - remaining.length, total:DEVICES.length, deviceId:remaining[0] || null,
-      remaining:remaining.slice(1), failed:[...result.failed], reused };
+    job.progress = { batch:false, done:DEVICES.length - remaining.length, total:DEVICES.length, deviceId:remaining[0] || null,
+      remaining:remaining.slice(1), failed:[...result.failed], reused,
+      airDone:SITE.envSensors.filter(id=>!pending.has(id)).length };
     for (const listener of job.listeners) listener(job.progress);
   };
   let offline = false;
@@ -215,7 +231,7 @@ async function collect(provider, range, job, state) {
 
 // An aborted viewer detaches immediately. A sent query has no cancel command:
 // drain that single reply (or timeout) before starting another on this bridge.
-function subscribe(job, signal, onProgress, onPreview) {
+function subscribe(job, signal, onProgress, onPreview,airOnly) {
   return new Promise((resolve, reject) => {
     const seen = new Set();
     const listener = progress => {
@@ -225,7 +241,13 @@ function subscribe(job, signal, onProgress, onPreview) {
         try { onPreview(preview); } catch { /* optional preview, final data unaffected */ }
       }
       if (signal?.aborted) return;
-      try { onProgress?.(progress); } catch { /* a view must not interrupt shared work */ }
+      try { onProgress?.(airOnly ? {...progress,total:SITE.envSensors.length,done:progress.airDone??0} : progress); } catch { /* a view must not interrupt shared work */ }
+      if (airOnly && job.air && !signal?.aborted) {
+        cleanup();
+        resolve(job.air);
+        // Leave a concurrent diagnostics / assistant subscriber running.
+        if(!job.listeners.size && progress.done<progress.total) job.controller.abort();
+      }
     };
     const cleanup = () => {
       job.listeners.delete(listener);
@@ -247,7 +269,7 @@ function subscribe(job, signal, onProgress, onPreview) {
 // All caches are per-provider, in memory only, one closed window per duration.
 // Failed batches are never cached. A cancelled batch may contribute individual
 // previously validated responses to the next attempt at that exact window.
-export async function loadRange(provider, days, { onProgress, onPreview, priority, force = false, signal } = {}) {
+export async function loadRange(provider, days, { onProgress, onPreview, priority, force = false, signal,airOnly=false } = {}) {
   if (signal?.aborted) throw aborted();
   if (provider?.kind !== "live" || typeof provider.requestDiagnosticSensor !== "function") throw failure("unsupported");
   const range = plan(days);
@@ -257,7 +279,7 @@ export async function loadRange(provider, days, { onProgress, onPreview, priorit
   const active = state.jobs.get(key);
   if (active && !active.controller.signal.aborted && (!force || active.force)) {
     active.priority ??= priority;
-    return subscribe(active, signal, onProgress, onPreview);
+    return subscribe(active, signal, onProgress, onPreview,airOnly);
   }
   const saved = state.saved.get(days);
   if (!force && fresh(saved, range.stop)) {
@@ -280,5 +302,5 @@ export async function loadRange(provider, days, { onProgress, onPreview, priorit
     if (state.jobs.get(key) === job) state.jobs.delete(key);
   });
   state.tail = job.promise.then(() => {}, () => {});
-  return subscribe(job, signal, onProgress, onPreview);
+  return subscribe(job, signal, onProgress, onPreview,airOnly);
 }

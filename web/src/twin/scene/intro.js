@@ -5,7 +5,6 @@
 import * as THREE from "three";
 import { scene, camera, getControls, startAnimation, stopAnimation, requestRender, flyTo } from "./viewer.js";
 import { shared } from "./materials.js";
-import { setDigitalIntro } from "./digital-layer.js";
 import { storage, reducedMotion, queryParams } from "../state.js";
 
 // Keep the presentation sequence available for guided demos. Operators can
@@ -146,7 +145,6 @@ export async function playIntro({ box, floorY, home, onUi, onMarkers }) {
     shared.uIntroActive.value = 0;
     shared.uIntroCut.value = 1e5;
     shared.uRealRadius.value = 1e5;
-    setDigitalIntro(false);
     removePlan();
     requestRender();
   };
@@ -169,7 +167,6 @@ export async function playIntro({ box, floorY, home, onUi, onMarkers }) {
   shared.uIntroActive.value = 1;
   shared.uIntroCut.value = floorY;
   shared.uRealRadius.value = firstVisit ? 0 : 1e5;
-  setDigitalIntro(firstVisit);
   startAnimation("intro");
   const riseMs = firstVisit ? 900 : 600;
   const realMs = firstVisit ? 800 : 0;

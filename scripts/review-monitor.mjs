@@ -1,5 +1,7 @@
 // A local visitor-mode monitoring client for the documented public ZB202
 // bridge. Fixed endpoint and strictly read-only request schema. No secrets.
+import { createPreviewGrid } from "./review-history-grid.mjs";
+import { historyGrid, unpackGrid } from "../web/src/shared/history-grid.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { pathToFileURL } from "node:url";
 const upstream = "wss://zb202-bridge.onrender.com";
@@ -68,13 +70,16 @@ function historyLane(sensor, transmit) {
       send(active);
     }
   }
-  function ask(request, done) {
+  function ask(request, done, fresh = false) {
     if (closed) return;
     const { hours, deviceId, requestId } = request;
     // Never combine requests made on opposite sides of a source boundary.
     const width = sensor ? Math.ceil(hours * 6) * 1000 : roomStep * 60000;
     const slot = Math.floor(Date.now() / width);
-    let job = jobs.find(j => j.slot === slot && j.request.hours === hours && j.request.deviceId === deviceId);
+    // A refresh may reuse a queued read that has not been dispatched yet.
+    // An already-sent request belongs to the original viewers only.
+    let job = jobs.find(j => (!fresh || j !== active) && j.slot === slot &&
+      j.request.hours === hours && j.request.deviceId === deviceId);
     // An internal lookup has no client request ID. Its listener belongs to
     // one original room request, even if a chart asks for the same history.
     const listener = requestId ?? Symbol();
@@ -267,7 +272,14 @@ export function createClosedHistoryCache() {
       return done(null, { trends: entry.trends, cachedAt: entry.at, completedThrough: stop });
     }
     forget(key);
-    const inflight = key + "/" + stop;
+    const original = key + "/" + stop;
+    const refresh = original + "/refresh";
+    const prior = pending.get(original);
+    if (force && prior) prior.obsolete = true;
+    // Keep existing listeners attached to their read. Concurrent refreshes,
+    // including ones from other viewers, share one new per-device request.
+    const fresh = force || prior?.obsolete || pending.has(refresh);
+    const inflight = fresh ? refresh : original;
     const listener = { lane, done, requestId };
     const other = pending.get(inflight);
     if (other) {
@@ -283,7 +295,7 @@ export function createClosedHistoryCache() {
       if (pending.get(inflight) !== job) return;
       pending.delete(inflight);
       const at = Date.now();
-      if (!error && sentAt >= stop && at >= sentAt && at < stop + step) {
+      if (!job.obsolete && !error && sentAt >= stop && at >= sentAt && at < stop + step) {
         const trends = closedSlice(request, result.trends, stop);
         if (trends) {
           if (saved.size >= limit) forget(saved.keys().next().value);
@@ -293,7 +305,7 @@ export function createClosedHistoryCache() {
         }
       }
       for (const item of job.listeners) item.done(error, result);
-    });
+    }, fresh);
   }
   function release(lane) {
     for (const [id, job] of pending) {
@@ -311,13 +323,42 @@ export function createClosedHistoryCache() {
 // One instance per browser socket. The only route to the upstream socket is
 // query() or the fixed internal AM308 lookup. Sensor and room history use
 // private request IDs so a late upstream response cannot settle a newer job.
-export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHistoryCache() }) {
+export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHistoryCache(), grid=null }) {
   const rooms = historyLane(false, transmit);
   const sensors = historyLane(true, transmit);
   const pending = [];
   let connected = false;
   let closed = false;
 
+  let nativeGrid = false, nativePending, unwatch;
+  function warmSensor(deviceId,hours) {
+    return new Promise(resolve=>{
+      if (closed) return resolve({error:"offline"});
+      const request = {type:"sensor-history-request",deviceId,hours,requestId:"diagnostic-warm-"+crypto.randomUUID()};
+      cache.ask(sensors,request,false,(error,result)=>{
+        if (error) return resolve({error});
+        resolve({type:"sensor-history",deviceId,hours,trends:result.trends});
+      });
+    });
+  }
+  function rangeRequest(raw) {
+    const {days,stop}=raw, force=raw.force===true;
+    const requestId = String(raw.requestId||"").slice(0,90);
+    const fail=error=>sendLocal({type:"diagnostic-history",requestId,error});
+    const range=historyGrid(days);
+    if (!range || range.stop!==stop || !requestId) return fail("mismatch");
+    if (nativeGrid) {
+      if (nativePending) return fail("busy");
+      const id=crypto.randomUUID();
+      const timer=setTimeout(()=>{ nativePending=null;fail("timeout"); },31000);
+      nativePending={id,requestId,range,timer};
+      transmit({type:"diagnostic-history-request",requestId:id,days,stop,force});
+      return;
+    }
+    const packet=grid?.lookup(days,stop,force);
+    if (packet) sendLocal({...packet,requestId});
+    else fail("unsupported"); // fall back immediately, allow progressive curves
+  }
   function sensorRequest(request, force) {
     cache.ask(sensors, request, force, (error, result) => {
       const { requestId, deviceId, hours } = request;
@@ -360,6 +401,7 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
     },
     request(raw) {
       if (closed) return;
+      if (raw?.type==="diagnostic-history-request") return rangeRequest(raw);
       const request = query(raw);
       if (!request) return;
       if (request.type === "sensor-history-request") return sensorRequest(request, raw.force === true);
@@ -368,14 +410,32 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
       else if (pending.length < 20) pending.push(request);
     },
     receive(m) {
+      if (!closed && m?.type==="diagnostic-history" && nativePending && m.requestId===nativePending.id) {
+        const {requestId,range,timer}=nativePending;
+        clearTimeout(timer);
+        nativePending=null;
+        const data=unpackGrid(m,range);
+        if (!data) return sendLocal({type:"diagnostic-history",requestId,error:"unavailable"});
+        sendLocal({type:"diagnostic-history",version:1,requestId,days:range.days,site:"ZB202",
+          start:range.start,stop:range.stop,stepMinutes:range.stepMinutes,aggregation:"last",
+          observedAt:m.observedAt,cached:m.cached===true,matrix:m.matrix});
+        return;
+      }
       if (closed || !events.has(m?.type)) return;
       if (m.type === "sensor-history") return sensors.receive(m);
       if (m.type === "room-history") return rooms.receive(m);
-      if (m.type === "bridge-status") m.features = { assistant: false, localMonitor: true };
+      if (m.type === "bridge-status") {
+        nativeGrid=m.features?.diagnosticGrid===1;
+        if (grid && !nativeGrid && m.connected && !unwatch) unwatch=grid.watch(warmSensor);
+        if ((nativeGrid || !m.connected) && unwatch) {unwatch(); unwatch=null;}
+        m.features = { assistant: false, localMonitor: true, ...((nativeGrid||grid) && {diagnosticGrid:1}) };
+      }
       sendLocal(m);
     },
     close() {
       closed = true;
+      unwatch?.();
+      clearTimeout(nativePending?.timer);
       rooms.close();
       sensors.close();
       cache.release(sensors);
@@ -384,7 +444,8 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
   };
 }
 
-export function monitor({ port = 8792, uiPort = 5202 } = {}) {
+export function monitor({ port = 8792, uiPort = 5202, prepare = true } = {}) {
+  const grid=prepare ? createPreviewGrid() : null;
   const origins = new Set([`http://127.0.0.1:${uiPort}`, `http://localhost:${uiPort}`]);
   const cache = createClosedHistoryCache();
   const server = new WebSocketServer({ host: "127.0.0.1", port, maxPayload: 16384,
@@ -394,7 +455,7 @@ export function monitor({ port = 8792, uiPort = 5202 } = {}) {
     const remote = new WebSocket(upstream, { handshakeTimeout: 65000 });
     const sendLocal = m => { if (local.readyState === WebSocket.OPEN) local.send(JSON.stringify(m)); };
     const transmit = m => { if (remote.readyState === WebSocket.OPEN) remote.send(JSON.stringify(m)); };
-    const relay = createVisitorRelay({ transmit, sendLocal, cache });
+    const relay = createVisitorRelay({ transmit, sendLocal, cache, grid });
     sendLocal({ type: "control-status", readOnly: true, connected: false, writeProtected: false, monitor: true });
     remote.on("open", relay.open);
     local.on("message", raw => {

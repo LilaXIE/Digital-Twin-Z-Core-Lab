@@ -11,6 +11,7 @@ import { deviceById } from "../data/devices.js";
 import { occupancyInfo, lastReadingAt, healthSummary, roomMetric, socketInfo, silenceLimitMs } from "../data/derived.js";
 import { latestPlugDemand, PLUG_IDS } from "../data/plug-energy.js";
 import { SITE } from "../config/site.js";
+import { diagnosticScreen } from "../ui/panel.js";
 import { mark } from "../perf.js";
 
 const L = (zh,tc,en)=>pick({zh,"zh-Hant":tc,en});
@@ -113,7 +114,7 @@ function initSeats({result, floorY, anchors}) {
   if (!seats.length || seats.length!==points.length) return;
   let group;
   const update=()=>{
-    const show=settings.showSeats && !ui.replay && !ui.selection && (ui.view==="ai" || (ui.view==="home" && activeHomeView()==="interior")) && result.groups.archi.visible;
+    const show=settings.showSeats && !ui.replay && !ui.selection && (ui.view==="ai" || (ui.view==="diagnostics" && !diagnosticScreen()?.plugs) || (ui.view==="home" && activeHomeView()==="interior")) && result.groups.archi.visible;
     document.body.toggleAttribute("data-seating", show);
     if (!group && show) {
       group=makeSeating(points);
@@ -125,7 +126,7 @@ function initSeats({result, floorY, anchors}) {
     getRenderer().shadowMap.needsUpdate=true;
     requestRender();
   };
-  for (const event of ["settings","view","select","mep","replay","archi-layer"]) on(event,update);
+  for (const event of ["settings","view","select","mep","replay","diagnosis","archi-layer"]) on(event,update);
   update();
 }
 
@@ -154,14 +155,16 @@ export function initWallDisplay(state) {
   let previous="", pending=0;
   function update() {
     pending=0;
-    const show = settings.wallDisplay && !ui.replay && !ui.selection && (ui.view==="ai" || (ui.view==="home" && activeHomeView()==="interior")) && tv.visible && tv.parent.visible;
+    const history=ui.view==="diagnostics" ? diagnosticScreen()?.reading : null;
+    const show = settings.wallDisplay && !ui.replay && !ui.selection && (ui.view==="ai" || !!history || (ui.view==="home" && activeHomeView()==="interior")) && tv.visible && tv.parent.visible;
     if (display.visible!==show) { display.visible=show; requestRender(); }
     if(!show) return;
-    const now=Date.now(), hk=new Date(now+28800000);
+    const now=history?.t ?? Date.now(), hk=new Date(now+28800000);
     const last=lastReadingAt();
     const current=Boolean(settings.demo || (data().connection.connected && last && last<=now+60000 && now-last<SITE.staleAfterMs));
     const status=settings.demo?t("badgeDemo"):current?t("live"):last?t("stale"):data().connection?.known&&!data().connection.connected?t("disconnected"):t("waitingData");
-    const fields=[clock.format(now), hk.getUTCFullYear()+" / "+pad(hk.getUTCMonth()+1)+" / "+pad(hk.getUTCDate()),...displayValue(now,current),status,current];
+    const fields=[clock.format(now), hk.getUTCFullYear()+" / "+pad(hk.getUTCMonth()+1)+" / "+pad(hk.getUTCDate()),
+      ...(history ? [history.label,history.value,history.status,false] : [...displayValue(now,current),status,current])];
     const key=fields.join("|");
     if(key===previous) return;
     if(!previous) mark("display-ready");
@@ -171,7 +174,7 @@ export function initWallDisplay(state) {
     requestRender();
   }
   const schedule=()=>{ if (!pending) pending=requestAnimationFrame(update); };
-  for (const event of ["data","settings","view","mep","replay","select","archi-layer"]) on(event,schedule);
+  for (const event of ["data","settings","view","mep","replay","select","diagnosis","archi-layer"]) on(event,schedule);
   document.addEventListener("visibilitychange",schedule);
   setInterval(()=>{ if (!document.hidden && display.visible) schedule(); },5000);
   update();

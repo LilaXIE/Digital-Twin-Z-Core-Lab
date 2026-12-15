@@ -11,6 +11,14 @@ export function stepCo2(ppm, people, lps, seconds, config) {
   return steadyState + (ppm - steadyState) * Math.exp(-lps * seconds / volume);
 }
 
+// A visitor arriving inside an interval changes the source at the instant
+// of arrival. Integrate the two constant-source segments in temporal order.
+export function stepWithArrival(ppm, people, lps, seconds, config, slot) {
+  if (!slot?.added || seconds<=slot.delaySeconds) return stepCo2(ppm,people,lps,seconds,config);
+  const before=stepCo2(ppm,people,lps,slot.delaySeconds,config);
+  return stepCo2(before,people+slot.added,lps,seconds-slot.delaySeconds,config);
+}
+
 // occupancyAt and airflowAt receive the start time (ms) of each simulation step.
 export function simulateCo2({ startPpm, startMs, minutes, occupancyAt, airflowAt, config, stepMinutes = config.horizon.simulationStepMinutes }) {
   const points = [{ t: startMs, ppm: startPpm }];

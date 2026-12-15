@@ -1,7 +1,8 @@
 // AI recommendation card (section 7.1): recommended outdoor air and damper, the 60-minute CO₂ peak
 // and the reason. A new recommendation rolls the numbers and sweeps a soft highlight once.
-import { t, clockTime, formatNumber } from "../i18n.js";
-import { homeProjection, selectHomePolicy } from "./ventilation-methods.js";
+import { t, clockTime, formatNumber, pick } from "../i18n.js";
+import { statusLine } from "./policy-lab.js";
+import { homeProjection, selectHomePolicy } from "./policy-store.js";
 import { ui, setView, on } from "../state.js";
 import { recommendationState } from "../data/derived.js";
 import { escapeHtml, icon, rollNumber } from "./dom.js";
@@ -66,11 +67,14 @@ export function renderAiCard() {
     return;
   }
   const row = homeProjection();
-  lps.parentElement.hidden = !row;
+  lps.parentElement.hidden = !row || !!row.holds.length;
   if (row) rollNumber(lps, row.first, { digits: 1 });
   card.querySelector('[data-part="damper"]').textContent = "";
   card.querySelector('[data-part="peak"]').textContent = "";
-  reason.textContent = row ? t("aiHomeProjection", {
+  const particleHold=row?.holds?.includes("particle");
+  reason.textContent = particleHold ?
+    pick({zh:"调风建议暂缓 · 核查颗粒物","zh-Hant":"調風建議暫緩 · 核查顆粒物",en:"Airflow on hold · Check particles"}) :
+    row?.holds?.length ? statusLine(row) : row ? t("aiHomeProjection", {
     minutes: formatNumber(row.duration, 0),
     ppm: formatNumber(row.peak, 0),
   }) : t("aiWaiting");

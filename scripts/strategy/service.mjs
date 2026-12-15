@@ -10,7 +10,7 @@ import { OccupancyEstimator } from "./occupancy-estimator.mjs";
 import { hkDayStart, hkWeekStart, scheduledPriorAt } from "./occupancy-forecast.mjs";
 import { buildRecommendation } from "./recommend.mjs";
 import { forecastReview, savingsReport } from "./review.mjs";
-import { doorChanged, latestNoise, measuredOccupancy, roomCo2, sensorKey } from "./sensors.mjs";
+import { doorChanged, latestNoise, measuredOccupancy, recordOccupancy, roomCo2, sensorKey } from "./sensors.mjs";
 import { fetchHkoOutdoor } from "./weather.mjs";
 
 const HISTORY_DAYS = 8;
@@ -87,7 +87,9 @@ export class StrategyService {
     if (Number.isFinite(values.temperature) && Number.isFinite(values.humidity) && this.config.co2.sensors.includes(id) && newer(this.indoorReadings)) {
       this.indoorReadings.set(id, { temperatureC: values.temperature, humidityPct: values.humidity, t });
     }
-    if (Number.isFinite(values.occupancy) && newer(this.occupancyReadings)) this.occupancyReadings.set(id, { value: values.occupancy, t });
+    if (Object.hasOwn(values, "occupancy")) {
+      recordOccupancy(this.occupancyReadings, id, { value: values.occupancy, t }, this.now(), this.config);
+    }
     if (Number.isFinite(values.noiseLaeq) && newer(this.noiseReadings)) this.noiseReadings.set(id, { value: values.noiseLaeq, t });
     if (Number.isFinite(values.magnetStatus) && this.config.occupancy.doorSensors.includes(id)) {
       const events = (this.doorHistory[id] ||= []);

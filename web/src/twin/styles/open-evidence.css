@@ -1,0 +1,25 @@
+/* The phone layout normally hides every desktop panel. A requested sensor
+   inspection uses the same sheet and controls as the 3D view. */
+body[data-mobile] > #sensor-sheet:not([hidden]) {
+  display: flex !important;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+  border-radius: 0;
+  z-index: 96;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+body[data-mobile] > #sensor-sheet .tw-sheet-grip { display: none; }
+body[data-mobile] > #sensor-sheet #sheet-body {
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+}
+body[data-mobile]:has(> #sensor-sheet:not([hidden])) :is(#mobile-view, #theme-panel) {
+  visibility: hidden;
+  pointer-events: none;
+}

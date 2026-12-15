@@ -45,3 +45,10 @@ export function halfWidthFromTable(table, work, q) {
   const low = Math.floor(position);
   return row[low] + (row[Math.min(100, low + 1)] - row[low]) * (position - low);
 }
+
+// Replay, validation and the published band must all use the same output
+// bounds. A value above the PM model's ceiling can never count as covered.
+export function boundedRange(value, half, spec) {
+  if (!Number.isFinite(value) || !Number.isFinite(half) || half < 0) return null;
+  return [Math.max(spec.min, value - half), Math.min(spec.max, value + half)];
+}

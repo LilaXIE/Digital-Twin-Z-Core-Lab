@@ -49,6 +49,15 @@ th:first-child,td:first-child{text-align:left;padding-left:6px;white-space:norma
 td:first-child{font-weight:600}
 td:last-child,th:last-child{padding-right:6px}
 .numbers{overflow-x:auto}
+.trace{break-inside:avoid}
+.trace td{font-size:12px}
+.trace td small{display:block;font-size:11px}
+.trace td:nth-child(2),.trace td:last-child{white-space:normal;overflow-wrap:normal}
+.trace details{margin-top:6px;color:var(--muted);font-size:12px}
+.trace summary{cursor:pointer;width:fit-content;font-weight:550}
+.trace ol{padding-left:23px;margin:6px 0 0}
+.trace li+li{margin-top:5px}
+.trace strong{color:var(--ink)}
 .method,.notes{margin-top:9px}
 .method p,.scope,.caption{font-size:12.5px;line-height:1.6;color:#42585d}
 .scope{padding:10px 13px;border-radius:10px;background:#f2f7f6}
@@ -74,6 +83,8 @@ footer b{white-space:nowrap}
  td,td:first-child,td:last-child{display:block;border:0;text-align:left;padding:0;white-space:normal}
  td:first-child,td[colspan]{grid-column:1/-1}
  td:first-child{color:var(--accent);font-size:14px}
+ .trace td{font-size:13px;white-space:normal}.trace td:first-child{font-size:14px}
+ .signals td:nth-child(2){grid-column:1/-1}
  td:before{display:block;font-size:11.5px;color:var(--muted)}
  ${mobileLabels(sampled, columns)}
  .paired td[colspan]:before{content:none}
@@ -97,6 +108,17 @@ footer b{white-space:nowrap}
  .sheet:first-child :is(td,th),.sheet:has(.paired) :is(td,th){padding-block:3px}
  .sheet:has(.paired) h2{margin-top:9px}
  .sheet:has(.paired) .method p{line-height:1.4}
+ .sheet:has(.deviation) :is(td,th){padding-block:2px}
+ .sheet:has(.deviation) .method p{line-height:1.34}
+ .sheet:has(.deviation) h2{margin-top:8px;margin-bottom:4px}
+ .sheet:has(.trace) h2{margin-top:8px;margin-bottom:4px}
+ .sheet:has(.trace) :is(th,td){font-size:8.5pt;padding-block:2px}
+ .sheet:has(.trace) .notes{margin-top:5px}
+ .sheet:has(.trace) .zt{margin-top:7px;padding-block:5px}
+ .sheet:has(.trace) .zt-plot{height:96px;margin-top:10px;margin-bottom:35px}
+ .sheet:has(.trace) .zt-legend{margin-top:2px}
+ .sheet:has(.trace) .zt-detail{padding-top:3px}
+ .trace details{display:none}
  :lang(en) .zt-plot{height:115px}
 }
 ${plotStyles}

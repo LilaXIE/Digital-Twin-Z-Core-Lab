@@ -13,12 +13,13 @@ body[data-view="diagnostics"] #theme-panel .tw-panel-head { padding-block:.5rem 
 .dg-head-tools { flex:none; }
 .dg-head-tools .dg-tools { gap:.04rem; }
 .dg-head-tools .tw-icon-button { width:2.1rem; height:2.1rem; }
-@media (min-width:900px) {
-  body[data-view="diagnostics"] #theme-panel:not([hidden]) {
+body[data-view="diagnostics"][data-sheet] :is(#theme-panel,.dg-badge) {visibility:hidden;pointer-events:none}
+@media (min-width:900px) and (min-aspect-ratio:6/5), (min-width:760px) and (min-aspect-ratio:3/2) {
+  body[data-view="diagnostics"] :is(#theme-panel,#sensor-sheet):not([hidden]) {
     left:auto; top:calc(var(--edge) + 5.25rem); bottom:calc(var(--edge) + 4.9rem);
     width:var(--dg-width); height:auto; right:var(--edge);
   }
-  body[data-view="diagnostics"] #theme-panel .tw-sheet-grip {display:none}
+  body[data-view="diagnostics"] :is(#theme-panel,#sensor-sheet) .tw-sheet-grip {display:none}
   :root[data-tier="narrow"] body[data-view="diagnostics"] .tw-center { display:none; }
 }
 .dg-badge.glass-thin {
@@ -123,18 +124,26 @@ body[data-view="diagnostics"] #theme-panel .tw-panel-head { padding-block:.5rem 
 }
 .dg-follow textarea {resize:vertical}
 .dg-data select {width:auto; padding:.22rem}
-@media (max-width:899px) {
+@media (width < 760px), (width < 900px) and (aspect-ratio < 3/2), (aspect-ratio < 6/5) {
+  body[data-view="diagnostics"]:not([data-mobile]) :is(#theme-panel,#sensor-sheet):not(.is-expanded) {
+    left:.5rem;right:.5rem;top:auto;bottom:calc(var(--edge) + var(--tap) + 1.375rem);
+    width:auto;height:min(52vh,32.5rem)
+  }
   .dg-badge.glass-thin {left:50%; bottom:calc(min(52vh,32.5rem) + var(--edge) + var(--tap) + 2rem);}
   body:has(#theme-panel.is-expanded) .dg-badge {display:none;}
 }
 
 
-@media (min-width:640px) and (max-width:899px) {
+@media (640px <= width < 760px), (640px <= width < 900px) and (aspect-ratio < 3/2), (min-width:640px) and (aspect-ratio < 6/5) {
   .dg-badge.glass-thin {left:var(--edge);transform:none}
   body[data-view="diagnostics"]:not([data-mobile]) .dg-time {font-size:.76rem}
+  body[data-view="diagnostics"]:not([data-mobile]) .dg-trend {position:sticky;top:0;align-self:start}
   body[data-view="diagnostics"]:not([data-mobile]) .dg-body {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:1rem; margin-top:.85rem}
   body[data-view="diagnostics"]:not([data-mobile]) .dg-tabs button {font-size:.77rem; padding-inline:.18rem}
   body[data-view="diagnostics"] .tw-sentence {display:none}
+}
+@media (min-width:760px) and (max-height:600px) {
+  .dg-badge.glass-thin {left:var(--edge);transform:none}
 }
 @media (max-width:470px) {
   body[data-view="diagnostics"] #panel-body {padding-inline:1rem}
@@ -311,7 +320,7 @@ body[data-view="diagnostics"] #theme-panel .tw-panel-head { padding-block:.5rem 
   .tw-diag .dg-reading .dg-value { font-size:1.7rem; }
   .tw-diag .dg-reading .dg-value.dg-long { font-size:1rem; }
 }
-@media (max-width:899px) { .dg-badge.glass-thin { max-width:96vw; } }
+@media (width < 760px), (width < 900px) and (aspect-ratio < 3/2), (aspect-ratio < 6/5) { .dg-badge.glass-thin { max-width:96vw; } }
 @media (max-width:490px) {
   /* Two fixed rows keep the timestamp clear of the model on small phones.
      Giving the middle column an explicit width avoids shrink-to-fit wrapping
@@ -329,6 +338,9 @@ body[data-view="diagnostics"] #theme-panel .tw-panel-head { padding-block:.5rem 
   .dg-badge span { grid-row:1; justify-content:center; }
   .dg-badge strong { grid-row:2; }
   .dg-badge span i { font-size:14px; }
+}
+@media (min-width:760px) and (max-height:600px) {
+  .dg-badge.glass-thin {left:var(--edge);transform:none}
 }
 @media (max-width:470px) {
   .dg-dialog .dg-modal { padding-inline:.88rem; }

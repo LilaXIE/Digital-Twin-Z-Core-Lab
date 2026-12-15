@@ -1,0 +1,45 @@
+/* Forecast competition lives inside the existing frosted accuracy card. */
+#ai-page .fl-panel {
+  margin-top:.95rem; padding-top:.9rem; border-top:1px solid var(--line);
+  scroll-margin-top:6.5rem; color:var(--text); font-variant-numeric:tabular-nums;
+}
+#ai-page .fl-head {
+  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.28rem .65rem;
+}
+#ai-page .fl-head h3 {margin:0; font-size:1rem; font-weight:620; line-height:1.4;}
+#ai-page .fl-head span {color:var(--text-2); overflow-wrap:anywhere;}
+#ai-page .fl-note {margin:.54rem 0; font-size:var(--fs-caption); line-height:1.55; color:var(--text-2); text-wrap:pretty;}
+#ai-page .fl-panel .fa-details {margin-top:.2rem;}
+#ai-page .fl-panel table {
+  width:100%; max-width:100%; font-size:inherit; line-height:1.35;
+  table-layout:fixed; border-collapse:collapse; margin:.65rem 0;
+}
+#ai-page .fl-panel caption {text-align:start; color:var(--text-2); overflow-wrap:anywhere; padding-block-end:.3rem;}
+#ai-page .fl-rank caption {caption-side:bottom; padding:.35rem 0 0; font-size:.78rem;}
+#ai-page .fl-panel :is(td,th) {
+  padding:.34rem .22rem; border:none; font-weight:500; overflow-wrap:anywhere;
+  white-space:normal; text-align:end; text-wrap:balance;
+}
+#ai-page .fl-panel thead th {color:var(--text-2); font-weight:460; vertical-align:bottom; border-bottom:1px solid var(--line);}
+#ai-page .fl-panel th:first-child {text-align:start; padding-inline-start:0; width:25%;}
+#ai-page .fl-panel :is(th,td):last-child {padding-inline-end:0;}
+#ai-page .fl-rank th:last-child {width:17%;}
+#ai-page .fl-rank td > div {display:grid; grid-template-columns:minmax(0,1fr) minmax(3.95rem,auto); gap:.45rem; align-items:center;}
+#ai-page .fl-rank b {font-weight:610;}
+#ai-page .fl-rank td:last-child {color:var(--text-2);}
+#ai-page .fl-rank td span {display:block; height:.42rem; background:var(--control-well); border-radius:1rem;}
+#ai-page .fl-rank td i {display:block; height:100%; border-radius:inherit; background:var(--text); opacity:.61;}
+#ai-page .fl-grid tbody tr + tr > * {border-top:1px solid var(--line);}
+@container forecast (max-width:23rem) {
+  #ai-page .fl-panel table {font-size:.76rem;}
+  #ai-page .fl-panel :is(td,th) {padding-inline:.1rem;}
+  #ai-page .fl-panel .fl-grid th:first-child {width:21%;}
+  #ai-page .fl-rank td > div {grid-template-columns:minmax(0,1fr) minmax(3.25rem,auto); gap:.22rem;}
+  #ai-page .fl-rank th:last-child {width:23%;}
+}
+@container forecast (max-width:15rem) {
+  #ai-page .fl-rank td > div {display:block;}
+  #ai-page .fl-rank td span {display:none;}
+  #ai-page .fl-panel .fl-rank th:first-child {width:30%;}
+  #ai-page .fl-rank th:last-child {width:27%;}
+}

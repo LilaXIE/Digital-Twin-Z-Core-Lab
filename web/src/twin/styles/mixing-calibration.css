@@ -1,0 +1,69 @@
+.ds-study .ds-nav {
+  display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; gap:.38rem; padding-block:.12rem .3rem;
+}
+.ds-study .ds-nav button {white-space:normal; overflow-wrap:anywhere}
+.ds-study .ds-nav .tw-seg {min-width:0}
+.ds-study .ds-nav .tw-seg:first-child {flex:1 1 13rem}
+.ds-study .ds-nav .tw-seg:last-child {margin-inline-start:auto}
+.ds-study .ds-readonly {font-size:.77rem; color:var(--text-2); margin:.28rem 0 .5rem}
+.mc-root {color:var(--text); min-width:0; font-size:.865rem; line-height:1.45}
+.mc-root p {margin:.36rem 0; text-wrap:pretty}
+.mc-root h3 {margin:.72rem 0 .45rem; font-size:.91rem; font-weight:570}
+.mc-root b,.mc-root strong {font-weight:590}
+.mc-root .mc-summary {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);
+  gap:.72rem; align-items:center; margin:.68rem 0 .88rem; padding:.9rem 1rem;
+  border-radius:1.15rem; background:var(--glass-sheen); box-shadow:var(--card-inset-rim);
+}
+.mc-root .mc-summary span,.mc-root .mc-summary p {font-size:.81rem; color:var(--text-2)}
+.mc-root .mc-summary p {margin-bottom:0}
+.mc-root .mc-summary strong {display:block; font-size:1.88rem; line-height:1.16; letter-spacing:-.025em; margin:.18rem 0}
+.mc-root .mc-summary strong small,.mc-root .mc-errors b small {display:inline; font-size:.78rem; font-weight:460; letter-spacing:0}
+.mc-root .mc-errors,.mc-root .mc-pair {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; margin-block:.48rem}
+.mc-root .mc-errors>div+div,.mc-root .mc-pair>div+div {border-inline-start:1px solid var(--line); padding-inline-start:.65rem}
+.mc-root .mc-errors b,.mc-root .mc-pair b {display:block; font-size:1.1rem; line-height:1.4}
+.mc-root .mc-pair {grid-template-columns:repeat(2,minmax(0,1fr))}
+.mc-root .mc-sources {display:grid; gap:.24rem; margin-top:.57rem; font-size:.78rem; color:var(--text-2)}
+.mc-root .mc-sources>div {display:flex; align-items:baseline; justify-content:space-between; gap:.05rem .48rem; flex-wrap:wrap}
+.mc-root .mc-sources b {font-weight:520; color:var(--text)}
+.mc-root .mc-inspect,.mc-root .mc-volume {
+  border-top:1px solid var(--line); margin-top:.8rem; padding-top:.63rem;
+}
+.mc-root .mc-volume h3 {margin-top:0}
+.mc-root .mc-volume>p,.mc-root .mc-proof {color:var(--text-2); font-size:.82rem}
+.mc-root .mc-switch {display:flex; align-items:center; gap:.26rem; max-width:100%}
+.mc-root .mc-switch button {flex:none}
+.mc-root .mc-switch button:disabled {opacity:.32; pointer-events:none}
+.mc-root select,.mc-root input {
+  min-width:0; max-width:100%; padding:.38rem .56rem; min-height:2.14rem; border-radius:.7rem;
+  font:inherit; color:var(--text); background:var(--surface-sunken); border:1px solid var(--line);
+}
+.mc-root select option {background:var(--surface-raised); color:var(--text)}
+.mc-root select {font-size:.825rem}
+.mc-root .tw-chart {margin-block:.26rem .28rem; height:10.4rem}
+/* Inspecting adjacent nights should not restart a drawing animation. */
+.mc-root .tw-chart.is-entering .line:not(.dashed) {animation:none; stroke-dasharray:none; stroke-dashoffset:0}
+.mc-root .tw-chart .line.dashed {animation:none}
+.mc-root .tw-legend {flex-wrap:wrap; margin:.45rem 0 .02rem; row-gap:.2rem}
+.mc-root .mc-fields {display:grid; align-items:end; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.48rem; margin:.45rem 0}
+.mc-root .mc-fields label {display:grid; min-width:0; gap:.25rem}
+.mc-root .mc-proof {display:flex; gap:.55rem; align-items:flex-start; margin-top:.75rem}
+.mc-root .mc-proof input {accent-color:var(--text); min-height:0; width:1rem; height:1rem; flex:none; margin:.13rem 0 0}
+.mc-root output {display:block; margin:.65rem 0 .28rem; color:var(--text); font-weight:520}
+.mc-root .mc-method {border-top:1px solid var(--line); padding-top:.42rem}
+.mc-root :is(select,input,summary,button):focus-visible {outline:2px solid var(--text); outline-offset:2px}
+@media(max-width:480px) {
+  .ds-study .ds-nav .tw-seg {flex:1 1 auto}
+  .mc-root .mc-summary {grid-template-columns:1fr; gap:.5rem; padding:.72rem .85rem}
+  .mc-root .mc-summary p {margin-top:.16rem}
+  .mc-root .mc-summary strong {font-size:1.6rem}
+  .mc-root .mc-errors {gap:.34rem}
+  .mc-root .mc-errors>div+div {padding-inline-start:.34rem}
+  .mc-root .mc-errors b {font-size:1rem}
+  .mc-root .mc-errors b small {font-size:.65rem}
+  .mc-root .mc-switch {width:100%; justify-content:space-between}
+  .mc-root .mc-switch select {flex:1; text-align:center}
+  .mc-root .mc-fields {grid-template-columns:1fr}
+  .mc-root .mc-fields select,.mc-root .mc-fields input {font-size:1rem}
+}

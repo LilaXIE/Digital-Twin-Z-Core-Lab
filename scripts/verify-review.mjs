@@ -1,5 +1,5 @@
 // Live acceptance test. Only historical read requests to the local visitor monitor.
-// node scripts/verify-review.mjs [24h] [7d] [30d] [--force]
+// node scripts/verify-review.mjs [24h] [7d] [30d] [--candidate] [--built] [--legacy] [--force]
 import assert from "node:assert/strict";
 import { WebSocket } from "ws";
 import { SITE } from "../web/src/twin/config/site.js";
@@ -9,12 +9,16 @@ import { analyzeCSV } from "../web/src/review/engine.js";
 import { defaults, stamp, metrics, fmt, pct, schedule } from "../web/src/review/findings.js";
 import { periodEvidence, findingsFor, REVIEW_KEYS, MIN_PAIRS } from "../web/src/review/period.js";
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2).filter(v=>!["--candidate","--built","--legacy"].includes(v));
+const alternate=process.argv.includes("--candidate"), built=process.argv.includes("--built");
+const uiPort=alternate ? (built ? 5208 : 5206) : (built ? 5204 : 5202);
+const bridgePort=alternate ? (built ? 8800 : 8798) : (built ? 8794 : 8792);
+let batch=false;
 const force = args.includes("--force");
 const ranges = new Map([["24h",1],["1",1],["7d",7],["7",7],["30d",30],["30",30]]);
 const days = [...new Set(args.filter(x => x !== "--force").map(x => ranges.get(x)))];
 if (args.includes("--help") || days.includes(undefined)) {
-  console.log("node scripts/verify-review.mjs [24h] [7d] [30d] [--force]\n默认检查全部时段。--force 跳过监测服务的历史缓存。");
+  console.log("node scripts/verify-review.mjs [24h] [7d] [30d] [--candidate] [--built] [--legacy] [--force]\n默认检查全部时段。--force 跳过监测服务的历史缓存。");
   process.exit(args.includes("--help") ? 0 : 2);
 }
 globalThis.window = { location: { search: "?lang=zh" }, matchMedia: () => ({ addEventListener() {} }) };
@@ -55,7 +59,7 @@ function verifyPairs(a, snap, key, pairs) {
     pairs.delta===middle(after.map((x,i)=>x-before[i])), "配对中位数错误 "+key);
 }
 let serial = 0;
-const ws = new WebSocket("ws://127.0.0.1:8792", {origin:"http://127.0.0.1:5202",handshakeTimeout:5000});
+const ws = new WebSocket("ws://127.0.0.1:"+bridgePort, {origin:"http://127.0.0.1:"+uiPort,handshakeTimeout:5000});
 ws.on("error", () => {}); // Pending requests handle and report transport errors.
 
 // One outstanding historical request. Never treat unsolicited telemetry as a reply.
@@ -114,6 +118,14 @@ async function verify(days) {
     return error==="mismatch" ? {error} : reply;
   }
   const provider = {kind:"live", isOpen:() => ws.readyState === WebSocket.OPEN,
+    supportsHistoryGrid:()=>batch,
+    async requestDiagnosticRange(days,stop) {
+      const t = performance.now(), requestId="diagnostic-verify-"+(++serial);
+      const reply=await receive("diagnostic-history",{type:"diagnostic-history-request",requestId,days,stop,force},34000);
+      if (reply.cached) hits++;
+      log("  #"+(++requests),"批量",days+"d",elapsed(t),reply.error?"切回逐台读取 "+reason(reply.error):reply.cached?"复用完整时段":"新读取");
+      return reply;
+    },
     requestDiagnosticSensor:(id,hours) => query(hours,id)};
   log("\n"+(days===1 ? "24h" : days+"d"));
   try {
@@ -209,7 +221,8 @@ async function verify(days) {
 const started = performance.now();
 try {
   const status = await receive("control-status",null,7000);
-  assert(status.readOnly===true && status.monitor===true,"本机 8792 只读监测服务不可用");
+  assert(status.readOnly===true && status.monitor===true,"本机 "+bridgePort+" 只读监测服务不可用");
+  if(!process.argv.includes("--legacy")) batch=(await receive("bridge-status",null,15000)).features?.diagnosticGrid===1;
   log("ZB202 只读核验 · 香港时间 ·",schedule(p),"· 最低有效及配对覆盖",pct(MIN_PAIRS));
   for (const n of days.length ? days : [1,7,30]) {
     try { await verify(n); }

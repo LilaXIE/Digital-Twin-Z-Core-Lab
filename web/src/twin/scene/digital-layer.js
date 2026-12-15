@@ -1,17 +1,13 @@
 // The digital layer (section 13.4): component outlines, MEP in translucent accent, sensor IDs and
 // a vertical data line from each sensor. Hidden until a ripple, the lens or the opening reveals it.
 import * as THREE from "three";
-import { digitalGeometry } from "./model-binary.js";
+import { digitalGeometry, fetchOverlay } from "./model-binary.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { scene, camera, getCanvas, onBeforeRender, startAnimation, stopAnimation, requestRender } from "./viewer.js";
+import { scene, camera, getCanvas, onBeforeRender, onAfterRender, startAnimation, stopAnimation, requestRender } from "./viewer.js";
 import { shared, MASK_GLSL } from "./materials.js";
+import { mark } from "../perf.js";
 
-let edges = null;
-let ghost = null;
-let dataLines = null;
-const labels = [];
-let layerElement = null;
-let effectActive = false;
+let ensureOverlay = null;
 
 const vertexShader = "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }";
 const digitalFragment = /* glsl */`
@@ -40,9 +36,11 @@ export function buildDigitalGeometry(items) {
     if (item.modelId === "sensor") continue; // sensors are shown by their ID labels instead
     for (const mesh of item.meshes) {
       if (mesh.userData.key === "grating") continue;
-      const base = mesh.geometry.clone();
-      base.deleteAttribute("uv");
-      base.deleteAttribute("normal");
+      // The live model may already carry baked light and edge attributes.
+      // Weld on position only, exactly as in the offline compiler.
+      const base = new THREE.BufferGeometry();
+      base.setAttribute("position", mesh.geometry.attributes.position);
+      if (mesh.geometry.index) base.setIndex(mesh.geometry.index);
       const welded = mergeVertices(base, 1e-4);
       edgeGeometries.push(new THREE.EdgesGeometry(welded, 30));
       if (item.modelId === "mep") {
@@ -58,37 +56,88 @@ export function buildDigitalGeometry(items) {
   };
 }
 
-export function initDigitalLayer({ items, sensorAnchors, topY, element }) {
-  layerElement = element;
-  const { lines, ghostMesh } = digitalGeometry.get(items) ?? buildDigitalGeometry(items);
-  edges = new THREE.LineSegments(lines, digitalMaterial(0.9));
-  edges.renderOrder = 6;
-  edges.frustumCulled = false;
-  scene.add(edges);
-  if (ghostMesh) {
-    ghost = new THREE.Mesh(ghostMesh, digitalMaterial(0.32, { depthTest: false }));
-    ghost.renderOrder = 7;
-    ghost.frustumCulled = false;
-    scene.add(ghost);
+// Share one request between a background warmup, presentation and gestures.
+// A failed speculative request never spends CPU welding the scene. On use,
+// reconstruct just the missing lines from the already-loaded IFC surfaces.
+export function createOverlaySource(items, request = fetchOverlay, build = buildDigitalGeometry) {
+  const descriptor = digitalGeometry.get(items);
+  let warm, required;
+  return (demand = false) => {
+    warm ??= Promise.resolve().then(() => {
+      if (descriptor?.lines) return descriptor; // v1/v2 package
+      if (!descriptor?.key) return null; // original Fragments path
+      mark("overlay-fetch");
+      return request(descriptor.key, demand ? "high" : "low");
+    }).catch(() => null);
+    if (demand && !required) {
+      // Do not let an unresponsive optional download hold a guided intro
+      // or swallow the first interaction. A late response cannot replace
+      // the geometry chosen for this scene.
+      let timer;
+      const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), 700); });
+      required = Promise.race([warm, timeout]).then(loaded => {
+        clearTimeout(timer);
+        if (loaded) return loaded;
+        mark("overlay-rebuild");
+        return build(items);
+      }).catch(() => {
+        mark("overlay-skipped");
+        return null; // keep the primary room and sensor IDs usable
+      });
+    }
+    return required || warm;
+  };
+}
+
+export function initDigitalLayer({ source, sensorAnchors, topY, element, presentation }) {
+  const layer = new THREE.Group();
+  layer.name = "Digital overlay";
+  layer.visible = false;
+  scene.add(layer);
+  const labels = [];
+  let installed = false;
+  async function prepare(demand) {
+    if (installed) return;
+    const geometry = await source(demand);
+    if (!geometry || installed) return;
+    const edges = new THREE.LineSegments(geometry.lines, digitalMaterial(.9));
+    edges.renderOrder = 6;
+    edges.frustumCulled = false;
+    layer.add(edges);
+    if (geometry.ghostMesh) {
+      const ghost = new THREE.Mesh(geometry.ghostMesh, digitalMaterial(.32, { depthTest: false }));
+      ghost.renderOrder = 7;
+      ghost.frustumCulled = false;
+      layer.add(ghost);
+    }
+    installed = true;
+    mark("overlay-ready");
+    if (layer.visible) requestRender();
   }
+  ensureOverlay = () => installed ? null : prepare(true);
   // Data lines: straight up from each sensor to a "data plane" at the top of the room. The LoRaWAN
   // gateway position is not known yet, so no network topology is drawn.
   const positions = [];
   for (const { anchor } of sensorAnchors) positions.push(anchor.x, anchor.y, anchor.z, anchor.x, topY, anchor.z);
   const lineGeometry = new THREE.BufferGeometry();
   lineGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  dataLines = new THREE.LineSegments(lineGeometry, digitalMaterial(0.75));
+  const dataLines = new THREE.LineSegments(lineGeometry, digitalMaterial(0.75));
   dataLines.renderOrder = 6;
-  scene.add(dataLines);
+  layer.add(dataLines);
   for (const { id, anchor } of sensorAnchors) {
     const el = document.createElement("span");
     el.className = "tw-digital-label";
     el.textContent = id;
     el.hidden = true;
-    layerElement.appendChild(el);
+    element.appendChild(el);
     labels.push({ el, anchor });
   }
-  onBeforeRender(updateLabels);
+  onBeforeRender(() => updateDigitalLayer(layer, labels));
+  if (presentation) return ensureOverlay();
+  const off = onAfterRender(() => {
+    off();
+    void prepare(false);
+  });
 }
 
 const projected = new THREE.Vector3();
@@ -98,16 +147,26 @@ function digitalStrength(point) {
   const intro = shared.uIntroActive.value > 0.5 && point.y < shared.uIntroCut.value && Math.hypot(point.x - shared.uRealCenter.value.x, point.z - shared.uRealCenter.value.z) > shared.uRealRadius.value ? 1 : 0;
   return Math.max(ripple, lens, intro);
 }
-function updateLabels() {
-  if (!effectActive && !labels.some((label) => !label.el.hidden)) return;
+function updateDigitalLayer(layer, labels) {
+  // Read the same uniforms as the shader. An overlapping lens and ripple
+  // must remain visible until both are done. Skip all draw calls at rest.
+  const active = (shared.uRippleRadius.value > 0 && shared.uRippleFade.value > 0) ||
+    shared.uLensStrength.value > 0 || (shared.uIntroActive.value > .5 && shared.uRealRadius.value < 1e5);
+  if (!active && !layer.visible) return;
+  layer.visible = active;
+  if (!active) {
+    for (const label of labels) label.el.hidden = true;
+    return;
+  }
   const canvas = getCanvas();
+  const width = canvas.clientWidth, height = canvas.clientHeight;
   for (const label of labels) {
-    const strength = effectActive ? digitalStrength(label.anchor) : 0;
+    const strength = digitalStrength(label.anchor);
     label.el.hidden = strength < 0.05;
     if (label.el.hidden) continue;
     projected.copy(label.anchor).project(camera);
     label.el.style.opacity = strength.toFixed(2);
-    label.el.style.transform = `translate3d(${((projected.x + 1) * 0.5 * canvas.clientWidth).toFixed(1)}px, ${((1 - projected.y) * 0.5 * canvas.clientHeight).toFixed(1)}px, 0)`;
+    label.el.style.transform = `translate3d(${((projected.x + 1) * 0.5 * width).toFixed(1)}px, ${((1 - projected.y) * 0.5 * height).toFixed(1)}px, 0)`;
   }
 }
 
@@ -122,19 +181,26 @@ export function ripple(point) {
   const hold = reduced ? 300 : 600;
   const fade = reduced ? 300 : 500;
   const maxRadius = 6;
-  effectActive = true;
+  // Start the ring immediately. If the very first click races a network
+  // failure, keep the reveal until the local outlines have had a frame.
+  let fadeAt = start + grow + hold;
+  const pending = ensureOverlay?.();
+  let ready = !pending;
+  if (pending) void pending.then(() => {
+    ready = true;
+    fadeAt = Math.max(fadeAt, performance.now() + 100);
+  });
   startAnimation("ripple");
   const step = (now) => {
-    const t = now - start;
+    const t = Math.max(0, now - start);
     const growX = grow ? Math.min(1, t / grow) : 1;
     shared.uRippleRadius.value = maxRadius * (1 - (1 - growX) ** 3);
-    shared.uRippleFade.value = t < grow + hold ? 1 : Math.max(0, 1 - (t - grow - hold) / fade);
+    shared.uRippleFade.value = !ready || now < fadeAt ? 1 : Math.max(0, 1 - (now - fadeAt) / fade);
     requestRender();
-    if (t < grow + hold + fade) rippleTimer = requestAnimationFrame(step);
+    if (!ready || now < fadeAt + fade) rippleTimer = requestAnimationFrame(step);
     else {
       shared.uRippleRadius.value = 0;
       shared.uRippleFade.value = 0;
-      effectActive = shared.uLensStrength.value > 0;
       stopAnimation("ripple");
     }
   };
@@ -144,7 +210,7 @@ export function ripple(point) {
 let lensTimer = 0;
 export function lensStart(point) {
   shared.uLensCenter.value.copy(point);
-  effectActive = true;
+  void ensureOverlay?.();
   animateLens(1, 150);
 }
 export function lensMove(point) {
@@ -158,15 +224,11 @@ function animateLens(target, duration) {
   const start = performance.now();
   startAnimation("lens");
   const step = (now) => {
-    const x = Math.min(1, (now - start) / duration);
+    const x = THREE.MathUtils.clamp((now - start) / duration, 0, 1);
     shared.uLensStrength.value = from + (target - from) * x;
     requestRender();
     if (x < 1) lensTimer = requestAnimationFrame(step);
-    else {
-      if (target === 0) { effectActive = shared.uRippleFade.value > 0; stopAnimation("lens"); }
-    }
+    else stopAnimation("lens"); // a held, motionless lens needs no frames
   };
   lensTimer = requestAnimationFrame(step);
 }
-
-export function setDigitalIntro(active) { effectActive = active || effectActive; }

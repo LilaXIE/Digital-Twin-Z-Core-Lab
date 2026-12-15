@@ -82,6 +82,9 @@ export function recommendationAssumptions(config, basis) {
     volumeM3: config.room.volumeM3, generationLpsPerPerson: config.co2.generationLpsPerPerson,
     existingDamperPct: config.ventilation.baselineDamperPct, existingLps: Math.round(damperToLps(config.ventilation.baselineDamperPct, curve)),
     maxLps: Math.round(damperToLps(config.ventilation.damperMaxPct, curve)),
+    // Flow span proxy only for shadow simulations. Physical actuator limits
+    // and the BAS command path remain in the bridge's independent controller.
+    maxFlowChangeFraction: config.control.maxDamperChangePctPerStep / 100,
     minPerPersonLps: config.ventilation.perPersonLps, minPerAreaLps: config.ventilation.perAreaLps, floorAreaM2: config.room.floorAreaM2,
     ahuSchedule: config.ventilation.ahuSchedule, ahuScheduleSource: config.ventilation.ahuScheduleSource || "inferred", ahuOffLps: config.ventilation.ahuOffLps,
     plantCop: config.energy.plantCop, optimizer: config.optimizer.method, calibratedAt: config.calibration?.calibratedAt || null,

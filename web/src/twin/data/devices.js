@@ -2,6 +2,7 @@
 // Live and demo data are separate datasets: switching demo off simply switches back to live.
 import { safetySensorStatus } from "../../shared/sensor-status.js";
 import { SITE } from "../config/site.js";
+import { seatValue } from "../../../../scripts/seat-events.mjs";
 
 export const METRICS = {
   temperature: { label: { zh: "室内温度", "zh-Hant": "室內溫度", en: "Indoor temperature" }, unit: "°C", icon: "ph-thermometer-simple", digits: 1 },
@@ -200,11 +201,21 @@ export function ingestTelemetry(dataset, message, trendWindowMs = 26 * 3600000) 
   const snapshot = snapshotFor(dataset, device.id);
   const changed = [];
   for (const [key, raw] of Object.entries(message.values || {})) {
-    if (raw == null) continue;
-    const value = Number(raw);
-    if (!Number.isFinite(value)) continue;
+    const seat = device.model === "VS341" && key === "occupancy";
+    const revoked = seat && message.metrics?.occupancy?.invalid === true;
+    if (raw == null && !revoked) continue;
+    let value = seat ? seatValue(raw) : Number(raw);
+    if (revoked) value = null;
+    if (!seat && !Number.isFinite(value)) continue;
     const trend = (snapshot.trends[key] ||= []);
-    if (!trend.some((sample) => sample.time === sampleTime)) {
+    const prior = trend.find(sample => sample.time === sampleTime);
+    // A bridge correction may arrive after the original sample. Keep an
+    // explicit gap, so lookups cannot silently fall back to an older state.
+    if (seat && prior && prior.value !== value) {
+      prior.value = null;
+      value = null;
+    }
+    if (!prior) {
       trend.push({ time: sampleTime, value });
       if (trend.length > 1 && trend.at(-2).time > sampleTime) trend.sort((a, b) => a.time - b.time);
       const cutoff = Date.now() - trendWindowMs;

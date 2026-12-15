@@ -1,5 +1,5 @@
 // WebSocket connection to the data bridge (scripts/influxdb-bridge.mjs, port 8787).
-// The protocol is unchanged; room-history-request and reading-stats are the only additions.
+// Negotiate optional room batches per connection. Older bridges still return device histories.
 import { takeBridge } from "./handshake.js";
 import { bridgeUrl } from "../../shared/bridge-url.js";
 import { roomStep, particleHours, withParticles } from "../../shared/room-particles.js";
@@ -20,6 +20,7 @@ const pendingReplies = new Map();
 // The public bridge permits one sensor-history query per connection. A range
 // must never replace the device sheet's selection, trend data or loading state.
 let diagnosticQuery = null;
+let batchVersion = 0;
 let roomQuery = null;
 
 // The bridge rounds stop UP, so a returned mean may still describe a partial
@@ -106,6 +107,8 @@ function handle(message) {
       return;
     }
     case "bridge-status":
+      batchVersion = message.features?.diagnosticGrid===1 ? 1 : 0;
+      live.assistantTools = message.features?.assistantTools===1;
       live.assistantReady = Boolean(message.features?.assistant); // set by a bridge that has a model connected
       live.connection = { ...live.connection, known: true, connected: Boolean(message.connected), retryAt: null,
         diagnostic: message.error ? `Query failed (${message.error.code || message.error.name}): ${message.error.message}. Last success: ${message.lastSuccessAt || "none"}` : "" };
@@ -134,7 +137,21 @@ function handle(message) {
       return;
     case "calendar": live.meetings = message.meetings || []; emit("data", { kind: "calendar" }); return;
     case "ai-review": live.aiReview = { savings: message.savings, forecast: message.forecast }; emit("data", { kind: "ai-review" }); return;
-    case "forecast": live.forecast = message; emit("data", { kind: "forecast" }); return;
+    case "forecast": {
+      const receivedAt = Date.now();
+      // Forecast and control arrive independently. Retain only the preceding
+      // issue so a new forecast never changes the previous control's inputs.
+      if (live.forecast?.generatedAt !== message.generatedAt) live.priorForecast = live.forecast;
+      live.forecast = message;
+      emit("data", { kind: "forecast" });
+      const capture=()=>void import("./forecast-capture.js").then(m=>m.captureForecast(message,receivedAt)).catch(()=>{});
+      if (typeof window.requestIdleCallback==="function") window.requestIdleCallback(capture,{timeout:4500});
+      else window.setTimeout(capture,1600);
+      return;
+    }
+    case "diagnostic-history":
+      if (String(message.requestId).startsWith("diagnostic-grid-")) settleReply(message);
+      return;
     case "device-health": live.deviceHealth = message; emit("data", { kind: "device-health" }); return;
     case "standby-report": live.standby = message; emit("data", { kind: "standby" }); return;
     case "calendar-result":
@@ -236,6 +253,7 @@ export function connect() {
     return;
   }
   const owner = socket;
+  batchVersion=0;
   const onOpen = () => {
     if (owner !== socket) return;
     retryAttempt = 0;
@@ -258,17 +276,19 @@ export function connect() {
     if (owner !== socket) return;
     if (diagnosticQuery) finishDiagnostic({ requestId: diagnosticQuery.id, error: "offline" });
     for (const id of pendingReplies.keys()) {
-      if (id.startsWith("room-history-")) settleReply({ requestId: id, error: "offline" });
+      if (id.startsWith("room-history-") || id.startsWith("diagnostic-grid-")) settleReply({ requestId: id, error: "offline" });
     }
     roomQuery = null;
     live.roomHistoryLoading = false;
     live.roomHistoryError = "offline";
     live.assistantReady = false;
+    live.assistantTools = false;
     for (const listener of assistantListeners.values()) listener({kind:"error"});
     assistantListeners.clear();
     socket = null;
     live.connection = { ...live.connection, known: true, connected: false, diagnostic: "Browser lost the connection to the data bridge; reconnecting" };
     live.control = { ...live.control, connected: false };
+    live.priorForecast = null;
     live.member = null; // the next connection resumes the session from the token
     for (const pending of live.pendingControls.values()) window.clearTimeout(pending.timeoutId);
     live.pendingControls.clear();
@@ -335,6 +355,18 @@ export const bridgeApi = {
   cancelAssistant(id) {
     if (!assistantListeners.delete(id)) return;
     send({ type: "assistant-cancel", requestId: id });
+  },
+  supportsHistoryGrid: () => batchVersion===1,
+  async requestDiagnosticRange(days,stop,{force=false}={}) {
+    if (!isOpen()) return {error:"offline"};
+    if (batchVersion!==1 || ![7,30].includes(days)) return {error:"unsupported"};
+    const id=requestId("diagnostic-grid");
+    const pending=awaitReply(id,33000,{error:"timeout"});
+    try {
+      if (send({type:"diagnostic-history-request", requestId:id, days, stop, force})) return pending;
+    } catch { /* disconnected */ }
+    settleReply({requestId:id,error:"offline"});
+    return pending;
   },
   async requestDiagnosticSensor(deviceId, hours, { force = false } = {}) {
     const device = deviceById(deviceId);

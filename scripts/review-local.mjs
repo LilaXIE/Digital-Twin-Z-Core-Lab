@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { connect } from "node:net";
+import { existsSync,readFileSync } from "node:fs";
 import { WebSocket } from "ws";
 import { monitor } from "./review-monitor.mjs";
 
@@ -8,10 +9,30 @@ const host = "127.0.0.1";
 // Use separate ports so a production-like build never borrows the
 // unbundled Vite dev session or its origin-locked visitor connection.
 const built = process.argv.includes("--built");
-const uiPort = built ? 5204 : 5202;
-const bridgePort = built ? 8794 : 8792;
+const alternate = process.argv.includes("--candidate");
+const uiPort = alternate ? (built ? 5208 : 5206) : (built ? 5204 : 5202);
+const bridgePort = alternate ? (built ? 8800 : 8798) : (built ? 8794 : 8792);
 const origin = `http://${host}:${uiPort}`;
-const url = `${origin}/twin.html?bridgePort=${bridgePort}&demo=0&lang=zh&bim=1`;
+const snapshot=new URL("../.cache/dispatch-review.json",import.meta.url);
+const url = `${origin}/twin.html?bridgePort=${bridgePort}&demo=0&lang=zh&bim=1`+
+  (alternate && existsSync(snapshot)?"&study=1#ai":"");
+
+// Private review only. No telemetry in dist/, no remote/multi-origin access.
+function attachReview(server) {
+  server.middlewares.use((req,res,next)=>{
+    if(req.url!=="/__zb-review/dispatch.json")return next();
+    res.setHeader("Cache-Control","no-store");
+    res.setHeader("Cross-Origin-Resource-Policy","same-origin");
+    if(req.headers.host!==host+":"+uiPort || req.headers["sec-fetch-site"]!=="same-origin" ||
+       (req.headers.origin && req.headers.origin!==origin) || req.method!=="GET"){
+      res.writeHead(403).end();
+      return;
+    }
+    if(!existsSync(snapshot)){res.writeHead(204).end();return;}
+    res.setHeader("Content-Type","application/json");
+    res.end(readFileSync(snapshot));
+  });
+}
 
 async function listening(port) {
   const socket = connect({ host, port });
@@ -73,13 +94,14 @@ async function start() {
     if (!hasTwin) {
       const { createServer, preview } = await import("vite");
       const local = { host, port:uiPort, strictPort:true, open:false };
-      if (built) vite = await preview({ preview:local });
+      const plugins=[{name:"private-dispatch",configureServer:attachReview,configurePreviewServer:attachReview}];
+      if (built) vite = await preview({ preview:local, plugins });
       else {
-        vite = await createServer({ server:local });
+        vite = await createServer({ server:local, plugins });
         await vite.listen();
       }
     }
-    if (!hasMonitor) await once(monitor({ port: bridgePort, uiPort }), "listening");
+    if (!hasMonitor) await once(monitor({ port: bridgePort, uiPort, prepare: !process.argv.includes("--no-prepare") }), "listening");
   } catch (error) {
     await vite?.close();
     throw error;

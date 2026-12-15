@@ -1,18 +1,26 @@
-import { intervalSavings } from "../../../../scripts/strategy/energy.mjs";
+import { energyBasis, energyText, statusLine } from "./policy-lab.js";
 // AI details (section 7.2), carried over from the local strategy.html with all of its content:
 // summary tiles, the indoor-environment forecast with its accuracy, estimated savings, CO₂ under the
 // recommendation against existing operation, occupancy timeline, airflow history, the assumptions
 // behind the recommendation, the former AI card's control mode and supply-air setpoint, meeting
 // schedule, and the internal shadow-mode section. The card grows into this page (View Transition).
 import { t, pick, getLang, clockTime, dateTime, locale } from "../i18n.js";
-import { ui, settings, setView, on } from "../state.js";
+import { ui, settings, setView, on, emit } from "../state.js";
 import { data, provider } from "../data/store.js";
 import { recommendationState } from "../data/derived.js";
+import { energyPeriods } from "../data/policy-energy.js";
+import { sameForecastCycle, supported } from "../data/policy-climate.js";
+import { stepWithArrival } from "../../../../scripts/strategy/co2-model.mjs";
 import { FORECAST_LEVELS, FORECAST_RANGES, TARGET_VIEW, TRACK_LEADS, accuracyRows, fanData, forecastState, forecastTargets, leadParts, skillParts, trackPoints } from "../data/forecast-view.js";
+import { forecastLog } from "../data/forecast-capture.js";
+import { SLOT_MS } from "../../../../scripts/forecast/grid.mjs";
+import { partitionForecasts } from "../data/forecast-records.js";
+import { auditSelector, backtestPanel, boundsNotice, issuedCsv, issuedPanel, issuedTrend, replayPanel } from "./forecast-audit.js";
+import { openEvidence } from "./open-evidence.js";
 import { lineChart, legend, cssVar } from "./charts/timeline.js";
 import { fanChart } from "./charts/fan.js";
 import { escapeHtml, icon, term } from "./dom.js";
-import { ahuHours, ahuOff, dayTime, reasonText, weekdayName } from "./ai-text.js";
+import { ahuHours, dayTime, reasonText } from "./ai-text.js";
 import { SITE } from "../config/site.js";
 import { exportSavingsCsv, printWeeklyReport } from "./export.js";
 import { savingsEvidence } from "./savings-evidence.js";
@@ -27,7 +35,7 @@ let resizeFrame = 0;
 const number = (value, digits = 0) => (Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }) : "");
 const part = (name) => page().querySelector(`[data-part="${name}"]`);
 // What the two forecast cards show; kept across re-renders.
-const view = { target: "co2", rangeHours: 24, trackLead: 60 };
+const view = { target: "co2", rangeHours: 24, trackLead: 60, proof: "replay" };
 const L = (zh, traditional, en) => pick({ zh, "zh-Hant": traditional, en });
 const measuredLabel = () => data().kind === "demo" ? L("演示读数", "示範讀數", "Demo reading") : t("measured");
 
@@ -39,14 +47,33 @@ function build() {
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("back"))}">${icon("ph-arrow-left")}</button>
       <div><p data-part="eyebrow"></p><h1 id="ai-page-title"></h1></div>
       <span class="tw-pill tw-ai-connection" data-part="connection"></span>
+      <button type="button" class="tw-icon-button" data-action="ask-trial" aria-label="${escapeHtml(t("assistantTitle"))}" title="${escapeHtml(t("assistantTitle"))}">${icon("ph-sparkle")}</button>
       <button type="button" class="tw-icon-button" data-action="expand" aria-label="${escapeHtml(t("expand"))}" title="${escapeHtml(t("expand"))}">${icon("ph-arrows-out-simple")}</button>
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
     </header>
     <div class="tw-ai-workspace">
       <aside class="tw-policy-rail">${methodPicker()}
-      <button type="button" class="tw-button tw-button-small" data-action="method-report" aria-controls="tw-method-panel" aria-expanded="false">${icon("ph-book-open")} ${escapeHtml(methodsText().rationale)}</button>
+      <button type="button" class="tw-button tw-button-small" data-action="method-report" aria-controls="tw-method-panel" aria-label="${escapeHtml(methodsText().rationale)}" aria-expanded="false">${icon("ph-book-open")} <span>${escapeHtml(methodsText().rationale)}</span></button>
       </aside>
       <div class="tw-analysis-grid">
+    <section class="tw-card rd-panel" data-dispatch>
+      <div class="rd-nav">
+        <button type="button" data-rd-expand aria-expanded="true" aria-controls="rd-body">${icon("ph-chart-line")}${L("调度对照","調度對照","Dispatch")}</button>
+        <button type="button" data-rd-audit>${icon("ph-wave-sine")}${L("模型评比","模型評比","Models")}</button>
+        <button type="button" data-rd-mixing>${icon("ph-sliders-horizontal")}${L("物理校准","物理校準","Calibration")}</button>
+        <button type="button" data-rd-investigate>${icon("ph-sparkle")}${L("自动调查","自動調查","Investigate")}</button>
+      </div>
+      <div id="rd-body">
+        <div class="rd-case" data-rd-archive hidden>
+          <div><b data-rd-notice></b><span data-rd-scope></span></div>
+          <button type="button" data-rd-toggle></button>
+        </div>
+        <div data-rd-presets class="rd-presets"></div>
+        <div data-rd-view></div>
+        <p data-rd-empty class="tw-caption" hidden></p>
+      </div>
+      <div data-rd-status role="status" hidden></div>
+    </section>
     <section class="tw-card tw-method-panel" id="tw-method-panel" hidden></section>
     <div data-policy-dashboard>
       <section class="tw-card" data-policy-summary aria-live="polite"></section>
@@ -55,6 +82,7 @@ function build() {
         <section class="tw-card" data-policy-chart="ppm"></section>
         <section class="tw-card" data-policy-chart="q"></section>
       </div>
+      <section class="tw-card" data-policy-steps hidden></section>
     </div>
     <h2 class="tw-shared-heading">${escapeHtml(methodsText().results)}</h2>
     <section class="tw-card" data-part="forecast" hidden></section>
@@ -74,6 +102,30 @@ function build() {
       </div>
     </div>
   </div>`;
+  page().querySelector('[data-action="ask-trial"]').addEventListener("click",()=>emit("assistant-trial"));
+  const status=page().querySelector("[data-rd-status]");
+  const announce=message=>{status.hidden=!message; status.textContent=message;};
+  page().querySelector("[data-rd-investigate]").addEventListener("click",()=>emit("assistant-investigate"));
+  page().querySelector("[data-rd-audit]").addEventListener("click",()=>{
+    if (!currentForecast()) return announce(L("尚未收到预测，收到后可以比较模型。","尚未收到預測，收到後可比較模型。","Waiting for the first forecast to compare models."));
+    announce("");
+    view.proof="replay";
+    view.target="co2";
+    view.trackLead=60;
+    renderForecastCards();
+    const host=part("accuracy");
+    (host.querySelector("[data-forecast-league]")||host).scrollIntoView({block:"start"});
+  });
+  page().querySelector("[data-rd-mixing]").addEventListener("click",async()=>{
+    if(data().kind!=="live")return announce(L("校准需要现场历史。","校準需要現場歷史。","Calibration needs site history."));
+    announce("");
+    try {
+      const {openMixing}=await import("./decay-study.js");
+      if(!page().hidden && data().kind==="live")openMixing();
+    } catch {
+      announce(L("未能加载校准，请重试。","未能載入校準，請重試。","Could not load calibration. Please retry."));
+    }
+  });
   page().querySelectorAll('[data-action="close"]').forEach((button) => button.addEventListener("click", () => setView("home")));
   page().querySelector('[data-action="expand"]').addEventListener("click", () => {
     const full = page().classList.toggle("is-full");
@@ -118,9 +170,8 @@ function renderHeader() {
 // data and FMO authorisation (demo mode shows the virtual values).
 function renderControl() {
   const host = page().querySelector('[data-part="control"]');
-  const { rec, valid, stale } = recommendationState();
+  const { rec } = recommendationState();
   const demo = rec?.demo;
-  const damper = valid && !stale && !ahuOff(rec) ? rec.airflow?.recommendedDamperPct : null;
   const { row, name } = selectedScenario();
   const s = methodsText();
   // The mode switch can never be used before AHU data and FMO authorisation exist, so customers see
@@ -134,7 +185,8 @@ function renderControl() {
     <div class="tw-control-rec">
       ${demo ? `<div><span>${escapeHtml(t("aiSupplySetpoint"))}</span>${demo ? `<strong><span class="tw-num">${demo.supplySetpoint.recommended.toFixed(1)}</span><span class="tw-unit">°C</span></strong><span>${escapeHtml(t("aiCurrentSetpoint", { v: `${demo.supplySetpoint.current.toFixed(1)}°C` }))}</span><br><em class="${demo.supplySetpoint.executed ? "" : "is-waiting"}">${escapeHtml(t(demo.supplySetpoint.executed ? "aiExecuted" : "aiAwaiting"))}</em>` : ""}</div>` : ""}
       <div><span>${escapeHtml(name)} · ${s.projected}</span>${row ? `<strong>${number(row.first, 1)} L/s</strong><span>${escapeHtml(s.first)}</span>` : escapeHtml(s.waiting)}</div>
-      <div><span>${term("damper", t("aiDamperRec"))}</span><strong>${Number.isFinite(damper) ? damper + "%" : "—"}</strong></div>
+      <div><span>${L("约束检查","條件檢查","Constraint check")}</span><p>${row ? statusLine(row) : s.waiting}</p>
+      <span>${L("未接入实测风阀反馈，不下发指令。","未接入實測風閥回饋，不發出指令。","Damper feedback unavailable. No commands are sent.")}</span></div>
     </div>`;
   if (demo) host.querySelectorAll(".tw-seg button").forEach((button, index) => button.addEventListener("click", () => { demo.autoMode = index === 0; renderControl(); }));
 }
@@ -153,18 +205,24 @@ function renderCharts() {
   const dataset = data();
   root.querySelectorAll('[data-part="table-label"]').forEach((el) => { el.textContent = t("tableView"); });
   const nowT = rec?.generatedAt ? Date.parse(rec.generatedAt) : Date.now();
-  const { name, row, extraPeople } = selectedScenario();
+  const { name, row, extraPeople, arrival, description } = selectedScenario();
   const s = methodsText();
   // Occupancy timeline.
   const history = dataset.recHistory.filter((entry) => Date.parse(entry.t) >= nowT - 6 * 3600000).map((entry) => ({ t: Date.parse(entry.t), v: entry.occupancy }));
-  const forecast = rec?.occupancy?.forecast?.map((item) => ({ t: Date.parse(item.t), v: item.n + extraPeople })) || [];
+  const addAt = nowT + arrival * 60000;
+  const forecast = row ? row.path.filter((p,i,all) => !i || p.n!==all[i-1].n || i===all.length-1 || i%10===0)
+    .map(p=>({t:p.t, v:p.n})) : (rec?.occupancy?.forecast || []).map(item=>{
+      const t = Date.parse(item.t);
+      return { t, v:item.n+(t>=addAt?extraPeople:0) };
+    });
+  const stepped = forecast.flatMap((p,i) => i && p.v !== forecast[i-1].v ? [{t:p.t-1,v:forecast[i-1].v},p] : [p]);
   const occSeries = [
     // People are counted in whole numbers everywhere; the curve itself keeps the estimate's shape.
     { label: t("occupancyEstimated"), color: cssVar("--series-1"), points: history, format: (p) => number(p.v, 0) },
-    { label: t("occupancyForecast"), color: cssVar("--series-1"), points: forecast, dashed: true, format: (p) => number(p.v, 0), directLabel: t("occupancyForecast") },
+    { label: t("occupancyForecast"), color: cssVar("--series-1"), points: stepped, dashed: true, format: (p) => number(p.v, 0), directLabel: t("occupancyForecast") },
   ];
   root.querySelector('[data-part="occ-title"]').textContent = t("occupancyChart");
-  root.querySelector('[data-part="occ-sub"]').textContent = name + " · " + s.roomInputs + " · " + (extraPeople ? s.stress : s.scenario);
+  root.querySelector('[data-part="occ-sub"]').textContent = name + " · " + s.roomInputs + " · " + description;
   root.querySelector('[data-part="occ-legend"]').innerHTML = legend(occSeries);
   lineChart(root.querySelector('[data-part="occ-chart"]'), { label: t("occupancyChart"), yTitle: t("axisPeople"), series: occSeries, nowT, xMin: nowT - 6 * 3600000, xMax: forecast.length ? forecast.at(-1).t : nowT + 3600000, yMin: 0, yMax: Math.max(4, ...history.map((p) => p.v), ...forecast.map((p) => p.v)), bands: meetingBands(), emptyText: t("noData") });
   table(root.querySelector('[data-part="occ-table"]'), [t("time"), t("occupancyEstimated")], [...history, ...forecast].map((p) => [dateTime(p.t), number(p.v, 0)]));
@@ -187,26 +245,56 @@ function renderCharts() {
   table(root.querySelector('[data-part="air-table"]'), [t("time"), `${t("recommendedLps")} (L/s)`, "%", `${t("baselineLps")} (L/s)`], [...entries.map((e) => [dateTime(Date.parse(e.t)), e.recommendedLps, e.damperPct, e.baselineLps]), ...plan.map(p => [dateTime(p.t), number(p.v,1), "—", rec.assumptions.existingLps])]);
 }
 
-// Keep the selected policy simulation separate from historical recommendation estimates.
-function renderEnergy() {
-  const { row, fixed, name } = selectedScenario();
+const trialEnergyBasis = (row) => row?.mixed ? L(
+  "仅估算混风盘管相对定风量的冷却用电变化，正值为增加。假定总送风量与送风状态不变。",
+  "僅估計混風盤管相對定風量的冷卻用電變化，正值為增加。假定總送風量及送風狀態不變。",
+  "Mixed-air coil change vs fixed flow, positive for more electricity. Total supply flow and state held fixed.") : L(
+  "按室外与假设送风的正焓差估算，仅计新风冷却。",
+  "按室外與假設送風的正焓差估算，僅計新風冷卻。",
+  "Only outdoor-air cooling is included, using the positive outdoor-to-supply enthalpy difference.");
+const historicEnergyBasis = () => L(
+  "历史建议按室外与室内的正焓差回算，不能与送风试算直接比较或相加。",
+  "歷史建議按室外與室內的正焓差回算，不能與送風試算直接比較或相加。",
+  "Historical estimates use the positive outdoor-to-room enthalpy difference. Do not add them to or compare them directly with the supply-air trial.");
+
+function energyTotals(dataset) {
+  const { rec, valid, stale } = recommendationState();
+  const connected = dataset.kind === "demo" || dataset.connection?.connected;
+  const period = energyPeriods(connected && valid && !stale ? rec : null);
+  const columns = [];
+  if (period.today) columns.push(["Today", t("today")]);
+  if (period.week) columns.push(["Week", t("week")]);
+  if (!columns.length) return `<p class="tw-caption">${L(
+    "暂无当前日或周的累计估算。", "暫無當日或本週的累計估算。", "No current day or week totals are available.")}</p>`;
+  const cell = (value, unit, digits) => Number.isFinite(value)
+    ? `<span class="tw-num">${number(value, digits)}</span> <span class="tw-unit">${unit}</span>`
+    : `<span class="tw-unit">${escapeHtml(t("noData"))}</span>`;
+  const rows = [
+    [escapeHtml(t("savedAir")), "M3", "m³", 0],
+    [escapeHtml(t("savedCooling")), "KwhCooling", "kWh", 1],
+    [term("power", t("savedElectric")), "KwhElectric", "kWh", 2],
+  ];
+  const asOf = L("累计至", "累計至", "Totals as of") + " " + dateTime(period.asOf);
+  const since = period.since === null ? "" :
+    L("本周记录始于", "本週紀錄始於", "Week records start") + " " + dateTime(period.since) + " · ";
+  return `<p class="tw-caption">${escapeHtml(since + asOf)} HKT</p>
+    <table class="tw-energy"><thead><tr><th></th>${columns.map(([, label]) => `<th scope="col">${escapeHtml(label)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(([label, key, unit, digits]) => `<tr><th scope="row">${label}</th>${columns.map(([periodKey]) =>
+      `<td>${cell(rec.energy["saved" + periodKey + key], unit, digits)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+// The rolling review and the current day/week snapshot have distinct clocks.
+// Trial settings must only affect the trial readout, never either historical series.
+export function renderEnergy() {
+  const { row, name } = selectedScenario();
   const s = methodsText();
-  const energy = recommendationState().rec?.energy;
-  const cop = recommendationState().rec?.assumptions?.plantCop;
-  const seconds = row?.duration * 60;
-  const savings = row && Number.isFinite(cop) && cop > 0 ? intervalSavings({
-    baselineLps:fixed.volume * 1000 / seconds, recommendedLps:row.volume * 1000 / seconds, seconds,
-    outdoor:{temperatureC:27,humidityPct:78}, indoor:{temperatureC:24,humidityPct:60},
-    config:{energy:{airDensityKgM3:1.2,plantCop:cop}}
-  }) : null;
-  const review = data().aiReview?.savings;
-  const evidence = savingsEvidence(data());
+  const dataset = data();
+  const review = dataset.aiReview?.savings;
+  const evidence = savingsEvidence(dataset);
   const host = page().querySelector('[data-part="energy"]');
-  const cell = (value, unit, digits) => (energy && Number.isFinite(value) ? `<span class="tw-num">${number(value, digits)}</span> <span class="tw-unit">${unit}</span>` : `<span class="tw-unit">${escapeHtml(t("noData"))}</span>`);
-  // A week that started before the bridge's history says from which day it counts.
-  const since = energy?.coveredSince ? Date.parse(energy.coveredSince) : NaN;
-  const partial = Number.isFinite(since) && energy.weekStart && since - Date.parse(energy.weekStart) > 12 * 3600000;
-  const weekLabel = partial ? t("weekSince", { day: weekdayName(since) }) : t("week");
+  const trial = row ? `<div data-energy-basis="${row.mixed?"mixed":"supply"}">
+      <p class="tw-key-reading">${escapeHtml(name)} · ${L("相对定风量","相對定風量","vs fixed flow")} <strong>${escapeHtml(energyText(row))}</strong> / ${number(row.duration, 1)} min</p>
+      <p class="tw-caption">${s.simulated} · ${trialEnergyBasis(row)}</p></div>` : "";
   const totals = review?.totals;
   const headline = evidence.available ? `
     <div class="tw-proof-head">
@@ -220,21 +308,16 @@ function renderEnergy() {
     <p class="tw-caption" data-part="proof-note"></p>` : `<p class="tw-caption">${escapeHtml(t(review ? "proofNoHours" : data().kind === "live" && !data().connection.connected ? "disconnected" : "loading"))}</p>`;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("energySaved"))}</h2></div>
       <span class="tw-h3-actions"><button type="button" class="tw-button tw-button-small" data-action="savings-csv">${icon("ph-download-simple")}<span>CSV</span></button><button type="button" class="tw-button tw-button-small" data-action="report">${icon("ph-printer")}<span>${escapeHtml(t("weeklyReport"))}</span></button></span></header>
-    <p class="tw-key-reading">${s.simulated} · ${t("savedElectric")} <strong>${savings ? number(savings.electricKwh,2) + " kWh" : "—"}</strong>${row ? " / " + number(row.duration) + " min" : ""}</p>
-    <h3 class="tw-history-heading">${escapeHtml(t("proofRecords"))}</h3>
+    ${trial}
+    <div data-energy-basis="room">
+    <h3 class="tw-history-heading">${escapeHtml(t("proofRecords"))}${evidence.period ? " · " + escapeHtml(evidence.period) + " HKT" : ""}</h3>
+    <p class="tw-caption">${historicEnergyBasis()}</p>
     <p class="tw-caption">${escapeHtml([evidence.schedule, evidence.disclaimer].filter(Boolean).join(" · "))}</p>
     ${headline}
     <details class="tw-table-view" data-key="energy" ${openKeys(host).has("energy") ? "open" : ""}><summary>${s.energyDetails}</summary>
-    ${evidence.period ? `<p>${escapeHtml(evidence.period)}</p>` : ""}
     ${evidence.method ? `<p>${escapeHtml(evidence.method)}</p>` : ""}
     <p>${escapeHtml(s.simulationOnly)}</p>
-    <p>${name} · ${row ? s.saving + " " + number(fixed.volume-row.volume,1) + " m³" : s.waiting}</p>
-    ${savings ? `<p>${s.standardEnergy} · COP ${number(cop,1)} · ${t("savedCooling")} ${number(savings.coolingKwh,2)} kWh</p>` : ""}
-    <table class="tw-energy"><thead><tr><th></th><th>${escapeHtml(t("today"))}</th><th>${escapeHtml(weekLabel)}</th></tr></thead><tbody>
-      <tr><th>${escapeHtml(t("savedAir"))}</th><td>${cell(energy?.savedTodayM3, "m³", 0)}</td><td>${cell(energy?.savedWeekM3, "m³", 0)}</td></tr>
-      <tr><th>${escapeHtml(t("savedCooling"))}</th><td>${cell(energy?.savedTodayKwhCooling, "kWh", 1)}</td><td>${cell(energy?.savedWeekKwhCooling, "kWh", 1)}</td></tr>
-      <tr><th>${term("power", t("savedElectric"))}</th><td>${cell(energy?.savedTodayKwhElectric, "kWh", 2)}</td><td>${cell(energy?.savedWeekKwhElectric, "kWh", 2)}</td></tr>
-    </tbody></table></details>`;
+    ${energyTotals(dataset)}</details></div>`;
   const csv = host.querySelector('[data-action="savings-csv"]');
   csv.disabled = !evidence.hours.length;
   csv.addEventListener("click", () => exportSavingsCsv());
@@ -246,7 +329,7 @@ function renderEnergy() {
       { label: t("baselineSeries"), color: cssVar("--series-2"), points: toPoints("baselineKwh"), dashed: true, gapMs: 70 * 60000, digits: 2 },
       { label: t("recommendedSeries"), color: cssVar("--series-1"), points: toPoints("recommendedKwh"), gapMs: 70 * 60000, digits: 2 },
     ];
-    host.querySelector('[data-part="proof-legend"]').innerHTML = legend([...series, { label: t("proofShare"), color: cssVar("--series-1"), area: true }]);
+    host.querySelector('[data-part="proof-legend"]').innerHTML = legend([...series, { label: t("savedElectric"), color: cssVar("--series-1"), area: true }]);
     // Only AHU working hours have a saving: the nights and weekends between them are cut out.
     lineChart(chart, {
       label: t("energySaved"), unit: "kWh", yTitle: t("proofUnit"), yMin: 0, rightMargin: 10, series, compressGapsMs: 3 * 3600000,
@@ -338,7 +421,16 @@ const targetSeg = (targets) => seg(t("fcTargetLabel"), "target", targets.map((ta
 // Tables the reader has opened stay open when the card is redrawn.
 const openKeys = (host) => new Set([...host.querySelectorAll("details[data-key]")].filter((details) => details.open).map((details) => details.dataset.key));
 function bindSeg(host, name, apply) {
-  host.querySelectorAll(`[data-${name}]`).forEach((button) => button.addEventListener("click", () => { apply(button.dataset[name]); renderForecastCards(); }));
+  host.querySelectorAll(`[data-${name}]`).forEach((button) => button.addEventListener("click", () => {
+    if (button.getAttribute("aria-pressed") === "true") return;
+    const restore = document.activeElement === button;
+    const value = button.dataset[name];
+    apply(value);
+    if (name === "target") renderForecastCards();
+    else if (name === "range") renderForecast();
+    else renderAccuracy();
+    if (restore) host.querySelector(`[data-${name}][aria-pressed="true"]`)?.focus({ preventScroll: true });
+  }));
 }
 
 function currentForecast() {
@@ -352,6 +444,25 @@ function currentForecast() {
   return { forecast, state, targets, entry: forecast.targets[view.target], meta: TARGET_VIEW[view.target], windowHours: Math.round((forecast.model?.inputWindowMinutes ?? 360) / 60) };
 }
 
+// The forecast grid closes on the hour / ten-minute boundary. A strategy
+// cycle commonly starts 30 seconds later. Integrate only inside a known
+// constant-flow minute, using its left-hand state, load and airflow.
+function trialConcentration(path, target, assumptions) {
+  if (!Number.isFinite(target) || target < path[0]?.t || target > path.at(-1)?.t) return null;
+  const i = path.findIndex(point => point.t >= target);
+  if (i < 0) return null;
+  const end = path[i];
+  if (end.t === target) return end.ppm;
+  const start = path[i - 1];
+  if (!start || end.t - start.t > 60000 || !(start.t < target && target < end.t) ||
+      ![start.ppm, start.q, start.n, assumptions?.volumeM3, assumptions?.generationLpsPerPerson,
+        assumptions?.outdoorPpm].every(Number.isFinite) ||
+      start.ppm <= 0 || start.q < 0 || start.n < 0 || assumptions.volumeM3 <= 0 ||
+      assumptions.generationLpsPerPerson <= 0 || assumptions.outdoorPpm <= 0) return null;
+  return stepWithArrival(start.ppm, start.n, start.q, (target - start.t) / 1000,
+    { room: { volumeM3: assumptions.volumeM3 }, co2: assumptions },start);
+}
+
 // The room's readings over the next 24 hours with their ranges, and how far the inputs can be trusted.
 function renderForecast() {
   const host = part("forecast");
@@ -361,46 +472,79 @@ function renderForecast() {
   const { forecast, state, targets, entry, meta, windowHours } = current;
   const open = openKeys(host);
   const quality = entry.quality || { grade: "none" };
+  const notice = boundsNotice(view.target, entry, data().kind === "live" && !settings.demo);
+  const rangeLabel = h => notice ? L(`近 ${h / 2} 小时`, `近 ${h / 2} 小時`, `Last ${h / 2} h`) : t("fcRange", { h });
+  const validity = notice ? L("图中仅显示实测", "圖中僅顯示實測", "Chart shows measurements only") : t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) });
+  const tableTitle = notice ? L("原始预报 · 起点超出模型范围，仅供核查", "原始預報 · 起點超出模型範圍，僅供核查",
+    "Original forecast · input out of range, for audit only") : t("tableView");
   const facts = quality.grade === "none" ? "" : t("fcQualityFacts", { age: quality.ageMinutes, w: windowHours, pct: Math.round((quality.completeness ?? 0) * 100), n: quality.sensors ?? 1, total: quality.sensorsTotal ?? 1 });
   const generated = t("fcGenerated", { time: clockTime(state.generatedAt), date: dayDate(Date.parse(forecast.model?.trainedAt)), from: forecast.model?.dataFrom ?? "", to: forecast.model?.dataTo ?? "" });
   const stamp = dateTime(state.generatedAt) + " HKT";
   const source = state.stale ? t("fcStale", { time: stamp }) : L("生成于", "產生於", "Issued") + " " + stamp;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("fcTitle"))}</h2></div>
-      <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("fcRangeLabel"), "range", FORECAST_RANGES.map((hours) => [hours, t("fcRange", { h: hours })]), view.rangeHours)}</div></header>
-    <p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(source)} · ${escapeHtml(t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) }))}</p>
+      <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("fcRangeLabel"), "range", FORECAST_RANGES.map((hours) => [hours, rangeLabel(hours)]), view.rangeHours)}</div></header>
+    <p class="tw-caption${state.stale ? " is-warning" : ""}">${escapeHtml(source)} · ${escapeHtml(validity)}</p>
+    ${notice}
     <div data-part="forecast-legend"></div>
     <div class="tw-chart" data-part="forecast-chart"></div>
-    <details class="tw-table-view" data-key="quality" ${open.has("quality") ? "open" : ""}><summary>${methodsText().chartDetails}</summary><p>${escapeHtml(t("fcSub", { w: windowHours }))}</p><p class="tw-forecast-quality">${escapeHtml(t(`fcGradeNote_${quality.grade}`, { w: windowHours }))}${facts ? ` · ${escapeHtml(facts)}` : ""}</p><p class="tw-caption">${escapeHtml(generated)}</p></details>
-    <details class="tw-table-view" data-key="points" ${open.has("points") ? "open" : ""}><summary>${escapeHtml(t("tableView"))}</summary><div class="tw-table-scroll" data-part="forecast-table"></div></details>`;
+    <details class="tw-table-view" data-key="quality" ${open.has("quality") ? "open" : ""}><summary>${methodsText().chartDetails}</summary><p>${escapeHtml(notice ? validity : t("fcSub", { w: windowHours }))}</p><p class="tw-forecast-quality">${escapeHtml(notice ? facts : [t(`fcGradeNote_${quality.grade}`, { w: windowHours }), facts].filter(Boolean).join(" · "))}</p><p class="tw-caption">${escapeHtml(generated)}</p></details>
+    <details class="tw-table-view" data-key="points" ${open.has("points") ? "open" : ""}><summary>${escapeHtml(tableTitle)}</summary><div class="tw-table-scroll" data-part="forecast-table"></div></details>`;
   bindSeg(host, "target", (value) => { view.target = value; });
   bindSeg(host, "range", (value) => { view.rangeHours = Number(value); });
+  host.querySelector("[data-forecast-inspect]")?.addEventListener("click", () => openEvidence());
   const { row, name } = selectedScenario();
   const s = methodsText();
-  const policyLines = !state.stale && view.target === "co2" && row ? [{label:name + " · " + number(row.duration) + " min",color:cssVar("--series-2"),points:row.path.map(p => ({t:p.t,v:p.ppm}))}] : [];
+  // The trial may still be paired with the previous forecast while a new
+  // forecast is already visible here. Never put different cycles on top of
+  // one another, even though both packets are younger than the stale limit.
+  const { rec } = recommendationState();
+  const start = row?.path?.[0]?.t;
+  const mismatched = row?.holds?.includes("forecast") || (row?.path?.length > 0 &&
+    (Date.parse(rec?.generatedAt) !== start || !sameForecastCycle(forecast, start, Date.now()) ||
+      (data().kind !== "demo" && !supported(forecast.targets.co2, start))));
+  const policyLines = !state.stale && !notice && !mismatched && view.target === "co2" && row ? [{
+    label: name + " · " + number(row.duration) + " min", color: cssVar("--series-2"),
+    points: row.path.map(p => ({ t: p.t, v: p.ppm })),
+  }] : [];
   const fan = fanData(forecast, view.target, view.rangeHours);
   const forecastColor = cssVar("--series-1");
   host.querySelector('[data-part="forecast-legend"]').innerHTML = legend([
     ...policyLines,
     { label: measuredLabel(), color: cssVar("--text-3") },
-    { label: t("fcForecast"), color: forecastColor },
-    { label: t("fcBands"), color: forecastColor, area: true },
-    { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true },
+    ...(notice ? [] : [
+      { label: t("fcForecast"), color: forecastColor },
+      { label: t("fcBands"), color: forecastColor, area: true },
+      { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true },
+    ]),
   ]);
   fanChart(host.querySelector('[data-part="forecast-chart"]'), {
-    label: `${t(view.target)} · ${t("fcTitle")}`, unit: entry.unit, digits: meta.digits, nowT: fan.nowT, xMin: fan.xMin, xMax: fan.xMax, minSpan: meta.minSpan, emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: state.stale ? L("生成时", "產生時", "Issued") : t("nowLine"),
+    label: `${t(view.target)} · ${notice ? validity : t("fcTitle")}`, unit: entry.unit, digits: meta.digits,
+    nowT: notice ? undefined : fan.nowT, xMin: fan.xMin, xMax: notice ? fan.nowT : fan.xMax, minSpan: meta.minSpan,
+    emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: state.stale ? L("生成时", "產生時", "Issued") : t("nowLine"),
     measured: { label: measuredLabel(), color: cssVar("--text-3"), points: fan.measured },
-    forecast: { label: t("fcForecast"), color: forecastColor, points: fan.forecast, bandLabels: [95, 80, 50].map((p) => t("fcBand", { p })) },
-    extra: [...policyLines, { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
+    forecast: { label: t("fcForecast"), color: forecastColor, points: notice ? [] : fan.forecast, bandLabels: [95, 80, 50].map((p) => t("fcBand", { p })) },
+    extra: notice ? [] : [...policyLines, { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
     refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: "#e576b4" }] : [],
   });
   const caption = document.createElement("p");
   caption.className = "tw-caption";
-  caption.textContent = name + " · " + (view.target !== "co2" ? s.sharedTarget : row ? s.peak + " " + number(row.peak,1) + " ppm · " + s.over + " " + number(row.above) + " min" : s.waiting);
-  if (!state.stale) host.querySelector('[data-key="quality"]').append(caption);
+  caption.textContent = name + " · " + (view.target !== "co2" ? s.sharedTarget : mismatched ? L(
+    "预报与试算未配对，暂不叠加。", "預報與試算未配對，暫不疊加。", "Trial overlay withheld until forecast and trial inputs match.")
+    : row ? s.peak + " " + number(row.peak,1) + " ppm · " + s.over + " " + number(row.above) + " min" : s.waiting);
+  if (!state.stale && !notice) host.querySelector('[data-key="quality"]').append(caption);
+  if (policyLines.length) {
+    const note = document.createElement("p");
+    note.className = "tw-caption";
+    note.textContent = L(
+      "预报对应 10 分钟汇总值，试算列为该时刻的模拟浓度。两列之差不能作为预测误差。",
+      "預報對應 10 分鐘匯總值，試算欄為該時刻的模擬濃度。兩欄之差不能作為預測誤差。",
+      "Forecasts represent 10-minute aggregates. The trial column shows instantaneous simulated concentrations. Use measurements to evaluate forecast error.");
+    host.querySelector('[data-key="points"]').append(note);
+  }
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
   const simulatedAt = (time) => {
     if (!policyLines.length) return [];
-    return [number(row.path.find(p => p.t === Date.parse(time))?.ppm,1) || "—"];
+    return [number(trialConcentration(row.path, Date.parse(time), rec?.assumptions), 1) || "—"];
   };
   table(host.querySelector('[data-part="forecast-table"]'), [t("fcColLead"), t("time"), `${t("fcForecast")}${unitSuffix}`, `${t("fcBand", { p: 80 })}${unitSuffix}`, t("fcColLevel"), ...(policyLines.length ? [name + " (ppm)"] : [])],
     (entry.points || []).map((point) => [leadText(point.leadMinutes), dateTime(Date.parse(point.t)), number(point.value, meta.digits), point.p80 ? `${number(point.p80[0], meta.digits)} – ${number(point.p80[1], meta.digits)}` : "", t(`fcLevel_${point.level}`), ...simulatedAt(point.t)]));
@@ -410,6 +554,8 @@ function renderForecast() {
 // time uses. Without a forecast from the bridge, the earlier one-hour CO₂ review stays in its place.
 function renderAccuracy() {
   const host = part("accuracy");
+  const active = document.activeElement;
+  const focusedControl = host.contains?.(active) && ["target", "lead", "proof"].find(key => active?.dataset?.[key]);
   const current = currentForecast();
   host.hidden = !current;
   part("review").hidden = Boolean(current);
@@ -427,11 +573,11 @@ function renderAccuracy() {
   const scores = row?.live ?? (row?.backtest?.samples === 0 ? null : row?.backtest);
   const lead = leadText(view.trackLead);
   const demo = data().kind === "demo";
+  const proof = demo ? "replay" : view.proof;
   const replayLabel = demo ? L("7 天演示", "7 天示範", "7-day demo") : L("7 天历史重算", "7 天歷史重算", "7-day replay");
   const source = !scores ? t("reviewEmpty") : row.live ? replayLabel :
     L("7 天评分不可用", "7 天評分不可用", "7-day score unavailable") + " · " + backtestLabel;
-  const n = scores?.samples;
-  const pairs = Number.isFinite(n) ? " · " + number(n) + L(" 对样本", " 對樣本", n === 1 ? " pair" : " pairs") : "";
+  const pairs = n => Number.isFinite(n) ? " · " + number(n) + L(" 对样本", " 對樣本", n === 1 ? " pair" : " pairs") : "";
   const note = demo ? L("以下采用演示数据。", "以下採用示範數據。", "The scores use demo data.") : L(
     "每隔 30 分钟取一组历史输入，用当前模型重算预测，再与对应时刻的实测值配对。图中仅显示最后 3 天的配对样本。",
     "每隔 30 分鐘取一組歷史輸入，用目前模型重算預測，再與對應時刻的實測值配對。圖中僅顯示最後 3 天的配對樣本。",
@@ -441,14 +587,30 @@ function renderAccuracy() {
   const stat = (label, value) => `<div><small>${escapeHtml(label)}</small><strong class="tw-num">${escapeHtml(value || "—")}</strong></div>`;
   const scoreCells = (score) => (score ? [error(score.mae), skillText(score.skill), percent(score.held80)] : ["", "", ""]);
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("accTitle"))}</h2></div>
-      <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("accLeadLabel"), "lead", TRACK_LEADS.map((minutes) => [minutes, t("accLead", { lead: leadText(minutes) })]), view.trackLead)}</div></header>
-
-    <p class="tw-caption${state.stale ? " is-warning" : ""}" data-score-source>${escapeHtml(source + pairs)} · ${escapeHtml(t("accLead", { lead }))}${state.stale ? " · " + escapeHtml(t("fcStale", { time: dateTime(state.generatedAt) + " HKT" })) : ""}</p>
-    <div class="tw-today-grid">${stat(mae, scores ? withUnit(scores.mae, meta.errorDigits, entry.unit) : "")}${stat(t("accTileSkill"), scores ? skillText(scores.skill) : "")}${stat(t("accColHeld"), scores ? percent(scores.held80) : "")}</div>
-    <div data-part="track-legend"></div>
-    <div class="tw-chart" style="height:180px" data-part="track-chart"></div>
-    <details class="tw-table-view" data-key="scores" ${open.has("scores") ? "open" : ""}><summary>${s.accuracyDetails}</summary>
+  // Align to the latest closed slot. The bridge usually publishes a few
+  // seconds later, which would otherwise drop the first sample of the replay.
+  const xMax = demo ? state.generatedAt : Math.floor(state.generatedAt / SLOT_MS) * SLOT_MS;
+  const xMin = xMax - 72 * 3600000;
+  const points = trackPoints(forecast, view.target, view.trackLead)
+    .filter(p => p.t >= xMin && p.t <= xMax && Number.isFinite(p.actual) && Number.isFinite(p.predicted));
+  const archive = proof === "issued" ? forecastLog(forecast, view.target, view.trackLead) : null;
+  const leadLabel = text => proof === "issued" ? L("模型步长 ", "模型步長 ", "Horizon ") + text : t("accLead", { lead: text });
+  const sourceName = proof === "issued" ? L("已发预报", "已發預報", "Issued forecasts") :
+    proof === "trained" ? backtestLabel + pairs(row?.backtest?.samples) :
+    source + pairs(scores?.samples);
+  const checkedAt = Date.now();
+  const trend = archive?.status === "ready" ? issuedTrend(partitionForecasts(archive.rows, checkedAt).paired, view.target) : null;
+  const body = proof === "issued" ? issuedPanel(archive, view.target, checkedAt, open, trend) :
+    proof === "trained" ? backtestPanel(row, view.target, forecast.model?.dataFrom, forecast.model?.dataTo) :
+    `<div class="tw-today-grid">${stat(mae, scores ? withUnit(scores.mae, meta.errorDigits, entry.unit) : "")}${stat(t("accTileSkill"), scores ? skillText(scores.skill) : "")}${stat(t("accColHeld"), scores ? percent(scores.held80) : "")}</div>
+     <div data-part="track-legend"></div>
+     <div class="tw-chart" style="height:180px" data-part="track-chart"></div>
+     ${demo ? "" : replayPanel(entry, view.target, view.trackLead, xMax, points, open)}`;
+  const header = `<header><div><h2>${escapeHtml(t("accTitle"))}</h2></div>
+      <div class="tw-forecast-controls">${targetSeg(targets)}${seg(t("accLeadLabel"), "lead", TRACK_LEADS.map((minutes) => [minutes, proof === "issued" ? leadText(minutes) : leadLabel(leadText(minutes))]), view.trackLead)}</div></header>
+    ${demo ? "" : auditSelector(proof)}
+    <p class="tw-caption${state.stale ? " is-warning" : ""}" data-score-source>${escapeHtml(sourceName)} · ${escapeHtml(leadLabel(lead))}${state.stale ? " · " + escapeHtml(t("fcStale", { time: dateTime(state.generatedAt) + " HKT" })) : ""}</p>`;
+  const detail = proof === "issued" ? "" : `<details class="tw-table-view" data-key="scores" ${open.has("scores") ? "open" : ""}><summary>${s.accuracyDetails}</summary>
     <p class="tw-caption">${escapeHtml(note)}</p>
     <div class="tw-table-view tw-table-scroll"><table><thead>
       <tr><th rowspan="2">${escapeHtml(t("fcColLead"))}</th><th rowspan="2">${escapeHtml(t("accColChosen"))}</th><th colspan="3" class="is-group">${escapeHtml(backtestLabel)}</th><th colspan="3" class="is-group">${escapeHtml(replayLabel)}</th></tr>
@@ -460,11 +622,32 @@ function renderAccuracy() {
         <tbody>${rows.filter((item) => item.levels).map((item) => `<tr><td>${escapeHtml(leadText(item.minutes))}</td>${FORECAST_LEVELS.map((level) => `<td${item.level === level ? ' class="is-chosen"' : ""}>${escapeHtml(error(item.levels[level]))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <ul class="tw-basis">${FORECAST_LEVELS.map((level) => `<li>${escapeHtml(t(`fcLevelNote_${level}`, { w: windowHours }))}</li>`).join("")}</ul>
     </details>`;
+  const experiment=!demo && view.target==="co2" ? `<div class="fa-trial">
+    <button type="button" class="tw-button tw-button-small" data-decay>${icon("ph-chart-line")}${L("CO₂ 衰减试验","CO₂ 衰減試驗","CO₂ decay study")}</button>
+    <small>${L("7 / 30 天历史试验","7 / 30 天歷史試驗","7 or 30-day history")}</small></div>`:"";
+  host.innerHTML = header + body + experiment + detail;
+  host.querySelector("[data-decay]")?.addEventListener("click",async()=>{
+    const {openDecay}=await import("./decay-study.js");
+    if(!page().hidden && data().kind==="live")openDecay();
+  });
   bindSeg(host, "target", (value) => { view.target = value; });
   bindSeg(host, "lead", (value) => { view.trackLead = Number(value); });
-  const xMax = state.generatedAt, xMin = xMax - 72 * 3600000;
-  const points = trackPoints(forecast, view.target, view.trackLead)
-    .filter(p => p.t >= xMin && p.t <= xMax && Number.isFinite(p.actual) && Number.isFinite(p.predicted));
+  bindSeg(host, "proof", (value) => { view.proof = value; });
+  if (focusedControl) host.querySelector(`[data-${focusedControl}][aria-pressed="true"]`)?.focus({ preventScroll: true });
+  if (archive?.rows?.length) host.querySelector("[data-evidence-csv]")?.addEventListener("click", async () => {
+    const { filename, header, rows } = issuedCsv(archive, Date.now());
+    if (rows.length && data().kind === "live") (await import("./export.js")).downloadCsv(filename, header, rows);
+  });
+  if (trend) {
+    const series = trend.series.map(item => ({...item, color: cssVar(item.key)}));
+    host.querySelector('[data-part="issued-legend"]').innerHTML = legend(series);
+    lineChart(host.querySelector('[data-part="issued-chart"]'), {
+      label: trend.label, series, xMin: trend.start, xMax: trend.stop,
+      xStepMs: trend.stop - trend.start <= 3600000 ? SLOT_MS : undefined,
+      unit: entry.unit, minSpan: meta.minSpan / 2, rightMargin: 24,
+    });
+  }
+  if (proof !== "replay") return;
   const gapMs = 30 * 60000;
   const predicted = demo ? t("accTrackPredicted", { lead }) :
     L(`提前 ${lead}重算`, `提前 ${lead}重算`, `${lead} ahead · replay`);
@@ -498,7 +681,9 @@ function renderAssumptions() {
     t("asAhu", { hours: ahuHours(a.ahuSchedule) || "—", source: t(a.ahuScheduleSource === "bms" ? "asAhuBms" : "asAhuInferred"), off: a.ahuOffLps }),
     methodsText().note,
     selectedScenario().reason,
-    t("asEnergy", { cop: a.plantCop }),
+    trialEnergyBasis(selectedScenario().row),
+    historicEnergyBasis(),
+    energyBasis(selectedScenario().row),
     data().kind === "demo" ? t("proofSimulation") : Number.isFinite(calibrated) ? t("asCalibrated", { date: dayDate(calibrated) }) : t("asUncalibrated"),
   ];
   host.innerHTML = `<header><div><h2>${escapeHtml(t("asTitle"))} · ${selectedScenario().name}</h2></div></header><details data-key="assumptions" ${openKeys(host).has("assumptions") ? "open" : ""}><summary>${methodsText().inputs}</summary><ul class="tw-basis">${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>`;
@@ -570,6 +755,27 @@ function refreshHistory(force = false) {
 }
 
 // The card grows into the full page (shared-element View Transition) and shrinks back on close.
+let requestedSection=null;
+function focusSection() {
+  if(!requestedSection || page().hidden) return;
+  const part=requestedSection;
+  requestedSection=null;
+  const selector=part==="trial"?"[data-policy-dashboard]":'[data-part="'+part+'"]';
+  const el=page().querySelector(selector);
+  if(!el||el.hidden)return;
+  el.scrollIntoView({block:"start",behavior:"instant"});
+}
+export function openAnalysisDetail({kind,metric,lead,proof}) {
+  if (kind==="forecast" && Object.hasOwn(TARGET_VIEW,metric)) {
+    view.target=metric;
+    view.proof=proof==="issued"?"issued":"replay";
+    if(TRACK_LEADS.includes(lead))view.trackLead=lead;
+  }
+  requestedSection=kind==="savings"?"energy":kind==="forecast"?(proof==="issued"?"accuracy":"forecast"):"trial";
+  if(ui.view!=="ai")setView("ai");
+  else {renderAiPage();focusSection();}
+}
+
 export function openAiPage() {
   const card = document.getElementById("ai-card");
   const show = () => {
@@ -579,6 +785,7 @@ export function openAiPage() {
     page().style.viewTransitionName = "ai-surface";
     renderAiPage();
     updateViewInset();
+    focusSection();
     page().querySelector('[data-action="close"]')?.focus({ preventScroll: true });
   };
   if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(show).ready.catch(() => {}); // a quick second tap skips the transition
@@ -599,12 +806,15 @@ export function closeAiPage() {
 }
 
 export function initAiPage() {
+  on("forecast-audit", () => {
+    if (!page().hidden && built && view.proof === "issued" && data().kind === "live") renderAccuracy();
+  });
   on("data", (event) => {
     if (page().hidden) return;
     const kind = event?.kind;
     if (kind === "socket-open" || kind === "dataset") refreshHistory(true);
     else if (kind === "recommendation") refreshHistory();
-    if (!kind || ["recommendation","rec-history","ai-review","forecast","calendar","connection","dataset","control-mode","control","device-health"].includes(kind)) renderAiPage();
+    if (!kind || ["recommendation","rec-history","ai-review","forecast","calendar","connection","dataset","control-mode","control","device-health","outdoor"].includes(kind)) renderAiPage();
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !page().hidden) { refreshHistory(true); renderAiPage(); }

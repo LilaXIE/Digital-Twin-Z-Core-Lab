@@ -303,17 +303,24 @@ function trackTops() {
   const root = document.documentElement;
   const center = $(".tw-center");
   const roomTools = $(".tw-room-tools");
+  const identity = $("#identity");
+  const actions = $(".tw-actions");
   const update = () => {
-    root.style.setProperty("--room-tools-width", `${roomTools.offsetWidth}px`);
-    root.style.setProperty("--summary-bottom", Math.ceil(center.getBoundingClientRect().bottom + 8) + "px");
-    root.style.setProperty("--dock-left-top", `${Math.round($("#identity").getBoundingClientRect().bottom + 12)}px`);
-    root.style.setProperty("--dock-right-top", `${Math.round($(".tw-actions").getBoundingClientRect().bottom + 12)}px`);
+    // Measure once before changing any layout properties. ResizeObserver
+    // picks up actual changes to a measured element in the next delivery.
+    const bounds = [
+      ["--room-tools-width", roomTools.offsetWidth],
+      ["--summary-bottom", Math.ceil(center.getBoundingClientRect().bottom + 8)],
+      ["--dock-left-top", Math.round(identity.getBoundingClientRect().bottom + 12)],
+      ["--dock-right-top", Math.round(actions.getBoundingClientRect().bottom + 12)],
+    ];
+    for (const [key, size] of bounds) {
+      const value = size + "px";
+      if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value);
+    }
   };
   const observer = new ResizeObserver(update);
-  observer.observe(center);
-  observer.observe(roomTools);
-  observer.observe($("#identity"));
-  observer.observe($(".tw-actions"));
+  for (const item of [center,roomTools,identity,actions]) observer.observe(item);
   window.addEventListener("resize", update);
   update();
 }
@@ -322,8 +329,9 @@ function trackTops() {
 function trackOverflow(dock) {
   const update = () => dock.classList.toggle("is-overflowing", dock.scrollTop + dock.clientHeight < dock.scrollHeight - 4);
   dock.addEventListener("scroll", update, { passive: true });
-  new ResizeObserver(update).observe(dock);
-  for (const child of dock.children) new ResizeObserver(update).observe(child);
+  const observer = new ResizeObserver(update);
+  observer.observe(dock);
+  for (const child of dock.children) observer.observe(child);
 }
 
 export function initHomeDock() {

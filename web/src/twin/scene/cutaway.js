@@ -37,8 +37,21 @@ function retarget() {
     // Keep the enclosing walls in a true walk-in view. Use a small deadband
     // at grazing angles so a slow orbit does not chatter at the threshold.
     const limit = wall.target === FADED ? 0.18 : 0.24;
-    const target = enabled && wall.outward.dot(view) > limit && offset.dot(wall.outward) > wall.plane ? FADED : 1;
-    if (target !== wall.target) { wall.target = target; changed = true; }
+    const outside = offset.dot(wall.outward) > wall.plane;
+    const target = enabled && wall.outward.dot(view) > limit && outside ? FADED : 1;
+    if (target !== wall.target) {
+      // On a flight through the wall, 210 ms of dithering can put a solid
+      // panel in front of the entire lens. Switch at the crossing, while
+      // the surface is behind the near plane. Keep the fade for orbits.
+      const along = wall.outward.x ? "z" : "x";
+      const { min, max } = wall.item.box;
+      wall.crossing = wall.outside !== outside &&
+        camera.position[along] >= min[along] - .2 && camera.position[along] <= max[along] + .2 &&
+        camera.position.y >= min.y - .2 && camera.position.y <= max.y + .2;
+      wall.target = target;
+      changed = true;
+    }
+    wall.outside = outside;
   }
   if (changed) { moving = true; startAnimation("cutaway"); lastStep = performance.now(); }
 }
@@ -53,7 +66,7 @@ function update() {
   const instant = firstFrame || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   for (const wall of walls) {
     if (wall.value === wall.target) continue;
-    const speed = instant ? 1 : dt / 0.21;
+    const speed = instant || wall.crossing ? 1 : dt / 0.21;
     wall.value = wall.target < wall.value ? Math.max(wall.target, wall.value - speed) : Math.min(wall.target, wall.value + speed);
     for (const material of wall.materials) {
       // Keep the same opaque shader throughout the orbit. No ghost film over
