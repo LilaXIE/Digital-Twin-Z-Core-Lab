@@ -1,3 +1,5 @@
+import { damperToLps } from "./airflow.mjs";
+export { minimumOutdoorAirLps, damperToLps, lpsToDamper } from "./airflow.mjs";
 // ZB202 ventilation strategy parameters. Values marked "assumed" are placeholders
 // until calibration (data/strategy/calibration.json) or FMO confirmation replaces them.
 import { readFileSync } from "node:fs";
@@ -111,9 +113,6 @@ export function loadConfig({ calibrationFile = path.join(strategyDataDir, "calib
   return { ...config, calibration: { calibratedAt: calibration.calibratedAt || null, notes: calibration.notes || [] } };
 }
 
-export const minimumOutdoorAirLps = (people, config) =>
-  config.ventilation.perPersonLps * Math.max(0, people) + config.ventilation.perAreaLps * config.room.floorAreaM2;
-
 const clockMinutes = (text) => {
   const [hours, minutes] = String(text).split(":").map(Number);
   return hours * 60 + minutes;
@@ -153,27 +152,4 @@ export function ahuStatus(tMs, config) {
 // Airflow the room actually receives under existing operation at time tMs.
 export function baselineAirflowAt(tMs, config, damperPct = config.ventilation.baselineDamperPct) {
   return ahuRunning(tMs, config) ? damperToLps(damperPct, config.ventilation.damperCurve) : config.ventilation.ahuOffLps;
-}
-
-// Piecewise-linear damper curve and its inverse. The curve must be non-decreasing in airflow.
-export function damperToLps(pct, curve) {
-  const points = [...curve].sort((a, b) => a[0] - b[0]);
-  const x = Math.min(points.at(-1)[0], Math.max(points[0][0], pct));
-  for (let i = 1; i < points.length; i += 1) {
-    const [x0, y0] = points[i - 1];
-    const [x1, y1] = points[i];
-    if (x <= x1) return x1 === x0 ? y1 : y0 + (y1 - y0) * (x - x0) / (x1 - x0);
-  }
-  return points.at(-1)[1];
-}
-
-export function lpsToDamper(lps, curve) {
-  const points = [...curve].sort((a, b) => a[0] - b[0]);
-  if (lps <= points[0][1]) return points[0][0];
-  for (let i = 1; i < points.length; i += 1) {
-    const [x0, y0] = points[i - 1];
-    const [x1, y1] = points[i];
-    if (lps <= y1) return y1 === y0 ? x0 : x0 + (x1 - x0) * (lps - y0) / (y1 - y0);
-  }
-  return points.at(-1)[0];
 }

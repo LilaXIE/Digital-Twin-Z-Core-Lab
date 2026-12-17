@@ -9,6 +9,8 @@ import { projectRoot } from "../strategy/config.mjs";
 import { parseArgs } from "../strategy/csv.mjs";
 
 export const GRID_MS = 10 * 60000;
+export const MAX_FORECAST_DAYS = 4;
+const DAY_MS = 144 * GRID_MS;
 export const HK_OFFSET_MS = 8 * 3600000;
 export const cacheDir = path.join(projectRoot, "data", "forecast", "cache");
 export const FIRST_DAY = "2026-08-14"; // CO₂ history starts here.
@@ -18,11 +20,18 @@ export const dateKeyOf = (tMs) => new Date(tMs + HK_OFFSET_MS).toISOString().sli
 
 const q = JSON.stringify;
 
-// Every numeric field of every device, averaged over 10-minute windows (window labelled by its end).
-function meanQuery(bucket, from, to) {
+// Keep the offline training cache general. For live inference ask only for the
+// fields consumed by buildDataset, including both occupancy and its count.
+const FORECAST_FIELDS = [
+  "co2_ppm", "temperature_c", "relative_humidity_pct", "pm2_5_ugm3", "pm10_ugm3", "tvoc_index",
+  "pir", "light_level", "pressure_hpa", "noise_laeq_db", "active_power", "occupancy",
+];
+function meanQuery(bucket, from, to, serving) {
+  const filter = serving ? FORECAST_FIELDS.map(field => `r._field == ${q(field)}`).join(" or ")
+    : 'r._field != "battery_pct" and r._field != "tamper_status"';
   return `from(bucket: ${q(bucket)})
   |> range(start: time(v: ${q(new Date(from).toISOString())}), stop: time(v: ${q(new Date(to).toISOString())}))
-  |> filter(fn: (r) => r._field != "battery_pct" and r._field != "tamper_status")
+  |> filter(fn: (r) => ${filter})
   |> toFloat()
   |> aggregateWindow(every: 10m, fn: mean, createEmpty: false)
   |> keep(columns: ["_time", "_value", "_measurement", "_field"])`;
@@ -38,26 +47,59 @@ function countQuery(bucket, from, to) {
   |> keep(columns: ["_time", "_value", "_measurement", "_field"])`;
 }
 
-function pack(rows, from, suffix = "") {
-  const series = {};
-  for (const row of rows) {
-    const index = Math.round((Date.parse(row._time) - from) / GRID_MS) - 1; // window end → slot index
-    const value = Number(row._value);
-    if (index < 0 || index >= 144 || !Number.isFinite(value)) continue;
-    const key = `${String(row._measurement).toUpperCase()}.${row._field}${suffix}`;
-    (series[key] ||= new Array(144).fill(null))[index] = Math.round(value * 1000) / 1000;
+// Pack results during CSV decoding. Influx's collectRows mapper discards
+// undefined, so the client never materializes a second copy of the whole batch.
+// Every query starts at midnight HKT. A label of 00:00 belongs to the previous
+// day's final slot, even if tables or rows arrive out of chronological order.
+async function readDays(queryApi, bucket, dateKey, count, closedThrough, serving) {
+  const from = dayStartMs(dateKey);
+  const to = Math.min(from + count * DAY_MS, closedThrough);
+  const days = Array.from({ length: count }, (_, i) => {
+    const start = from + i * DAY_MS;
+    return { date: dateKeyOf(start), from: start, stepMs: GRID_MS, series: {} };
+  });
+  if (to <= from) return days;
+  function accept(row, suffix) {
+    const stamp = Date.parse(row?._time);
+    const slot = (stamp - from) / GRID_MS - 1;
+    if (!Number.isInteger(slot) || slot < 0 || stamp > to ||
+        typeof row._measurement !== "string" || !row._measurement ||
+        typeof row._field !== "string" || !row._field) return;
+    const raw = row._value;
+    const value = typeof raw === "string" && raw.trim() ? Number(raw) : raw;
+    if (!Number.isFinite(value)) return;
+    const series = days[Math.floor(slot / 144)].series;
+    const key = `${row._measurement.toUpperCase()}.${row._field}${suffix}`;
+    (series[key] ||= new Array(144).fill(null))[slot % 144] = Math.round(value * 1000) / 1000;
   }
-  return series;
+  async function collect(query, suffix) {
+    const rows = await queryApi.collectRows(query, (values, meta) => {
+      accept(meta.toObject(values), suffix);
+    });
+    // Also support query adapters that return already-decoded objects.
+    for (const row of rows) accept(row, suffix);
+  }
+  // Drain both queries before retrying. Never cache a batch missing one of
+  // its two streams, or issue a second batch while a sibling request is busy.
+  const results = await Promise.allSettled([
+    collect(meanQuery(bucket, from, to, serving), ""),
+    collect(countQuery(bucket, from, to), "#n"),
+  ]);
+  const failed = results.filter(result => result.status === "rejected").map(result => result.reason);
+  if (failed.length === 1) throw failed[0];
+  if (failed.length > 1) throw new AggregateError(failed, failed.map(e => e?.message ?? "Query failed").join(" / "));
+  return days;
+}
+
+export function fetchForecastDays(queryApi, bucket, first, count, asOf) {
+  if (!Number.isInteger(count) || count < 1 || count > MAX_FORECAST_DAYS ||
+      !Number.isFinite(dayStartMs(first)) || !Number.isFinite(asOf)) throw new RangeError("Invalid forecast day range");
+  return readDays(queryApi, bucket, first, count, Math.floor(asOf / GRID_MS) * GRID_MS, true);
 }
 
 export async function fetchDay(queryApi, bucket, dateKey) {
-  const from = dayStartMs(dateKey);
-  const to = from + 86400000;
-  const [means, counts] = await Promise.all([
-    queryApi.collectRows(meanQuery(bucket, from, to)),
-    queryApi.collectRows(countQuery(bucket, from, to)),
-  ]);
-  return { date: dateKey, from, stepMs: GRID_MS, series: { ...pack(means, from), ...pack(counts, from, "#n") } };
+  const [day] = await readDays(queryApi, bucket, dateKey, 1, Infinity, false);
+  return day;
 }
 
 // Day objects → continuous arrays: { t: [ms…], series: { "AM103_05.co2_ppm": [value|null…] } }.
@@ -121,6 +163,6 @@ async function main() {
   console.log(`Fetched ${fetched} day(s) into ${path.relative(process.cwd(), cacheDir)}`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => { console.error(error.message); process.exit(1); });
 }

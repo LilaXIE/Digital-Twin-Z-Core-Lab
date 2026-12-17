@@ -69,6 +69,7 @@ test("energy view keeps a dated historical review when the current recommendatio
   skip: typeof nodeModule.registerHooks !== "function" && "Requires synchronous Node module hooks",
 }, async ctx => {
   const mocks = {
+    "./activity-state.js": "export const activityForIntent=null,explainActivity=null",
     "../state.js": "export const reducedMotion=null,ui=null,settings=null,setView=null,on=null,emit=null",
     "../data/store.js": "export const provider=null,data=()=>document.dataset",
     "../data/derived.js": "export const recommendationState=()=>({rec:document.dataset.recommendation,valid:true,stale:false})",
@@ -126,6 +127,11 @@ test("energy view keeps a dated historical review when the current recommendatio
     document.trial.row.electricDelta = -0.473;
     renderEnergy();
     assert.equal(host.innerHTML.split('data-energy-basis="room"')[1], history);
+    document.trial.planning = true;
+    renderEnergy();
+    assert.doesNotMatch(host.innerHTML, /data-energy-basis="supply"|0\.473/);
+    assert.equal(host.innerHTML.split('data-energy-basis="room"')[1], history);
+    document.trial.planning = false;
     document.trial.row.electricDelta = 0.096;
   }
   dataset.recommendation = rec(iso(tuesday - minute));

@@ -1,6 +1,8 @@
 import WebSocket from "ws";
 
-const port = Number(process.env.ZB202_INFLUX_BRIDGE_PORT || 8787);
+// The local activity review monitor is restricted to its own preview origin.
+const reviewing = process.argv.includes("--activity");
+const port = reviewing ? 8802 : Number(process.env.ZB202_INFLUX_BRIDGE_PORT || 8787);
 const url = `ws://127.0.0.1:${port}`;
 const expectedDevices = new Map();
 for (const id of ["AM103-05", "AM103-06", "AM103-07", "AM103-08"]) {
@@ -26,7 +28,7 @@ let connected = false;
 const normalizeDeviceId = (value) => String(value || "").replaceAll("_", "-").toUpperCase();
 
 await new Promise((resolve, reject) => {
-  const socket = new WebSocket(url);
+  const socket = new WebSocket(url, reviewing ? {origin:"http://127.0.0.1:5210"} : {});
   const timeout = setTimeout(() => {
     socket.close();
     reject(new Error(`Timed out waiting for telemetry from ${url}`));

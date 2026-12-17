@@ -36,6 +36,7 @@ test("policy overlays respect issue cycles and use the trial's physical clock", 
   skip: typeof nodeModule.registerHooks !== "function" && "Requires synchronous Node module hooks",
 }, async ctx => {
   const mocks = {
+    "./activity-state.js": "export const activityForIntent=null,explainActivity=null",
     "../state.js": "export const reducedMotion=null,ui=null,settings={},setView=null,on=null,emit=null",
     "../data/store.js": "export const provider=null,data=()=>document.dataset",
     "../data/derived.js": "export const recommendationState=()=>({rec:document.dataset.recommendation,valid:true,stale:false})",
@@ -83,6 +84,17 @@ test("policy overlays respect issue cycles and use the trial's physical clock", 
     renderForecastCards();
     assert.deepEqual(column(), ["—", decayed(1170), "—"]);
     trial.row.path = path;
+  });
+
+  await ctx.test("opening a meeting keeps site forecasts independent of the selected live policy", () => {
+    trial.planning = true;
+    renderForecastCards();
+    assert.doesNotMatch(table(), /Test trial/);
+    assert.equal(chart().extra.some(s=>s.label.includes("Test trial")),false);
+    assert.ok(chart().forecast.points.length);
+    trial.planning = false;
+    renderForecastCards();
+    assert.match(table(), /Test trial/);
   });
 
   await ctx.test("a fresh next-cycle forecast cannot absorb a previous-cycle trial", () => {

@@ -1,0 +1,37 @@
+/* Shared by the diagnostic and assistant entries of the same local queue. */
+.dc-dialog .dc-local, .dc-dialog .dc-compare {
+  padding: .7rem .8rem;
+  margin: .6rem 0;
+  border-radius: .88rem;
+  background: var(--wash);
+  color: var(--text-2);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.dc-dialog .dc-handoff { margin-block: .7rem; }
+.dc-dialog .dc-compare { margin: 0; min-width: 0; }
+.dc-dialog .dc-compare summary { margin: 0; cursor: pointer; color: var(--text); font-weight: 550; }
+.dc-dialog .dc-compare small { display:block; margin-top: .46rem; }
+.dc-dialog .dc-compare-fields {
+  display:grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(13rem,100%),1fr));
+  gap:.66rem;
+  margin-top: .64rem;
+}
+.dc-dialog .dc-root .dc-state { color: var(--text-2); background: var(--control-well); }
+.dc-dialog .dc-root .dc-row:hover b { color: var(--text); }
+.dc-dialog .dc-root .tw-button {
+  height:auto;
+  max-width:100%;
+  padding-block:.46rem;
+  text-align:center;
+  line-height:1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dc-dialog .dc-root .dc-proof .dc-copy { font-variant-numeric: tabular-nums; }
+.dc-dialog .dc-root h3, .dc-dialog .dc-root small, .dc-dialog .dc-root b { overflow-wrap:anywhere; }
+.dc-dialog .dc-root .dc-form .dc-compare-fields input { max-width:100%; min-width:0; box-sizing:border-box; }
+.dc-dialog .dc-root .dc-form .dc-compare-fields input::-webkit-date-and-time-value { text-align:start; min-height:1.4em; }
+.dc-dialog .dc-root .dc-handoff button { flex:1 1 11rem; }
+.dc-dialog .dc-root .dc-fallback { display:flex; margin-top:.6rem; }

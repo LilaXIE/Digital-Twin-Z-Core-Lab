@@ -1,3 +1,5 @@
+import { activityForIntent,explainActivity } from "./activity-state.js";
+import { openCaseCount } from "./assistant-case-store.js";
 import { energyBasis, energyText, statusLine } from "./policy-lab.js";
 // AI details (section 7.2), carried over from the local strategy.html with all of its content:
 // summary tiles, the indoor-environment forecast with its accuracy, estimated savings, CO₂ under the
@@ -63,11 +65,20 @@ function build() {
         <button type="button" data-rd-mixing>${icon("ph-sliders-horizontal")}${L("物理校准","物理校準","Calibration")}</button>
         <button type="button" data-rd-investigate>${icon("ph-sparkle")}${L("自动调查","自動調查","Investigate")}</button>
       </div>
+      <div class="mp-toolbar">
+        <div class="rd-switch mp-mode" role="group" aria-label="${L("调度视图","調度檢視","Dispatch view")}">
+          <button type="button" data-mp-mode="current" aria-pressed="true">${L("当前运行","目前運行","Live")}</button>
+          <button type="button" data-mp-mode="plan" aria-pressed="false">${L("活动规划","活動規劃","Activity plan")}</button>
+        </div>
+        <button type="button" data-case-open hidden></button>
+      </div>
       <div id="rd-body">
         <div class="rd-case" data-rd-archive hidden>
           <div><b data-rd-notice></b><span data-rd-scope></span></div>
           <button type="button" data-rd-toggle></button>
         </div>
+        <div data-meeting-host hidden></div>
+        <div data-activity-records hidden></div>
         <div data-rd-presets class="rd-presets"></div>
         <div data-rd-view></div>
         <p data-rd-empty class="tw-caption" hidden></p>
@@ -84,7 +95,7 @@ function build() {
       </div>
       <section class="tw-card" data-policy-steps hidden></section>
     </div>
-    <h2 class="tw-shared-heading">${escapeHtml(methodsText().results)}</h2>
+    <h2 class="tw-shared-heading" data-site-heading>${escapeHtml(methodsText().results)}</h2>
     <section class="tw-card" data-part="forecast" hidden></section>
     <section class="tw-card" data-part="accuracy" hidden></section>
     <section class="tw-card" data-part="energy"></section>
@@ -102,11 +113,12 @@ function build() {
       </div>
     </div>
   </div>`;
-  page().querySelector('[data-action="ask-trial"]').addEventListener("click",()=>emit("assistant-trial"));
+  page().querySelector("[data-case-open]").addEventListener("click",()=>emit("assistant-cases"));
   const status=page().querySelector("[data-rd-status]");
   const announce=message=>{status.hidden=!message; status.textContent=message;};
   page().querySelector("[data-rd-investigate]").addEventListener("click",()=>emit("assistant-investigate"));
   page().querySelector("[data-rd-audit]").addEventListener("click",()=>{
+    status.dataset.forecast=String(!currentForecast());
     if (!currentForecast()) return announce(L("尚未收到预测，收到后可以比较模型。","尚未收到預測，收到後可比較模型。","Waiting for the first forecast to compare models."));
     announce("");
     view.proof="replay";
@@ -117,6 +129,7 @@ function build() {
     (host.querySelector("[data-forecast-league]")||host).scrollIntoView({block:"start"});
   });
   page().querySelector("[data-rd-mixing]").addEventListener("click",async()=>{
+    delete status.dataset.forecast;
     if(data().kind!=="live")return announce(L("校准需要现场历史。","校準需要現場歷史。","Calibration needs site history."));
     announce("");
     try {
@@ -205,7 +218,9 @@ function renderCharts() {
   const dataset = data();
   root.querySelectorAll('[data-part="table-label"]').forEach((el) => { el.textContent = t("tableView"); });
   const nowT = rec?.generatedAt ? Date.parse(rec.generatedAt) : Date.now();
-  const { name, row, extraPeople, arrival, description } = selectedScenario();
+  const {planning}=selectedScenario();
+  const { name, row, extraPeople, arrival, description } = planning?
+    {name:L("现场","現場","Site"),row:null,extraPeople:0,arrival:0,description:""}:selectedScenario();
   const s = methodsText();
   // Occupancy timeline.
   const history = dataset.recHistory.filter((entry) => Date.parse(entry.t) >= nowT - 6 * 3600000).map((entry) => ({ t: Date.parse(entry.t), v: entry.occupancy }));
@@ -222,7 +237,9 @@ function renderCharts() {
     { label: t("occupancyForecast"), color: cssVar("--series-1"), points: stepped, dashed: true, format: (p) => number(p.v, 0), directLabel: t("occupancyForecast") },
   ];
   root.querySelector('[data-part="occ-title"]').textContent = t("occupancyChart");
-  root.querySelector('[data-part="occ-sub"]').textContent = name + " · " + s.roomInputs + " · " + description;
+  root.querySelector('[data-part="occ-sub"]').textContent = planning?
+    L("现场人数估计，不含会议假设。","現場人數估計，不含會議假設。","Site occupancy estimates exclude the meeting scenario."):
+    name + " · " + s.roomInputs + " · " + description;
   root.querySelector('[data-part="occ-legend"]').innerHTML = legend(occSeries);
   lineChart(root.querySelector('[data-part="occ-chart"]'), { label: t("occupancyChart"), yTitle: t("axisPeople"), series: occSeries, nowT, xMin: nowT - 6 * 3600000, xMax: forecast.length ? forecast.at(-1).t : nowT + 3600000, yMin: 0, yMax: Math.max(4, ...history.map((p) => p.v), ...forecast.map((p) => p.v)), bands: meetingBands(), emptyText: t("noData") });
   table(root.querySelector('[data-part="occ-table"]'), [t("time"), t("occupancyEstimated")], [...history, ...forecast].map((p) => [dateTime(p.t), number(p.v, 0)]));
@@ -231,7 +248,7 @@ function renderCharts() {
   const plan = (row?.path || []).map(p => ({ t:p.t, v:p.q }));
   const stepPlan = plan.flatMap((p,i) => i && p.v !== plan[i-1].v ? [{t:p.t-1,v:plan[i-1].v},p] : [p]);
   const airSeries = [
-    { label:name, points:stepPlan, color:cssVar("--series-1") },
+    ...(planning?[]:[{ label:name, points:stepPlan, color:cssVar("--series-1") }]),
     { label: t("proofHistory"), color: cssVar("--text-3"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%` },
     { label: t("baselineLps"), color: cssVar("--series-2"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.baselineLps })), dashed: true, format: (p) => `${number(p.v)} L/s` },
   ];
@@ -239,7 +256,8 @@ function renderCharts() {
   // The axis covers the hours that actually have recommendations, and the subtitle says how many.
   const firstT = entries.length ? Date.parse(entries[0].t) : Date.now();
   const airStart = Math.max(Date.now() - 24 * 3600000, firstT);
-  root.querySelector('[data-part="air-sub"]').textContent = name + " · " + (row ? s.flowPlan + " " + number(row.duration) + " min" : s.waiting);
+  root.querySelector('[data-part="air-sub"]').textContent = planning?
+    L("历史推荐风量与基线，未接入实测风量。","歷史建議風量與基線，未接入實測風量。","Past recommendations and baseline. Measured airflows unavailable."):name + " · " + (row ? s.flowPlan + " " + number(row.duration) + " min" : s.waiting);
   root.querySelector('[data-part="air-legend"]').innerHTML = legend(airSeries);
   lineChart(root.querySelector('[data-part="air-chart"]'), { label: t("airflowChart"), unit: "L/s", series: airSeries, xMin: Math.min(airStart, nowT), xMax: Math.max(Date.now(), plan.at(-1)?.t || nowT), yMin: 0, emptyText: t("noData") });
   table(root.querySelector('[data-part="air-table"]'), [t("time"), `${t("recommendedLps")} (L/s)`, "%", `${t("baselineLps")} (L/s)`], [...entries.map((e) => [dateTime(Date.parse(e.t)), e.recommendedLps, e.damperPct, e.baselineLps]), ...plan.map(p => [dateTime(p.t), number(p.v,1), "—", rec.assumptions.existingLps])]);
@@ -286,13 +304,13 @@ function energyTotals(dataset) {
 // The rolling review and the current day/week snapshot have distinct clocks.
 // Trial settings must only affect the trial readout, never either historical series.
 export function renderEnergy() {
-  const { row, name } = selectedScenario();
+  const { row, name, planning } = selectedScenario();
   const s = methodsText();
   const dataset = data();
   const review = dataset.aiReview?.savings;
   const evidence = savingsEvidence(dataset);
   const host = page().querySelector('[data-part="energy"]');
-  const trial = row ? `<div data-energy-basis="${row.mixed?"mixed":"supply"}">
+  const trial = row && !planning ? `<div data-energy-basis="${row.mixed?"mixed":"supply"}">
       <p class="tw-key-reading">${escapeHtml(name)} · ${L("相对定风量","相對定風量","vs fixed flow")} <strong>${escapeHtml(energyText(row))}</strong> / ${number(row.duration, 1)} min</p>
       <p class="tw-caption">${s.simulated} · ${trialEnergyBasis(row)}</p></div>` : "";
   const totals = review?.totals;
@@ -492,7 +510,8 @@ function renderForecast() {
   bindSeg(host, "target", (value) => { view.target = value; });
   bindSeg(host, "range", (value) => { view.rangeHours = Number(value); });
   host.querySelector("[data-forecast-inspect]")?.addEventListener("click", () => openEvidence());
-  const { row, name } = selectedScenario();
+  const {planning}=selectedScenario();
+  const { row, name } = planning?{row:null,name:""}:selectedScenario();
   const s = methodsText();
   // The trial may still be paired with the previous forecast while a new
   // forecast is already visible here. Never put different cycles on top of
@@ -528,7 +547,7 @@ function renderForecast() {
   });
   const caption = document.createElement("p");
   caption.className = "tw-caption";
-  caption.textContent = name + " · " + (view.target !== "co2" ? s.sharedTarget : mismatched ? L(
+  caption.textContent = planning?L("现场预报未叠加会议假设。","現場預報未疊加會議假設。","Issued forecasts exclude the meeting scenario."):name + " · " + (view.target !== "co2" ? s.sharedTarget : mismatched ? L(
     "预报与试算未配对，暂不叠加。", "預報與試算未配對，暫不疊加。", "Trial overlay withheld until forecast and trial inputs match.")
     : row ? s.peak + " " + number(row.peak,1) + " ppm · " + s.over + " " + number(row.above) + " min" : s.waiting);
   if (!state.stale && !notice) host.querySelector('[data-key="quality"]').append(caption);
@@ -722,9 +741,31 @@ function renderInternal() {
   host.querySelector('[data-action="exit-auto"]').addEventListener("click", () => send("L1"));
 }
 
+function refreshCases(){
+  if(!built||page().hidden)return;
+  const button=page().querySelector("[data-case-open]");
+  button.hidden=data().kind!=="live"||!!ui.replay;
+  if(button.hidden)return;
+  const count=openCaseCount();
+  button.textContent=L("核查记录","核查記錄","Case log")+(count===null?"":" · "+count+" "+L("待办","待辦","open"));
+}
+
 export function renderAiPage() {
   if (page().hidden) return;
   if (!built) build();
+  if(pendingActivity){
+    const intent=pendingActivity;
+    pendingActivity=null;
+    const dispatch=page().querySelector("[data-dispatch]");
+    dispatch.activityIntent=intent;
+    dispatch.dataset.view="plan";
+    dispatch.querySelector("#rd-body").hidden=false;
+    dispatch.querySelector("[data-rd-expand]").setAttribute("aria-expanded","true");
+    page().querySelector(".tw-analysis-grid").scrollTop=0;
+  }
+  refreshCases();
+  const notice=page().querySelector('[data-rd-status][data-forecast="true"]');
+  if(notice&&currentForecast()){notice.hidden=true;notice.textContent="";delete notice.dataset.forecast;}
   renderMethods(page());
   renderHeader();
   renderControl();
@@ -755,12 +796,49 @@ function refreshHistory(force = false) {
 }
 
 // The card grows into the full page (shared-element View Transition) and shrinks back on close.
+let pendingActivity=null;
+export async function planFromAssistant(intent,{open=false,signal,compare=false}={}){
+  signal?.throwIfAborted();
+  const s=activityForIntent(intent);
+  if(!s)return {mode:"meeting",cards:[],sources:[],actions:[],followups:[],
+    text:L("未找到可覆盖这场活动的实时运行时段与入场预测。请核对香港时间、人数和时长，或打开活动规划选择可用时段。",
+    "未找到可覆蓋這場活動的即時運行時段與入場預測。請核對香港時間、人數和時長，或開啟活動規劃選擇可用時段。",
+    "No valid live schedule and arrival estimate cover these constraints. Check HKT, group size and duration or see available times in Activity plan.")};
+  const answer=explainActivity(s);
+  if(compare&&!open){
+    const {activityTimes}=await import("../data/activity-times.js");
+    const dataset=data(), fc=dataset.forecast;
+    const other=await activityTimes(s.win,s.plan,{flex:s.flex,spread:s.spread,fc,
+      meetings:dataset.meetings,now:Date.now(),signal});
+    signal?.throwIfAborted();
+    const current=data();
+    if(!current.connection?.connected||current.kind!=="live"||ui.replay||
+      Date.parse(current.recommendation?.generatedAt)!==s.win.issue||current.forecast!==fc||s.plan.start<=Date.now())
+      return {mode:"meeting",text:L("现场资料已更新，请重新提问。","現場資料已更新，請重新提問。","Site data changed. Please ask again."),cards:[],sources:[],followups:[],actions:[]};
+    const options=other.options.slice(0,3);
+    const summary=L("已比较","已比較","Checked")+" "+other.checked+" · "+L("预约冲突","預約衝突","Conflicts")+" "+other.conflicts+
+      " · "+L("满足 CO₂ 和风量条件","滿足 CO₂ 和風量條件","Meet CO₂ and flow checks")+" "+other.options.length;
+    const scope=L("沿用原人数、总时长与预读许可。请另行确认 PM₂.₅、舒适度及可预约情况。未改动日程。",
+      "沿用原人數、總時長與預讀許可。請另行確認 PM₂.₅、舒適度及可預約情況。未改動日程。",
+      "Same attendance, duration and prep allowance. Verify particles, comfort and availability separately. No booking changed.");
+    const time=o=>dateTime(o.start)+"–"+clockTime(o.start+o.duration*60000)+" HKT";
+    return {...answer,text:summary+"\n"+scope,askFlex:0,handover:undefined,followups:[],
+      cards:options.map(o=>({title:time(o),value:number(o.worst,1),unit:"ppm",note:number(o.volume,1)+" m³ · "+o.duration+" min"})),
+      actions:options.map(o=>({kind:"activity",intent:{...intent,start:o.start},label:L("试算 ","試算 ","Try ")+clockTime(o.start)}))};
+  }
+  if(open){
+    pendingActivity={...intent,start:s.plan.start};
+    if(ui.view!=="ai")setView("ai");
+    else renderAiPage();
+  }
+  return answer;
+}
 let requestedSection=null;
 function focusSection() {
   if(!requestedSection || page().hidden) return;
   const part=requestedSection;
   requestedSection=null;
-  const selector=part==="trial"?"[data-policy-dashboard]":'[data-part="'+part+'"]';
+  const selector=part==="trial"?(page().classList.contains("is-meeting")?"[data-dispatch]":"[data-policy-dashboard]"):'[data-part="'+part+'"]';
   const el=page().querySelector(selector);
   if(!el||el.hidden)return;
   el.scrollIntoView({block:"start",behavior:"instant"});
@@ -805,13 +883,22 @@ export function closeAiPage() {
   else hide();
 }
 
+let liveFrame;
 export function initAiPage() {
+  on("assistant-cases-changed",refreshCases);
   on("forecast-audit", () => {
     if (!page().hidden && built && view.proof === "issued" && data().kind === "live") renderAccuracy();
   });
   on("data", (event) => {
     if (page().hidden) return;
     const kind = event?.kind;
+    if((kind==="telemetry"&&SITE.envSensors.includes(event.deviceId)||kind==="sensor-health"||kind==="calibration")&&page().classList.contains("is-meeting")){
+      if(!liveFrame)liveFrame=requestAnimationFrame(()=>{
+        liveFrame=0;
+        if(!page().hidden&&built&&page().classList.contains("is-meeting"))renderMethods(page());
+      });
+      return;
+    }
     if (kind === "socket-open" || kind === "dataset") refreshHistory(true);
     else if (kind === "recommendation") refreshHistory();
     if (!kind || ["recommendation","rec-history","ai-review","forecast","calendar","connection","dataset","control-mode","control","device-health","outdoor"].includes(kind)) renderAiPage();

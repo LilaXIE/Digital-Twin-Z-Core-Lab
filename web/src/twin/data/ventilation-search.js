@@ -106,9 +106,12 @@ function shortlist(candidates) {
   return best;
 }
 
-export function searchVentilation({initial,a,slots,climate,previous=null,issued=null}) {
+export function searchVentilation({initial,initialHigh=initial,a,slots,climate,previous=null,issued=null}) {
   if(!slots.length)return null;
-  let states=[{shortfall:0,base:initial,high:initial,peakStress:initial,limit:0,target:0,thermal:0,
+  // A prospective arrival estimate is a starting state. Its influence
+  // decays with the actual trajectory instead of growing with the horizon.
+  const high=Number.isFinite(initialHigh)?Math.max(initial,initialHigh):initial;
+  let states=[{shortfall:0,base:initial,high,peakStress:high,limit:0,target:0,thermal:0,
     q:previous,travel:0,cost:0,tempDelta:0,waterDelta:0}];
   // The reviewed installation has no measured actuator position. Start the
   // shadow exercise at the assumed baseline and use the published span limit.

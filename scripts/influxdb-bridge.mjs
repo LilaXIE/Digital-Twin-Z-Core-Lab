@@ -159,11 +159,14 @@ let strategyStarted = false;
 let forecast = null;
 const forecastEnabled = process.env.ZB202_FORECAST_ENABLED !== "false";
 const weatherQueryApi = weatherBucket ? new InfluxDB({ url, token: weatherToken, timeout: queryTimeoutMs }).getQueryApi(org) : null;
+// Identify the deployed build without exposing arbitrary environment values.
+const revision = /^[0-9a-f]{40}$/i.test(process.env.RENDER_GIT_COMMIT ?? "")
+  ? process.env.RENDER_GIT_COMMIT.slice(0, 12) : undefined;
 // Plain HTTP answers health checks; WebSocket upgrades go to the bridge.
 const httpServer = createServer((req, res) => {
   const healthy = req.url === "/healthz";
   res.writeHead(healthy ? 200 : 426, { "content-type": "application/json" });
-  res.end(JSON.stringify(healthy ? { ...databaseStatus(), readOnly, writeProtected } : { error: "WebSocket upgrade required" }));
+  res.end(JSON.stringify(healthy ? { ...databaseStatus(), readOnly, writeProtected, revision } : { error: "WebSocket upgrade required" }));
 });
 const websocketServer = new WebSocketServer({ server: httpServer, maxPayload: 16 * 1024,
   verifyClient({ origin, req }) {

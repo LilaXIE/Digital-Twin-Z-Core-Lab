@@ -145,6 +145,7 @@ Use device only for live, history or CO2 health. History supports co2, temperatu
 
 const workspaceRules = `
 Use these interactive modes when applicable. Give just a tool name in "mode", no URL, answer, number or instruction. They take no device, period, from or to. Trial settings are extracted directly from the user's question on the dashboard.
+- activity: for planning a meeting, session or workshop with a total headcount and duration, negotiating advance reading or comparing time spent together. This includes updating those constraints and asking what to measure for that activity. Return only {"mode":"activity"} with no other fields or requests. The site reads attendance, duration, Hong Kong start time and any permission to split work directly from the user's words. Never infer consent. Use compare for incremental arrivals. Never book a room or issue commands.
 - compare: compare four ventilation policies, including occupancy changes, what-if supply conditions and a displayed result. Pass method if specified.
 - coil: compare mixed-air coil electricity and a dedicated outdoor-air calculation for an identical flow trajectory. Use this for enthalpy, economizer, or why reducing airflow may increase energy. Optional method.
 - guard: review whether less airflow or electricity is supportable, reasons to pause or comfort constraints. No commands.

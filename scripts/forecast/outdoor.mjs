@@ -18,6 +18,7 @@ async function getJson(url, fetchImpl) {
 
 function merge(target, hourly, map) {
   (hourly?.time || []).forEach((seconds, index) => {
+    if (!Number.isFinite(seconds)) return;
     const t = seconds * 1000;
     const row = (target.get(t) || target.set(t, { t }).get(t));
     for (const [field, name] of Object.entries(map)) {
@@ -38,6 +39,9 @@ export async function fetchRecentOutdoor({ pastDays = 7, forecastDays = 3, fetch
   ]);
   if (weather.status !== "fulfilled") throw weather.reason;
   merge(rows, weather.value.hourly, WEATHER_MAP);
+  // An empty 200 response should not suppress the next refresh for 30 min.
+  if (![...rows.values()].some(r => [r.temperature, r.humidity, r.solar].some(Number.isFinite)))
+    throw new Error("Open-Meteo returned no usable weather observations");
   if (air.status === "fulfilled") merge(rows, air.value.hourly, { pm2_5: "pm25" });
   return { hours: [...rows.values()].sort((a, b) => a.t - b.t), fetchedAt: Date.now() };
 }

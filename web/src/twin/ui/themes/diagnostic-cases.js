@@ -1,12 +1,15 @@
 // A local work queue linked to the evidence behind the diagnostics panel.
 // All copies of the source data here are summaries, never the original rows.
 import { $, escapeHtml as esc, icon } from "../dom.js";
+import { emit } from "../../state.js";
+import { comparisonRecord, downloadHandover } from "../assistant-case-proof.js";
 import { fmt, metrics, stamp } from "../../../review/findings.js";
 import {
   caseStates, hkDate, latest, isOpen, overdue, windowTime, loggedTime, prepareCase,
   matchCase, retest, readCases, saveCase, caseCsv,
 } from "../../../review/cases.js";
 import "../../styles/diagnostic-cases.css";
+import "../../styles/assistant-cases.css";
 
 export { caseSummary } from "../../../review/cases.js";
 
@@ -19,11 +22,11 @@ function labels(L) {
   const states = {
     open: L("待跟进", "待跟進", "Open"),
     retest: L("待复测", "待複測", "Awaiting retest"),
-    closed: L("已完成", "已完成", "Completed"),
+    closed: L("人工结单", "人手結單", "Closed manually"),
     dismissed: L("已排除", "已排除", "Ruled out"),
   };
   const issue = {
-    pm25: L("PM2.5 浓度偏高", "PM2.5 濃度偏高", "Elevated PM2.5"),
+    pm25: L("PM₂.₅ 浓度偏高", "PM₂.₅ 濃度偏高", "Elevated PM₂.₅"),
     co2: L("CO₂ 浓度偏高", "CO₂ 濃度偏高", "Elevated CO₂"),
     watts: L("非工作时段插座用电", "非工作時段插座用電", "After-hours plug energy"),
     meter: L("非工作时段插座功率", "非工作時段插座功率", "After-hours plug power"),
@@ -44,6 +47,9 @@ function labels(L) {
     due: L("请填写有效的复核日期。", "請填寫有效的複核日期。", "Enter a valid review date."),
     clock: L("设备时间早于最近记录，请检查系统时钟。", "裝置時間早於最近記錄，請檢查系統時鐘。", "The device clock is earlier than the last update. Check system time."),
     unchanged: L("请修改内容或添加进展记录。", "請修改內容或新增進度記錄。", "Edit the work order or add a progress note."),
+    time: L("请填写有效的对照时间，不能晚于当前香港时间。","請填寫有效的對照時間，不可晚於目前香港時間。","Enter a valid comparison time no later than now in Hong Kong."),
+    explain: L("请填写参照仪器，并在记录中写明现场结论。","請填寫參照儀器，並在記錄中寫明現場結論。","Name the reference instrument and record the field conclusion in the note."),
+    value: L("请核对两个读数的数值范围，最多保留三位小数。","請核對兩個讀數的數值範圍，最多保留三位小數。","Check both readings and their range. Use at most three decimal places."),
     evidence: L("结单前请记录复测依据或排除原因。", "結單前請記錄複測依據或排除原因。", "Document retest findings or the reason for ruling this out."),
     unbound: L("CSV 无现场绑定，复核结果请手动填写。", "CSV 無現場綁定，複核結果請手動填寫。", "CSV files have no site binding. Record the retest manually."),
     scope: L("来源不同，不能自动附上复测数据。", "來源不同，不能自動附上複測資料。", "The data source changed. Automatic attachment is unavailable."),
@@ -65,7 +71,9 @@ function labels(L) {
     if (m.type === "coverage") return `${L("时序覆盖", "時序覆蓋", "Time coverage")} ${fmt(m.value, 2)}% · ${L("空缺或无效值", "空缺或無效值", "Missing or invalid")} ${m.invalid} · ${L("断档", "斷檔", "Gaps")} ${m.gaps}`;
     if (["co2", "pm25"].includes(m.type)) {
       const unit = m.type === "co2" ? "ppm" : "µg/m³";
-      return `${L("峰值", "峰值", "Peak")} ${fmt(m.value, 2)} ${unit} · ${m.high}/${m.count} ${L("高于", "高於", "above")} ${fmt(m.limit, 2)} ${unit}`;
+      const peak=v.method==="samples"&&m.count===3&&v.source.endsWith(" · HKT")
+        ?L("初始三窗峰值","首三個時窗峰值","Peak in first three slots"):L("峰值", "峰值", "Peak");
+      return `${peak} ${fmt(m.value, 2)} ${unit} · ${m.high}/${m.count} ${L("高于", "高於", "above")} ${fmt(m.limit, 2)} ${unit}`;
     }
     const [from, to, weekday] = m.schedule;
     const time = [from, to].map(n => String(n).padStart(2, "0") + ":00").join("–");
@@ -105,7 +113,7 @@ function download(items, copy, L) {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 4000);
 }
 
-export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
+export function openCases({ctx, kind, issueKey, show, L, changed, seedNote, investigation, fromAssistant=false}) {
   const copy = labels(L);
   const {status, label, error, describe} = copy;
   const title = L("跟进工单", "跟進工單", "Work orders") + " · " + copy.source[kind];
@@ -114,6 +122,14 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
   const root = $(".dc-root", dialog);
   const statusBadge = s => `<span class="dc-state" data-state="${s}">${status(s)}</span>`;
   const alert = text => `<p role="alert">${esc(text)}</p>`;
+  function fallback(node,item,fields){
+    const button=document.createElement("button");
+    button.type="button";
+    button.className="tw-button tw-button-small dc-fallback";
+    button.textContent=L("下载本次未保存的草稿","下載這次未儲存的草稿","Download unsaved draft");
+    button.onclick=()=>downloadHandover(item,copy,L,fields);
+    node.append(button);
+  }
   const reset = () => { root.parentElement.scrollTop = 0; };
   const dueText = item => overdue(item) ? L("已逾期", "已逾期", "Overdue") : L("复核", "複核", "Due");
   let filter = "active";
@@ -131,7 +147,8 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
     const rows = tabs.find(([key]) => key === filter)[2];
     root.innerHTML = `
       ${hint ? `<p class="dc-flash" role="status">${glyph("check-circle")} ${esc(hint)}</p>` : ""}
-      ${!ctx ? `<p role="status">${L("暂未取得本期历史。可查看本机工单，待历史载入后重新打开即可附加复测数据。","暫未取得本期歷史。可查看本機工單，待歷史載入後重新開啟即可附加複測資料。","History unavailable. You can review local orders now. Reopen after history loads to attach retest data.")}</p>` : ""}
+      ${fromAssistant?`<p role="status">${L("可在工单中记录现场对照。若需附上独立时段的复测，请在运行诊断中选择该时段。","可於工單內記錄現場比對。如需附上獨立時段的複測，請在運行診斷中選擇該時段。","Record a field comparison in the order. To attach a separate retest period, select it in Diagnostics.")}</p>`:
+        !ctx ? `<p role="status">${L("暂未取得本期历史。可查看本机工单，待历史载入后重新打开即可附加复测数据。","暫未取得本期歷史。可查看本機工單，待歷史載入後重新開啟即可附加複測資料。","History unavailable. You can review local orders now. Reopen after history loads to attach retest data.")}</p>` : ""}
       <div class="dg-tabs">${tabs.map(([key,name,group]) => `<button type="button" data-filter="${key}" aria-pressed="${key===filter}">${name} · ${group.length}</button>`).join("")}</div>
       ${rows.map((item, i) => {
         const current = latest(item);
@@ -145,7 +162,7 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
       }).join("") || `<p class="dc-empty">${glyph("clipboard-text")} ${!items.length ?
         L("打开核查清单中的问题，即可创建第一张跟进工单。", "開啟核查清單中的問題，即可建立第一張跟進工單。", "Select a finding in the checklist to create a work order.") :
         L("此列表暂无工单。", "此清單暫無工單。", "No work orders in this list.")}</p>`}
-      <footer class="dc-space"><small>${L("工单只保存在本浏览器，日期按香港时间。", "工單只儲存在此瀏覽器，日期按香港時間。", "This browser only. Dates in Hong Kong time.")}</small>
+      <footer class="dc-space"><small>${L("仅存本浏览器，使用同一浏览器配置的人可见。不会上传或通知任何人。日期按香港时间。", "僅存此瀏覽器，使用同一瀏覽器設定檔的人可見。不會上傳或通知任何人。日期按香港時間。", "Saved only in this browser profile and visible to others using it. No upload or notifications. Dates in Hong Kong time.")}</small>
       ${items.length ? `<button type="button" class="tw-button tw-button-small" data-export>${glyph("download-simple")} ${L("全部工单 CSV", "全部工單 CSV", "All orders CSV")}</button>` : ""}</footer>`;
     root.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => {
       filter = b.dataset.filter; list();
@@ -170,9 +187,9 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
       ${v.partial.length ? `<details><summary>${L("缺读明细", "缺讀明細", "Partial coverage")} · ${v.partial.length}</summary>
         <small>${L("有效窗 / 应有窗", "有效窗 / 應有窗", "Valid / expected")}</small>
         ${line(v.partial.join("\n"))}</details>` : ""}
-      <details><summary>${L("来源与原始说明", "來源與原始說明", "Source details")}</summary>
+      <details ${v.source.endsWith(" · HKT")?"open":""}><summary>${L("来源与原始说明", "來源與原始說明", "Source details")}</summary>
         ${summary && v.detail ? line(v.detail) : ""}
-        <small>${esc(v.source)} ${v.recorded == null ? "" : " · " + loggedTime(v.recorded) + " HKT"}</small>
+        <small>${esc(v.recorded==null?v.source:v.source.replace(/ · HKT$/,""))} ${v.recorded == null ? "" : " · " + loggedTime(v.recorded) + " HKT"}</small>
       </details>
     </div>`;
   }
@@ -194,20 +211,31 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
     const creating = !item.id;
     const saved = latest(item);
     const closed = !creating && !isOpen(item);
-    const review = !creating ? retest(item, ctx, kind) : null;
+    const review = !creating && !fromAssistant ? retest(item, ctx, kind) : null;
     const note = creating ? seedNote ?? ctx?.records?.[item.key]?.note ?? "" : "";
     const initial = saved?.status || "open";
     const due = saved?.due || hkDate(Date.now(), 1);
     const book = L("全部工单","全部工單","All orders");
+    const fieldUnit=kind==="site"&&["pm25","co2","temp","rh"].includes(item.base.column)?metrics[item.base.column][1]:"";
+    const addition=existing&&investigation?.order?.base;
+    const extraNote=addition&&addition.detail!==item.base.detail&&addition.recorded>=(item.base.recorded??0)
+      ?L("后续调查快照（未作独立复测）","後續調查快照（未作獨立複測）","Follow-up snapshot, not an independent retest")+" · "+loggedTime(addition.recorded)+" HKT\n"+addition.detail:"";
+    const canAppend=extraNote&&!item.events.some(e=>e.note.includes(extraNote));
     root.innerHTML = `
       <div class="dc-space"><button type="button" class="dg-link" data-back>${glyph("caret-left")} ${book}</button>
         <small>${creating ? L("创建工单", "建立工單", "New work order") : "#" + shortId(item)}</small>
       </div>
       <h3>${esc(label(item))}</h3>
+      ${kind==="site"?`<p class="dc-local">${L("仅存本浏览器，共用此浏览器的人可见。不会上传或通知任何人。结单只记录人工处理，读数恢复须另行确认。","僅存此瀏覽器，共用此瀏覽器的人可見。不會上傳或通知任何人。結單只記錄人手處理，讀數回復須另行確認。","Stored in this browser profile and visible to others using it. No upload or notification. Closing an order records manual follow-up only. Confirm sensor recovery separately.")}</p>`:""}
       ${kind==="file"?`<small>${esc(item.scope)}</small>`:""}
       ${existing?`<p role="status">${L("已打开对应工单，保留首次取证记录。","已開啟對應工單，保留首次取證記錄。","Existing work order found. Initial evidence retained.")}</p>`:""}
       ${proof(item.base, L("初始证据", "初始證據", "Initial evidence"))}
+      ${canAppend?`<div class="dc-proof">${line(extraNote)}</div>`:""}
       ${creating ? "" : history(item)}
+      ${!creating&&kind==="site"?`<div class="dc-space dc-handoff">
+        <button type="button" class="tw-button tw-button-small" data-handover>${glyph("download-simple")} ${L("导出已保存的交接记录","匯出已儲存的交接紀錄","Export saved handover")}</button>
+        ${closed?`<button type="button" class="tw-button tw-button-small" data-reopen>${L("重新跟进","重新跟進","Reopen")}</button>`:""}
+      </div>`:""}
       <form class="dc-form">
         <label class="dc-wide">${L("状态", "狀態", "Status")}
           <select name="status">
@@ -221,7 +249,7 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
           <input type="date" name="due" required value="${due}">
         </label>
         <label class="dc-wide">${L("跟进措施", "跟進措施", "Action")}
-          <textarea name="action" rows="2" maxlength="1000" placeholder="${L("下一步由谁做什么？", "下一步由誰做甚麼？", "What needs to happen next?")}">${esc(saved?.action)}</textarea>
+          <textarea name="action" rows="2" maxlength="1000" placeholder="${L("下一步由谁做什么？", "下一步由誰做甚麼？", "What needs to happen next?")}">${esc(saved?.action??(creating?investigation?.action:""))}</textarea>
         </label>
         ${review ? `<div class="dc-wide dc-attach">
           ${review.reason ? `<small>${error(review.reason)}</small>` : `
@@ -229,6 +257,17 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
           ${proof(review.observation, L("复测预览","複測預覽","Proposed retest"))}
           <small>${L("请核对运行条件和覆盖率。复测记录不能证明节能或归因。","請核對運行條件和覆蓋率。複測記錄不能證明節能或歸因。","Check operating conditions and coverage. Retests alone cannot verify savings or causality.")}</small>`}
         </div>` : ""}
+        ${canAppend?`<label class="dc-wide"><input type="checkbox" name="appendCase"> ${L("将此次调查摘要附在进展中，保留初始证据","將這次調查摘要附於進度中，保留初始證據","Attach this snapshot to the update and preserve the original evidence")}</label>`:""}
+        ${fieldUnit?`<details class="dc-wide dc-compare">
+          <summary>${L("记录现场仪器对照（可选）","記錄現場儀器比對（選填）","Record an instrument comparison (optional)")}</summary>
+          <small>${L("请在同一位置、同一时间抄录读数，并在下方写明结论。","請在同一位置、同一時間抄錄讀數，並於下方寫明結論。","Use co-located readings taken at the same time. Add your conclusion below.")}</small>
+          <div class="dc-compare-fields">
+            <label>${L("对照时间","比對時間","Measured")} · HKT<input name="checkAt" type="datetime-local"></label>
+            <label>${L("参照仪器","參照儀器","Reference instrument")}<input name="checkDevice" type="text" maxlength="80" autocomplete="off"></label>
+            <label>${L("现场测点","現場測點","Site sensor")} · ${fieldUnit}<input name="checkLocal" type="text" inputmode="decimal" maxlength="16" autocomplete="off"></label>
+            <label>${L("参照读数","參照讀數","Reference")} · ${fieldUnit}<input name="checkReference" type="text" inputmode="decimal" maxlength="16" autocomplete="off"></label>
+          </div>
+        </details>`:""}
         <label class="dc-wide"><span data-note-label></span>
           <textarea name="note" rows="3" maxlength="1400" placeholder="${L("记录现场检查、复测时间与结果，或排除原因。","記錄現場檢查、複測時間與結果，或排除原因。","Record the site check, retest time and findings, or reason for ruling this out.")}">${esc(note)}</textarea>
         </label>
@@ -244,6 +283,9 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
     const fields = form.elements;
     const target = $('[role="alert"]', form);
     const submit = $('button[type="submit"]', form);
+    form.addEventListener("input",()=>{
+      if(!target.hidden){target.hidden=true;target.textContent="";}
+    });
     const sync = () => {
       const finishing = ["closed","dismissed"].includes(fields.status.value);
       fields.note.required = finishing;
@@ -252,14 +294,31 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
         : L("进展记录","進度記錄","Progress note");
     };
     fields.status.onchange = sync;
+    $("[data-handover]",root)?.addEventListener("click",()=>downloadHandover(item,copy,L));
+    $("[data-reopen]",root)?.addEventListener("click",()=>{
+      fields.status.value="open";sync();submit.focus();
+    });
     sync();
     form.onsubmit = async event => {
       event.preventDefault();
       if (submit.disabled) return;
+      if(fields.note.required&&!fields.note.value.trim()){
+        target.textContent=error("evidence");target.hidden=false;fields.note.focus();return;
+      }
+      const checked=comparisonRecord(item.base.column,{
+        at:fields.checkAt?.value,device:fields.checkDevice?.value,local:fields.checkLocal?.value,
+        reference:fields.checkReference?.value,note:fields.note.value,
+      },L);
+      if(checked.error){
+        $(".dc-compare",form).open=true;
+        target.textContent=error(checked.error);target.hidden=false;
+        target.scrollIntoView({block:"nearest"});return;
+      }
       submit.disabled = true;
       const change = {
         status: fields.status.value, owner: fields.owner.value, due: fields.due.value,
-        action: fields.action.value, note: fields.note.value, observation: fields.attach?.checked ? review.observation : null,
+        action: fields.action.value, note: [checked.note.trim(),fields.appendCase?.checked?extraNote:""].filter(Boolean).join("\n\n"),
+        observation: fields.attach?.checked ? review.observation : null,
       };
       // Serialise same-origin writers where supported. saveCase also checks
       // the revision read by this dialog before accepting the update.
@@ -271,20 +330,26 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote}) {
       submit.disabled = false;
       if (result.error) {
         target.textContent = error(result.error); target.hidden = false;
+        if(kind==="site"&&["blocked","corrupt","write","conflict"].includes(result.error))fallback(target,item,change);
         target.scrollIntoView({block:"nearest"});
         return;
       }
       changed?.();
+      if(kind==="site")emit("assistant-cases-changed");
       filter = isOpen(result.item) ? "active" : "done";
       list(L("已保存在本机","已儲存在本機","Saved locally") + " · #" + shortId(result.item));
     };
     reset();
   }
 
-  if (!issueKey) return list();
+  if (!issueKey&&!investigation) return list();
   const {items, error: warning} = readCases(kind);
-  if (warning) { root.innerHTML = alert(error(warning)); return; }
-  const candidate = prepareCase(ctx, kind, issueKey);
+  if (warning) {
+    root.innerHTML = alert(error(warning));
+    if(investigation)fallback(root,investigation.order,{action:investigation.action});
+    return;
+  }
+  const candidate = investigation?.order||prepareCase(ctx, kind, issueKey);
   const found = candidate && matchCase(items, candidate);
   edit(found || candidate, Boolean(found));
 }

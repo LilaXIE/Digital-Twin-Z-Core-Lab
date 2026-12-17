@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { AdaptiveLevel, BANDS, boundedRange, halfWidthFromTable } from "./conformal.mjs";
 import { buildDataset } from "./dataset.mjs";
-import { assembleDays, dateKeyOf, dayStartMs, fetchDay } from "./fetch-history.mjs";
+import { assembleDays, dateKeyOf, dayStartMs, fetchForecastDays, MAX_FORECAST_DAYS } from "./fetch-history.mjs";
 import { pointScores, skill } from "./metrics.mjs";
 import { dayType, inWorkHours } from "./grid.mjs";
 import { HORIZONS, SLOT_MS, TARGETS, WINDOW_SLOTS, featureRow, makeContext, predictLevels, unpackTrees } from "./model.mjs";
@@ -18,6 +18,13 @@ import { projectRoot } from "../strategy/config.mjs";
 
 export const forecastDir = path.join(projectRoot, "data", "forecast");
 const BUFFER_DAYS = 16; // one week back for the weekly input, plus a week of replay
+const DAY_MS = 86400000;
+const slotOf = ms => Math.floor(ms / SLOT_MS);
+function canNarrow(error) {
+  if (error instanceof AggregateError) return error.errors.length > 0 && error.errors.every(canNarrow);
+  return [408, 413, 504].includes(error?.statusCode ?? error?.status) ||
+    ["ETIMEDOUT", "ESOCKETTIMEDOUT"].includes(error?.code) || error?.name === "RequestTimedOutError";
+}
 const REPLAY_SLOTS = 7 * 144;
 const REPLAY_STRIDE = 3; // one replayed forecast every 30 minutes
 const TRACK_LEADS = [6, 18]; // lead times (slots) whose forecast-vs-measured curve is sent to the page
@@ -61,6 +68,8 @@ export class ForecastService {
   constructor({ model, backtest, queryApi = null, bucket = "zb202_iot", now = () => Date.now(), fetchImpl = fetch, logger = console }) {
     Object.assign(this, { model, backtest, queryApi, bucket, now, fetchImpl, logger });
     this.days = new Map(); // dateKey → fetched day
+    this.batchDays = MAX_FORECAST_DAYS;
+    this.inFlight = null;
     this.outdoor = null; // { hours, fetchedAt }
     this.latest = null;
     this.listeners = new Set();
@@ -68,36 +77,76 @@ export class ForecastService {
 
   onForecast(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
 
-  firstDay() { return dateKeyOf(dayStartMs(dateKeyOf(this.now())) - (BUFFER_DAYS - 1) * 86400000 + 3600000); }
+  firstDay(at = this.now()) { return dateKeyOf(at - (BUFFER_DAYS - 1) * DAY_MS); }
 
-  async refreshData() {
-    const nowMs = this.now();
-    const todayStart = dayStartMs(dateKeyOf(nowMs));
-    for (let offset = BUFFER_DAYS - 1; offset >= 0; offset -= 1) {
-      const key = dateKeyOf(todayStart - offset * 86400000 + 3600000);
-      // A past day is read once more after it has ended, then kept; today is always re-read.
-      if (this.days.get(key)?.complete) continue;
-      const day = await fetchDay(this.queryApi, this.bucket, key);
-      day.complete = nowMs > dayStartMs(key) + 86400000 + 30 * 60000;
-      this.days.set(key, day);
+  async refreshData(nowMs = this.now()) {
+    const first = this.firstDay(nowMs), last = dateKeyOf(nowMs), stop = dayStartMs(last);
+    for (const key of this.days.keys()) if (key < first || key > last) this.days.delete(key);
+    const needed = [];
+    const final = start => nowMs > start + DAY_MS + 30 * 60000;
+    for (let day = dayStartMs(first); day <= stop; day += DAY_MS) {
+      // Refresh today and give yesterday a final pass after the late-report
+      // allowance. A complete day between two gaps is never re-read.
+      if (!final(day) || !this.days.get(dateKeyOf(day))?.complete) needed.push(day);
     }
-    for (const key of [...this.days.keys()]) if (key < this.firstDay()) this.days.delete(key);
+    for (let i = 0; i < needed.length;) {
+      let count = 1;
+      while (count < this.batchDays && needed[i + count] === needed[i] + count * DAY_MS) count++;
+      let days;
+      try {
+        days = await fetchForecastDays(this.queryApi, this.bucket, dateKeyOf(needed[i]), count, nowMs);
+      } catch (error) {
+        // Wide requests may exceed a deployment's size or time limit. Halve
+        // their width down to a day. Never spin on rate limits or credentials.
+        if (count === 1 || !canNarrow(error)) throw error;
+        this.batchDays = Math.ceil(count / 2);
+        continue;
+      }
+      for (const day of days) {
+        day.complete = final(day.from);
+        this.days.set(day.date, day);
+      }
+      i += count;
+    }
   }
 
   async refreshOutdoor() {
-    if (this.outdoor && this.now() - this.outdoor.fetchedAt < 30 * 60000) return;
+    if (this.outdoor) {
+      const age = this.now() - this.outdoor.fetchedAt;
+      if (age >= 0 && age < 30 * 60000) return;
+      if (age < 0) this.outdoor = null;
+    }
     try { this.outdoor = { ...await fetchRecentOutdoor({ pastDays: BUFFER_DAYS + 1, forecastDays: 3, fetchImpl: this.fetchImpl }), fetchedAt: this.now() }; }
     catch (error) { this.logger.warn?.(`[Forecast] Outdoor data unavailable: ${error.message}`); }
   }
 
-  dataset() {
-    return buildDataset(assembleDays((key) => this.days.get(key) || null, this.firstDay(), dateKeyOf(this.now())));
+  dataset(at = this.now()) {
+    return buildDataset(assembleDays((key) => this.days.get(key) || null, this.firstDay(at), dateKeyOf(at)));
   }
 
-  async tick() {
-    if (this.queryApi) await this.refreshData();
-    await this.refreshOutdoor();
-    this.latest = this.compute(this.dataset());
+  tick() {
+    // A second caller shares the result of the same update.
+    this.inFlight ??= this.runTick().finally(() => { this.inFlight = null; });
+    return this.inFlight;
+  }
+
+  async runTick() {
+    const start = this.now();
+    const results = await Promise.allSettled([
+      this.queryApi ? this.refreshData(start) : null,
+      this.refreshOutdoor(),
+    ]);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+    let issue = this.now();
+    if (this.queryApi && slotOf(issue) !== slotOf(start)) {
+      // Startup may cross midnight or close a new aggregate. Do not call a
+      // partial window a measurement, or publish yesterday under today's date.
+      await this.refreshData(issue);
+      const end = this.now();
+      if (slotOf(end) !== slotOf(issue)) throw new Error("Forecast history crossed another observation window");
+      issue = end;
+    }
+    this.latest = this.compute(this.dataset(issue), issue);
     for (const listener of this.listeners) listener(this.latest);
     return this.latest;
   }
@@ -118,8 +167,7 @@ export class ForecastService {
     return points;
   }
 
-  compute(ds) {
-    const nowMs = this.now();
+  compute(ds, nowMs = this.now()) {
     const outdoor = this.outdoor ? Object.fromEntries(["temperature", "humidity", "solar", "pm25"].map((field) => [field, outdoorSampler(this.outdoor.hours, field)])) : null;
     const context = makeContext(ds, outdoor, ds.n, 6, this.model.profiles);
     // A feed entirely ahead of the clock has no closed slot. Do not fall back

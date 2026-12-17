@@ -235,6 +235,23 @@ export function caseSummary(ctx,metric) {
   return {title,checks,key,r};
 }
 
+// Only the small packet assigned to this button can enter the work queue.
+// Preserve all three confirmation readings and the original sensor set.
+function orderEvidence({key,r,checks},report,now){
+  const seed={key,at:now,action:checks.join(" ")};
+  if(r)seed.reading={at:r.at,value:r.value};
+  const e=report?.event;
+  if(e){
+    const step=report.v.stepMinutes;
+    const first=[0,1,2].map(i=>windowSample(report.h,key,e.start+i*step*60000,now));
+    if(first.every(s=>s?.ids===e.ids))seed.event={
+      step,first:first.map(s=>s.value),origin:first[0].values,start:e.start,confirmed:e.confirmed,
+      left:!!e.left,limit:e.limit,kind:e.kind,status:e.status,recovery:e.recoveryConfirmed,
+    };
+  }
+  return seed.event||seed.reading?seed:null;
+}
+
 function exportCase(title,checks,sections,now) {
   const details=sections.map(section=>{
     const {table,lines,explanations}=section;
@@ -274,6 +291,8 @@ export function investigate(ctx,metric,review,ledger) {
   }
   const selected=actions.find(a=>a.kind==="trial");
   const trial=selected?{...selected.trial,method:selected.method}:undefined;
+  const seed=orderEvidence(summary,report,ctx.now);
+  if(seed)actions.push({kind:"order",label:L("加入本机待核查","加入本機待核查","Follow up locally"),seed});
   actions.push({kind:"note",label:L("下载调查记录","下載調查紀錄","Save investigation")});
   const text=title+"\n"+checks.join(" ");
   return {...result,text,sections,trial,download:exportCase(title,checks,sections,ctx.now),

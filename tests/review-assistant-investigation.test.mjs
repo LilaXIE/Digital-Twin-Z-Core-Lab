@@ -11,6 +11,7 @@ import { caseMetric, caseHistory, investigate, particleCheck } from "../web/src/
 import { renderInvestigation } from "../web/src/twin/ui/assistant-investigation-view.js";
 import { investigationQuestion, localPlan, sanitizeRequest } from "../web/src/shared/assistant-intent.js";
 import { partitionPlan, planQuestion } from "../scripts/assistant.mjs";
+import { caseDraft } from "../web/src/twin/ui/assistant-case-proof.js";
 
 const now=Date.parse("2026-12-15T05:40Z");
 const HK=8*3600000, step=20*60000;
@@ -94,6 +95,14 @@ test("investigation preserves the event chart and joins the exact HKT window sta
   assert.deepEqual(history.rows[1].values,[432,450,510]);
   assert.deepEqual(history.rows.at(-1).values,[40,40,40]);
   const out=investigate(context,"pm25",r);
+  const draft=caseDraft(out.actions.find(a=>a.kind==="order").seed,(s,t,e)=>e);
+  assert.equal(draft.order.base.start,history.event.start);
+  assert.equal(draft.order.base.end,history.event.confirmed+step);
+  assert.deepEqual(draft.order.base.sensors,["AM308-01"]);
+  assert.equal(draft.order.base.measure.count,3);
+  assert.match(draft.order.base.detail,/AM308-01 36/);
+  assert.match(draft.order.base.detail,/36 → 38 → 52/);
+  assert.doesNotMatch(JSON.stringify(draft),/snapshots|thread|timeline|diagnostic|requestHours|rows/);
   assert.equal(out.actions[0].snapshot,r.snapshot);
   assert.equal(out.actions[0].at,history.event.start);
   assert.ok(out.download.includes(stamp(history.event.start)));

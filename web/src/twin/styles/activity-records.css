@@ -1,0 +1,47 @@
+/* Same control surfaces and typography as the adjacent meeting planner. */
+.ar-log {
+  border-top:1px solid var(--line);margin-top:1rem;padding-top:1rem;
+  font-size:.86rem;line-height:1.5;color:var(--text-2);font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;container:activity-review / inline-size;
+}
+.ar-log b {font-weight:610;font-size:.96rem;color:var(--text)}
+.ar-log .ar-line,.ar-log .ar-actions {display:flex;align-items:center;gap:.48rem;flex-wrap:wrap}
+.ar-log .ar-line {justify-content:space-between}
+.ar-log p {margin:.22rem 0;color:var(--text-2);font-size:.83rem;line-height:1.55}
+.ar-log p[role="status"]:empty {display:none}
+.ar-log p[role="status"] {margin-top:.65rem}
+.ar-log .ar-detail {
+  margin-top:.52rem;border-radius:1.1rem;background:var(--control-well);
+  padding:1rem;display:grid;gap:.35rem;
+}
+.ar-log button[data-ar],body.tw #ai-page .ar-log select {
+  font:inherit;font-size:.85rem;color:var(--text);line-height:1.4;white-space:normal;
+  min-height:2.5rem;background-color:var(--control-face);border-radius:2rem;
+  border:none;box-shadow:var(--control-rim);padding:.5rem .96rem;cursor:pointer;font-weight:540;
+}
+.ar-log button[data-ar="save"] {background:var(--control-selected);box-shadow:var(--control-rim),var(--control-shadow)}
+.ar-log button[data-ar]:disabled {opacity:.55;cursor:default}
+body.tw #ai-page .ar-log select {
+  min-width:0;width:100%;max-width:100%;padding:.55rem .7rem;border-radius:.8rem;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+body.tw #ai-page .ar-log>select {margin-top:.75rem}
+.ar-log .ar-choices {display:grid;gap:.65rem;grid-template-columns:1fr 1fr;margin-block:.38rem}
+.ar-log label {display:grid;align-content:end;gap:.28rem}
+.ar-log .ar-detail>.ar-actions {margin-top:.45rem}
+.ar-log button[data-ar="fetch"] {justify-self:start}
+.ar-log table {width:100%;font-size:.82rem;border-collapse:collapse;table-layout:fixed}
+.ar-log :is(th,td) {font:inherit;padding:.35rem .25rem;text-align:right;border-bottom:1px solid var(--line)}
+.ar-log :is(th,td):first-child {text-align:left}
+.ar-log td:last-child {color:var(--text);font-weight:555}
+@container activity-review (max-width:32rem) {
+  .ar-log .ar-line>.ar-actions {width:100%}
+  .ar-log .ar-actions button {flex:1 1 auto;padding-inline:.72rem}
+  .ar-log .ar-detail {padding:.72rem}
+  .ar-log table {font-size:.76rem}
+  .ar-log :is(th,td) {padding-inline:0}
+}
+@container activity-review (max-width:20rem) {
+  .ar-log .ar-choices {grid-template-columns:1fr}
+  .ar-log table {font-size:.72rem}
+}

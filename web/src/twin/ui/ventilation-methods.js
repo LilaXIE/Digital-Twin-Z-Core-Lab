@@ -2,6 +2,9 @@
 import { lineChart, legend, cssVar } from "./charts/timeline.js";
 import { getLang, clockTime, t } from "../i18n.js";
 import { SITE } from "../config/site.js";
+import { emit, ui } from "../state.js";
+import { meetingWindow } from "../data/meeting-plan.js";
+import { explainMeeting, mountMeeting } from "./meeting-planner.js";
 import { data } from "../data/store.js";
 import { roomMetric } from "../data/derived.js";
 import { escapeHtml } from "./dom.js";
@@ -365,6 +368,21 @@ export function bindMethods(root, refreshDashboard) {
   const dispatch=root.querySelector("[data-dispatch]");
   const body=dispatch.querySelector("#rd-body");
   const expand=dispatch.querySelector("[data-rd-expand]");
+  const askTrial=()=>{
+    refreshDashboard();
+    const meeting=root.classList.contains("is-meeting")&&!body.hidden;
+    emit("assistant-trial",meeting?explainMeeting(dispatch.querySelector("[data-meeting-host]")):undefined);
+  };
+  root.querySelector('[data-action="ask-trial"]').addEventListener("click",askTrial);
+  dispatch.addEventListener("click",e=>{if(e.target.closest("[data-mp-ask]"))askTrial();});
+  for(const button of dispatch.querySelectorAll("[data-mp-mode]"))button.addEventListener("click",()=>{
+    delete dispatch.activityIntent;
+    dispatch.dataset.view=button.dataset.mpMode;
+    replayActive=false;
+    body.hidden=false;
+    expand.setAttribute("aria-expanded","true");
+    refreshDashboard();
+  });
   if(reviewCase===undefined){
     loadReviewCase().then(review=>{
       reviewCase=review;
@@ -532,14 +550,33 @@ export function renderMethods(root) {
   const focused = panel.contains(document.activeElement) ? document.activeElement.dataset : {};
   const row = scenarios.find((item) => item.method === activePolicy);
   const dispatch = root.querySelector("[data-dispatch]");
+  const dataset=data();
+  const live=dataset.kind==="live"&&!ui.replay;
+  const duringOff=live&&rec?.status==="ahu-off"&&rec?.ahu?.running===false;
+  const replay=replayActive&&reviewCase;
+  if(dispatch.dataset.planInit===undefined){
+    dispatch.dataset.planInit="true";
+    if(new URLSearchParams(location.search).get("plan")==="1")dispatch.dataset.view="plan";
+  }
+  const planning=live&&!replay&&(dispatch.dataset.view?dispatch.dataset.view==="plan":duringOff);
+  root.classList.toggle("is-meeting",planning);
+  root.querySelector("[data-site-heading]").textContent=planning?
+    ({"zh":"现场预测与历史记录","zh-Hant":"現場預測與歷史記錄",en:"Site forecasts and history"})[getLang()]:s.results;
+  for(const button of dispatch.querySelectorAll("[data-mp-mode]")){
+    button.setAttribute("aria-pressed",String(!replay&&button.dataset.mpMode===(planning?"plan":"current")));
+    button.disabled=button.dataset.mpMode==="plan"&&!live;
+  }
   if(!dispatch.querySelector("#rd-body").hidden){
     const presets=dispatch.querySelector("[data-rd-presets]");
     const empty=dispatch.querySelector("[data-rd-empty]");
     const l=(zh,hant,en)=>({zh,"zh-Hant":hant,en})[getLang()]??en;
-    const replay=replayActive&&reviewCase;
-    const source=replay?reviewCase.cases[replayLoad][activePolicy]:row;
-    if(reviewCase){
-      dispatch.querySelector("[data-rd-archive]").hidden=false;
+    const source=planning?null:replay?reviewCase.cases[replayLoad][activePolicy]:row;
+    const win=planning?meetingWindow({rec,fc:dataset.forecast,now:Date.now(),kind:dataset.kind,connected:dataset.connection?.connected,replay:ui.replay}):null;
+    const intent=dispatch.activityIntent;
+    if(intent&&win)delete dispatch.activityIntent;
+    mountMeeting(dispatch.querySelector("[data-meeting-host]"),win,win?roomMetric("pm25"):null,dataset.meetings,{planning,intent,weather:dataset.outdoor?.receivedAt,evidence:policyEvidence});
+    dispatch.querySelector("[data-rd-archive]").hidden=planning||!reviewCase;
+    if(reviewCase&&!planning){
       dispatch.querySelector("[data-rd-notice]").textContent=replay?caseNotice(reviewCase):
         l("现场试算","現場試算","Live calculation");
       dispatch.querySelector("[data-rd-scope]").textContent=replay?
@@ -555,15 +592,20 @@ export function renderMethods(root) {
         trial.extraPeople===Number(option.dataset.rdLoad)&&(!trial.extraPeople||trial.arrival===10)));
     }
     presets.hidden=!source;
-    empty.hidden=!!source;
-    empty.textContent=!row&&scenarios.length ? l("本轮缺少此方法的计划，请选择其他方法。","本輪缺少此方法的計劃，請選擇其他方法。","No plan for this method in the current cycle. Select another method.") : s.waiting;
+    empty.hidden=!!source||!!win;
+    empty.textContent=live&&!dataset.connection?.connected?l("正在连接 ZB202，等候最新现场数据。","正在連接 ZB202，等候最新現場數據。","Connecting to ZB202 for current site data."):
+      live&&!rec?l("已连接，正在读取空调运行计划。","已連接，正在讀取空調運行計劃。","Connected. Waiting for the AHU schedule."):
+      planning?l("等待有效的开机计划和入场浓度。可选时段需在停机前至少留出 30 分钟。","等待有效的開機計劃和入場濃度。可選時段需在停機前至少留出 30 分鐘。","A current schedule, starting CO₂ and at least 30 minutes before shutdown are required."):
+      duringOff?l("当前处于停机时段。可切换至活动规划，比较下次开机后的需要。","目前處於停機時段。可切換至活動規劃，比較下次開機後的需要。","AHU is off. Select Activity plan to plan the next run."):
+      live&&!dataset.forecast?l("正在汇总历史记录和天气，预测就绪后将自动更新。","正在彙整歷史記錄及天氣，預測就緒後將自動更新。","Preparing history and weather. Forecasts will appear automatically."):
+      !row&&scenarios.length ? l("本轮缺少此方法的计划，请选择其他方法。","本輪缺少此方法的計劃，請選擇其他方法。","No plan for this method in the current cycle. Select another method.") : s.waiting;
     mountDispatch(dispatch.querySelector("[data-rd-view]"),source,replay?reviewCase.assumptions:rec?.assumptions);
   }
   const name = s[policies[activePolicy]];
   const measured = row ? (entry?.history || []).map((p) => ({t:Date.parse(p.t), v:p.v}))
     .filter((p) => Number.isFinite(p.v) && p.t <= row.path[0].t && p.t >= row.path[0].t - 3600000) : [];
   const reason = {fixed:s.fixedWhy, feedback:s.feedbackWhy, planned:s.plannedWhy, hybrid:s.design}[activePolicy];
-  scenarioView = { name, reason, demo, row, scenarios, fixed: scenarios[0], ...trial, description:trialDescription(trial,s) };
+  scenarioView = { name, reason, demo, planning, row, scenarios, fixed: scenarios[0], ...trial, description:trialDescription(trial,s) };
   const result = row ? `${s.peak} ${fmt(row.peak)} ppm · ${s.over} ${fmt(row.above, 0)} min · ${s.difference} ${fmt(row.volume - scenarios[0].volume)} m³` : s.waiting;
   if (!report.hidden) {
     const referencesOpen = report.querySelector("details")?.open;

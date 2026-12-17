@@ -3,6 +3,7 @@ const L=(zh,hant,en)=>pick({zh,"zh-Hant":hant,en});
 export function shortcuts(role) {
   const titles={
     investigate:L("自动调查","自動調查","Investigate now"),
+    activity:L("8 人开会 60 分钟","8 人開會 60 分鐘","8 people meeting for 60 min"),
     "case-pm25":L("调查 PM₂.₅","調查 PM₂.₅","Investigate PM₂.₅"),
     "case-co2":L("调查 CO₂","調查 CO₂","Investigate CO₂"),
     "case-temperature":L("调查温度","調查溫度","Investigate temperature"),

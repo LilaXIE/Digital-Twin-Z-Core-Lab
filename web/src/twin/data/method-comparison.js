@@ -131,7 +131,7 @@ export function ventilationScenarios(rec, evidence = {}, extraPeople = 0) {
   const rows=[fixed,reactive];
   if(hasPlan) rows.push(run("planned",t=>at(plan,t).lps));
   const issued=hasPlan ? slots.filter(s=>s.m%10===0).map(s=>at(plan,start+s.m*minute).lps) : null;
-  const result=searchVentilation({initial:rec.co2.current,a,slots,climate,previous:a.existingLps,issued});
+  const result=searchVentilation({initial:rec.co2.current,initialHigh:evidence.arrivalUpper,a,slots,climate,previous:a.existingLps,issued});
 
   const hybrid=run("hybrid",(_t,_ppm,_n,m)=>result.blocks[Math.floor(m/10)].q);
   const reason=result.insufficient||hybrid.first>=a.maxLps-1e-6?"capacity":

@@ -1,6 +1,6 @@
 // Finds the least outdoor air that keeps the forecast CO₂ peak at or below the target.
 import { simulateCo2, peakPpm } from "./co2-model.mjs";
-import { damperToLps, minimumOutdoorAirLps } from "./config.mjs";
+import { damperToLps, minimumOutdoorAirLps } from "./airflow.mjs";
 
 function constantTrajectory({ startPpm, nowMs, horizonMinutes, occupancyAt, config }, lps) {
   return simulateCo2({ startPpm, startMs: nowMs, minutes: horizonMinutes, occupancyAt, airflowAt: () => lps, config });
@@ -63,7 +63,10 @@ export function optimizeDynamic(input) {
   for (let step = 0; step < steps; step += 1) {
     const stepStart = nowMs + step * stepMinutes * 60000;
     const minLps = minimumOutdoorAirLps(occupancyAt(stepStart), config);
-    const generation = Array.from({ length: stepMinutes }, (_, minute) => Math.max(0, occupancyAt(stepStart + minute * 60000)) * config.co2.generationLpsPerPerson * 1e6);
+    // A 45-minute activity has a five-minute final block. Do not assign
+    // occupants or energy cost to minutes past the stated end.
+    const minutes = Math.min(stepMinutes, horizonMinutes - step * stepMinutes);
+    const generation = Array.from({ length: minutes }, (_, minute) => Math.max(0, occupancyAt(stepStart + minute * 60000)) * config.co2.generationLpsPerPerson * 1e6);
     const next = new Map();
     for (const state of states.values()) {
       levels.forEach((pct, levelIndex) => {
@@ -72,7 +75,7 @@ export function optimizeDynamic(input) {
         const decay = decayByLevel[levelIndex];
         let ppm = state.ppm;
         let peak = -Infinity;
-        for (let minute = 0; minute < stepMinutes; minute += 1) {
+        for (let minute = 0; minute < minutes; minute += 1) {
           if (lps <= 1e-9) ppm += generation[minute] * 60 / volumeLitres;
           else {
             const steady = outdoorPpm + generation[minute] / lps;
@@ -83,7 +86,7 @@ export function optimizeDynamic(input) {
         const previousPct = state.level === null ? previousDamperPct : levels[state.level];
         const change = previousPct === null ? 0 : Math.abs(pct - previousPct);
         const violation = Math.max(0, peak - target);
-        const cost = state.cost + lps * (energyPerLpsStep + airPerLpsStep) + smoothing * change / 100 + violation * 1000;
+        const cost = state.cost + lps * (energyPerLpsStep + airPerLpsStep) * (minutes / stepMinutes) + smoothing * change / 100 + violation * 1000;
         const key = `${Math.round(ppm / bin)}:${levelIndex}`;
         const existing = next.get(key);
         if (!existing || cost < existing.cost) next.set(key, { ppm, level: levelIndex, cost, path: [...state.path, levelIndex], violation: (state.violation || 0) + violation });

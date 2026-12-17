@@ -1,14 +1,18 @@
 // The paid model can only name a read-only operation. No model-generated
 // text, readings, URLs or code pass into the dashboard's evidence renderer.
+import { readActivity } from "./assistant-activity.js";
 const policies=["fixed","feedback","planned","hybrid"];
 const targets=["co2","temperature","humidity","pm25"];
-export const assistantTools=["compare","guard","accuracy","particle","brief","research","room","energy","coil","investigate"];
+export const assistantTools=["compare","guard","accuracy","particle","brief","research","room","energy","coil","investigate","activity"];
 const metrics=[...targets,"pm10","noiseLaeq","activePower","battery","light","tvoc","occupancy","windSpeed"];
 
 export function sanitizeRequest(value) {
   if(!value || typeof value.mode!=="string" || ![...assistantTools,"live","history","forecast","policy","savings","health","outdoor","method"].includes(value.mode))
     return {mode:"unsupported"};
   const out={mode:value.mode};
+  // Intents come from the typed request and the local conversation alone.
+  // A remote tool cannot provide attendance, dates or consent to split a task.
+  if(value.mode==="activity")return Object.keys(value).length===1?out:{mode:"unsupported"};
   // A case has one fixed lookback and one forecast horizon. The planner
   // cannot change them or attach a custom query/URL to this operation.
   if(value.mode==="investigate" && Object.keys(value).some(key=>!["mode","metric","focus"].includes(key)))
@@ -68,11 +72,15 @@ function normalise(text) {
   return String(text||"").normalize("NFKC").toLowerCase()
     .replace(/半个?小时|半個?小時|half (an? )?hour/g,"30分钟")
     .replace(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|sixty|ninety)\b/g,k=>({one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12,fifteen:15,twenty:20,thirty:30,sixty:60,ninety:90})[k])
-    .replace(/[零一二两兩三四五六七八九十]+(?=\s*(?:个|個|位|人|同事|客人|分|小时|小時|天|日|周|度))/g,k=>{
+    .replace(/[零一二两兩三四五六七八九十]+(?=\s*(?:个|個|位|名|人|同事|客人|分|点|點|小时|小時|天|日|周|度))/g,k=>{
       if(Object.hasOwn(chinese,k))return chinese[k];
       const parts=k.split("十");
       return parts.length===2?(parts[0]?chinese[parts[0]]:1)*10+(parts[1]?chinese[parts[1]]:0):999;
     });
+}
+export function activityRequest(question, previous, now=Date.now(), planned=false) {
+  if(writesRequested(question))return null;
+  return readActivity(normalise(question),previous,now,planned);
 }
 export function requestedTrial(question,followup=false) {
   const text=normalise(question);
@@ -155,6 +163,7 @@ export function eventQuestion(question) {
 export function localPlan(question,previous) {
   const text=normalise(question);
   if(writesRequested(text))return {mode:"readonly"};
+  if(readActivity(text))return {mode:"activity"};
   if(investigateWords.test(text))
     return investigationQuestion(text);
   if(/昨日|昨天|上周|上週|过去|過去|小时内|小時內|[0-9]\s*[天日周]|历史|歷史|yesterday|last (week|month)|history|(?:am103|ws[0-9]+|vs341)[_-]\d+/.test(text))return null;

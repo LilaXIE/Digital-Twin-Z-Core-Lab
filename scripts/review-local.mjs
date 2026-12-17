@@ -9,13 +9,14 @@ const host = "127.0.0.1";
 // Use separate ports so a production-like build never borrows the
 // unbundled Vite dev session or its origin-locked visitor connection.
 const built = process.argv.includes("--built");
+const activity = process.argv.includes("--activity");
 const alternate = process.argv.includes("--candidate");
-const uiPort = alternate ? (built ? 5208 : 5206) : (built ? 5204 : 5202);
-const bridgePort = alternate ? (built ? 8800 : 8798) : (built ? 8794 : 8792);
+const uiPort = activity ? (built ? 5210 : 5211) : alternate ? (built ? 5208 : 5206) : (built ? 5204 : 5202);
+const bridgePort = activity ? (built ? 8802 : 8803) : alternate ? (built ? 8800 : 8798) : (built ? 8794 : 8792);
 const origin = `http://${host}:${uiPort}`;
 const snapshot=new URL("../.cache/dispatch-review.json",import.meta.url);
 const url = `${origin}/twin.html?bridgePort=${bridgePort}&demo=0&lang=zh&bim=1`+
-  (alternate && existsSync(snapshot)?"&study=1#ai":"");
+  (activity?"&plan=1#ai":alternate?"#ai":"");
 
 // Private review only. No telemetry in dist/, no remote/multi-origin access.
 function attachReview(server) {
@@ -101,7 +102,7 @@ async function start() {
         await vite.listen();
       }
     }
-    if (!hasMonitor) await once(monitor({ port: bridgePort, uiPort, prepare: !process.argv.includes("--no-prepare") }), "listening");
+    if (!hasMonitor) await once(monitor({ port: bridgePort, uiPort, assistant:activity, prepare: !process.argv.includes("--no-prepare") }), "listening");
   } catch (error) {
     await vite?.close();
     throw error;

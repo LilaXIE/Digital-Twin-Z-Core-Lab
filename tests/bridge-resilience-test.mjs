@@ -27,7 +27,7 @@ const bridgePort = portProbe.address().port;
 await new Promise((resolve) => portProbe.close(resolve));
 const strategyDir = await mkdtemp(path.join(os.tmpdir(), "zb202-strategy-"));
 const child = spawn(process.execPath, ["scripts/influxdb-bridge.mjs"], {
-  env: { ...process.env, ZB202_INFLUX_URL: `http://127.0.0.1:${mock.address().port}`, ZB202_INFLUX_TOKEN: "test", ZB202_INFLUX_ORG: "test", ZB202_INFLUX_BUCKET: "test", ZB202_INFLUX_MEASUREMENT: "", ZB202_WEATHER_INFLUX_BUCKET: "", ZB202_MQTT_USERNAME: "", ZB202_MQTT_PASSWORD: "", ZB202_INFLUX_BRIDGE_HOST: "127.0.0.1", ZB202_INFLUX_BRIDGE_PORT: String(bridgePort), ZB202_INFLUX_POLL_INTERVAL_MS: "2000", ZB202_INFLUX_QUERY_TIMEOUT_MS: "1000", ZB202_STRATEGY_DATA_DIR: strategyDir, ZB202_STRATEGY_INFLUX_WRITE: "false" },
+  env: { ...process.env, RENDER_GIT_COMMIT: "0123456789abcdef".repeat(2) + "01234567", ZB202_INFLUX_URL: `http://127.0.0.1:${mock.address().port}`, ZB202_INFLUX_TOKEN: "test", ZB202_INFLUX_ORG: "test", ZB202_INFLUX_BUCKET: "test", ZB202_INFLUX_MEASUREMENT: "", ZB202_WEATHER_INFLUX_BUCKET: "", ZB202_MQTT_USERNAME: "", ZB202_MQTT_PASSWORD: "", ZB202_INFLUX_BRIDGE_HOST: "127.0.0.1", ZB202_INFLUX_BRIDGE_PORT: String(bridgePort), ZB202_INFLUX_POLL_INTERVAL_MS: "2000", ZB202_INFLUX_QUERY_TIMEOUT_MS: "1000", ZB202_STRATEGY_DATA_DIR: strategyDir, ZB202_STRATEGY_INFLUX_WRITE: "false" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 let socket;
@@ -52,6 +52,8 @@ try {
   socket.on("message", (data) => messages.push(JSON.parse(data.toString())));
   await once(socket, "open");
   await waitFor((m) => m.type === "bridge-status" && m.connected && m.lastSuccessAt);
+  const health = await fetch(`http://127.0.0.1:${bridgePort}/healthz`).then((r) => r.json());
+  assert.equal(health.revision, "0123456789ab");
   await waitFor((m) => m.type === "telemetry" && m.values.temperature === 23.5);
   // The mock has no CO₂ data, so the strategy reports that it cannot recommend.
   await waitFor((m) => m.type === "calendar" && Array.isArray(m.meetings));

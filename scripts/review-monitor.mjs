@@ -323,13 +323,34 @@ export function createClosedHistoryCache() {
 // One instance per browser socket. The only route to the upstream socket is
 // query() or the fixed internal AM308 lookup. Sensor and room history use
 // private request IDs so a late upstream response cannot settle a newer job.
-export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHistoryCache(), grid=null }) {
+export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHistoryCache(), grid=null, assistant=false }) {
   const rooms = historyLane(false, transmit);
   const sensors = historyLane(true, transmit);
   const pending = [];
   let connected = false;
   let closed = false;
 
+  // Only the explicit activity preview may route typed questions. Do not
+  // proxy arbitrary payloads, sensor context, commands or credentials.
+  let assistantReady = false, asked = null;
+  function ask(raw) {
+    const id = raw.requestId;
+    if (!assistant || !connected || typeof id !== "string" || !/^assistant-\d{10,15}-[0-9a-f]{1,6}$/.test(id)) return;
+    if (raw.type === "assistant-cancel") {
+      if (id === asked) { transmit({type:"assistant-cancel", requestId:id}); asked=null; }
+      return;
+    }
+    if (asked || !assistantReady || raw.workspaceVersion!==1 || typeof raw.question!=="string" ||
+        !raw.question.trim() || raw.question.length>2000) {
+      sendLocal({type:"assistant-event", requestId:id, event:{kind:"error"}});
+      return;
+    }
+    asked = id;
+    transmit({type:"assistant-ask",requestId:id,workspaceVersion:1,question:raw.question,
+      method:["fixed","feedback","planned","hybrid"].includes(raw.method)?raw.method:"hybrid",
+      lang:["zh","zh-Hant","en"].includes(raw.lang)?raw.lang:"zh",
+      previous:Array.isArray(raw.previous)?raw.previous.slice(-3).filter(v=>typeof v==="string").map(v=>v.slice(0,500)):[]});
+  }
   let nativeGrid = false, nativePending, unwatch;
   function warmSensor(deviceId,hours) {
     return new Promise(resolve=>{
@@ -401,6 +422,7 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
     },
     request(raw) {
       if (closed) return;
+      if (raw?.type==="assistant-ask" || raw?.type==="assistant-cancel") return ask(raw);
       if (raw?.type==="diagnostic-history-request") return rangeRequest(raw);
       const request = query(raw);
       if (!request) return;
@@ -421,6 +443,13 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
           observedAt:m.observedAt,cached:m.cached===true,matrix:m.matrix});
         return;
       }
+      if (!closed && asked && m?.type==="assistant-event" && m.requestId===asked) {
+        if (["text","sources","workspace","done","error"].includes(m.event?.kind)) {
+          if (["done","error"].includes(m.event.kind)) asked=null;
+          sendLocal({type:m.type,requestId:m.requestId,event:m.event});
+        }
+        return;
+      }
       if (closed || !events.has(m?.type)) return;
       if (m.type === "sensor-history") return sensors.receive(m);
       if (m.type === "room-history") return rooms.receive(m);
@@ -428,7 +457,8 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
         nativeGrid=m.features?.diagnosticGrid===1;
         if (grid && !nativeGrid && m.connected && !unwatch) unwatch=grid.watch(warmSensor);
         if ((nativeGrid || !m.connected) && unwatch) {unwatch(); unwatch=null;}
-        m.features = { assistant: false, localMonitor: true, ...((nativeGrid||grid) && {diagnosticGrid:1}) };
+        assistantReady = assistant===true && m.features?.assistant===true && m.features?.assistantTools===1;
+        m.features = { assistant: assistantReady, ...(assistantReady && {assistantTools:1}), localMonitor: true, ...((nativeGrid||grid) && {diagnosticGrid:1}) };
       }
       sendLocal(m);
     },
@@ -444,7 +474,7 @@ export function createVisitorRelay({ transmit, sendLocal, cache = createClosedHi
   };
 }
 
-export function monitor({ port = 8792, uiPort = 5202, prepare = true } = {}) {
+export function monitor({ port = 8792, uiPort = 5202, prepare = true, assistant = false } = {}) {
   const grid=prepare ? createPreviewGrid() : null;
   const origins = new Set([`http://127.0.0.1:${uiPort}`, `http://localhost:${uiPort}`]);
   const cache = createClosedHistoryCache();
@@ -455,7 +485,7 @@ export function monitor({ port = 8792, uiPort = 5202, prepare = true } = {}) {
     const remote = new WebSocket(upstream, { handshakeTimeout: 65000 });
     const sendLocal = m => { if (local.readyState === WebSocket.OPEN) local.send(JSON.stringify(m)); };
     const transmit = m => { if (remote.readyState === WebSocket.OPEN) remote.send(JSON.stringify(m)); };
-    const relay = createVisitorRelay({ transmit, sendLocal, cache, grid });
+    const relay = createVisitorRelay({ transmit, sendLocal, cache, grid, assistant });
     sendLocal({ type: "control-status", readOnly: true, connected: false, writeProtected: false, monitor: true });
     remote.on("open", relay.open);
     local.on("message", raw => {

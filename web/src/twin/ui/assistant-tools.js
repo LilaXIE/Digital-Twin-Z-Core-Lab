@@ -1,7 +1,8 @@
 import { data } from "../data/store.js";
 import { roomMetric } from "../data/derived.js";
 import { ui, setView } from "../state.js";
-import { assistantTools,localPlan,eventQuestion,investigationQuestion,sanitizeRequest,writesRequested } from "../../shared/assistant-intent.js";
+import { assistantTools,activityRequest,localPlan,eventQuestion,investigationQuestion,sanitizeRequest,writesRequested } from "../../shared/assistant-intent.js";
+import { activityReply } from "./assistant-activity-reply.js";
 import { policyProjection, selectedVentilationMethod, selectHomePolicy, trial } from "./policy-store.js";
 import { evidenceAnswer } from "./assistant-evidence.js";
 export { renderInvestigation } from "./assistant-investigation-view.js";
@@ -11,6 +12,7 @@ export function localRequest(question,shortcut,previous) {
   if(shortcut==="added")return {mode:"compare"};
   if(shortcut?.startsWith("case-"))return sanitizeRequest({mode:"investigate",metric:shortcut.slice(5)});
   if(assistantTools.includes(shortcut))return {mode:shortcut};
+  if(previous?.activity&&activityRequest(question,previous.activity))return {mode:"activity"};
   return investigationQuestion(question)||eventQuestion(question)||localPlan(question,previous?.mode);
 }
 function readings(now) {
@@ -63,6 +65,16 @@ async function runCase(request,origin,{signal,onPreview,onProgress,skipHistory})
 
 export async function resolveTools(requests,question,previous,origin,options={signal:new AbortController().signal}) {
   const plan=requests.slice(0,3).map(sanitizeRequest);
+  if(plan.some(r=>r.mode==="activity")){
+    if(plan.length!==1||writesRequested(question))return [];
+    const request=activityRequest(question,previous?.activity,Date.now(),true);
+    const live=data().kind==="live"&&data().connection?.connected&&!ui.replay;
+    return [await activityReply(request,{live,signal:options.signal},async(intent,params)=>{
+      const {planFromAssistant}=await import("./ai-page.js");
+      params.signal?.throwIfAborted();
+      return planFromAssistant(intent,params);
+    })];
+  }
   if(plan.some(r=>r.mode==="investigate")){
     const scope=investigationQuestion(question,true);
     const r=plan[0];
@@ -109,6 +121,10 @@ export function saveSummary(text,caseFile=false) {
   window.setTimeout(()=>URL.revokeObjectURL(url),4000);
 }
 export async function openTool(action) {
+  if(action.kind==="activity"){
+    const {planFromAssistant}=await import("./ai-page.js");
+    return planFromAssistant(action.intent,{open:true});
+  }
   if(action.kind==="sensor"){
     const {openEvidence}=await import("./open-evidence.js");
     openEvidence();

@@ -27,13 +27,14 @@ function chart(r,item,width,index) {
   const upper=Math.ceil((Math.max(item.worst,r.limit)+25)/50)*50;
   const y=v=>b-(v-lower)/(upper-lower)*(b-top);
   const ticks=[lower,r.limit];
-  if(y(r.target)-y(r.limit)>16&&y(lower)-y(r.target)>16)ticks.push(r.target);
+  if(y(r.target)-y(r.limit)>13&&y(lower)-y(r.target)>13)ticks.push(r.target);
   if(y(r.limit)-y(upper)>15)ticks.push(upper);
   const step=upper-lower<=600?100:Math.ceil((upper-lower)/500)*100;
   for(let t=Math.ceil(lower/step)*step;t<upper;t+=step){
     if(ticks.every(other=>Math.abs(y(t)-y(other))>=26))ticks.push(t);
   }
-  const parts=w<350?3:w<460?4:6;
+  const minutes=(end-start)/60000;
+  const parts=minutes===45?(w<420?3:5):minutes===30?(w<350?3:w<460?5:6):w<350?3:w<460?4:6;
   const marks=Array.from({length:parts+1},(_,i)=>start+(end-start)*i/parts);
   const arrival=r.extra&&r.arrival>=start&&r.arrival<end;
   const stamp=`<g class="rd-axis">${marks.map((t,i)=>`<text x="${x(t)}" y="${h-6}" text-anchor="${i===0?"start":i===parts?"end":"middle"}">${end-start<6*60000?num((t-start)/60000,1)+"′":time(t)}</text>`).join("")}</g>`;
@@ -173,6 +174,11 @@ function bind(state) {
       setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     }
   });
+  bindDispatchChart(state);
+}
+export {chart as dispatchChart, schedule as dispatchSchedule};
+export function bindDispatchChart(state) {
+  const {host}=state;
   host.addEventListener("input",e=>{if(e.target.matches("[data-rd-index]"))seek(state,Number(e.target.value));});
   host.addEventListener("pointermove",e=>{
     const plot=e.target.closest("[data-rd-plot]");
