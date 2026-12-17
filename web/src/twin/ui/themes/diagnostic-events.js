@@ -68,7 +68,7 @@ export function eventPanel(timeline,L) {
     <strong>${L("周末可比窗口","週末可比時窗","Comparable weekend windows")}</strong>
     <span>${L("局部","局部","Local")} <b>${weekend.local} / ${weekend.comparable}</b></span>
     ${timeline.sampled?`<span>${L("同刻","同刻","Same slot")} <b>${weekend.matched} / ${weekend.comparable}</b></span>`:""}
-    </div>${timeline.sampled&&weekend.matched===0?`<p>${L("周末同刻样本不足，不能据此判断是否异常。","週末同刻樣本不足，不能據此判斷有否異常。","Too few matching weekends to assess same-slot deviations.")}</p>`:""}`:"";
+    </div>${timeline.sampled&&weekend.matched===0?`<p>${L("周末同刻样本不足","週末同刻樣本不足","Too few matching weekend samples")}</p>`:""}`:"";
   const summaryText=L("核对规则与样本","核對規則及樣本","Rules and samples");
   const refInfo=active?.kind==="change"?L("对照首窗前的连续读数","對照首窗前的連續讀數","Contiguous prior readings")+
     " · "+stamp(active.referenceStart)+" – "+stamp(active.referenceEnd-stepMinutes*60000):
@@ -79,7 +79,7 @@ export function eventPanel(timeline,L) {
       ${active?`<p>${esc(active.ids.split("|").join(" · "))}</p>`:""}
       <p>${L("局部参照取此前连续 18 窗的中位数，偏离需超过下限和 4.5 倍 MAD。","局部參照取此前連續 18 窗中位數，偏離需超過下限及 4.5 倍 MAD。","Local basis uses the previous 18 consecutive windows. A change must exceed both the floor and 4.5 × MAD.")} ${L("下限","下限","Floor")} ${timeline.floor} ${key==="rh"?L("个百分点","個百分點","pp"):unit}</p>
       ${timeline.sampled?`<p>${L("同刻比较要求至少 4 个同类日、同一时刻、同一组测点，偏离需同时超过下限和 3 倍 MAD。","同刻比較需至少 4 個同類日、同一時刻、同一組測點，偏離需同時超過下限及 3 倍 MAD。","Time-slot comparisons require four prior weekdays or weekend days with the same sensors and time. Departure must exceed both the floor and 3 × MAD.")}</p>`:""}
-      <p>${L("连续 3 窗确认偏离，连续 2 窗回到范围内确认恢复。窗口时间不代表现场变化的准确时刻或持续时长。","連續 3 窗確認偏離，連續 2 窗回到範圍內確認恢復。時窗無法確定實際變化時刻或持續時間。","Three consecutive departures confirm a signal. Two consecutive returns confirm recovery. Window starts do not establish onset or duration.")}</p>
+      <p>${L("连续 3 窗偏离确认事件，连续 2 窗回归确认恢复。","連續 3 窗偏離確認事件，連續 2 窗回歸確認恢復。","Three consecutive deviations confirm an event. Two returns in a row confirm recovery.")}</p>
     </details>`;
   let body="";
   if(active){

@@ -1,0 +1,107 @@
+/* Give the plots their own scrollport. Only the toolbar overlaps the plots. */
+.tw-ai-workspace {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  min-height:0;
+  isolation:isolate;
+}
+.tw-ai-workspace > .tw-analysis-grid {
+  grid-area:1 / 2;
+  container-type:inline-size;
+  padding-inline:var(--canvas-pad);
+  scrollbar-gutter:auto;
+}
+.tw-ai-workspace > .tw-analysis-grid:focus {outline:none}
+.tw-ai-sidebar {
+  grid-area:1 / 1;
+  box-sizing:border-box;
+  inline-size:clamp(13rem,15cqi,15.5rem);
+  align-self:start;
+  min-height:0;
+  --bar-gap:calc(var(--toolbar-height) + var(--ai-edge));
+  margin:var(--bar-gap) 0 0 var(--canvas-pad);
+  max-height:calc(100% - var(--bar-gap) - var(--ai-edge));
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  padding:clamp(.8rem,1cqi,1.1rem);
+  z-index:2;
+}
+#ai-page .tw-ai-sidebar .rd-nav,
+#ai-page .tw-ai-sidebar .mp-toolbar,
+#ai-page .tw-ai-sidebar .mp-mode,
+#ai-page .tw-ai-sidebar .tw-policy-options {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:.5rem;
+}
+#ai-page .tw-ai-sidebar .rd-nav button {
+  display:flex;
+  flex-direction:row;
+  justify-content:flex-start;
+  gap:.75rem;
+  padding:.68rem 1.05rem;
+  min-height:2.8rem;
+  font-size:.96rem;
+  line-height:1.35;
+}
+#ai-page .tw-ai-sidebar .rd-nav [aria-expanded]::after {display:block;margin-inline-start:auto}
+#ai-page .tw-ai-sidebar .mp-toolbar {margin:.95rem 0 0;gap:.16rem}
+#ai-page .tw-ai-sidebar .mp-mode {padding:0;gap:.18rem}
+#ai-page .tw-ai-sidebar .mp-toolbar button {font-size:.93rem;min-height:2.55rem;padding:.45rem .7rem}
+#ai-page .tw-ai-sidebar .tw-policy-rail {margin-top:1.25rem}
+#ai-page .tw-ai-sidebar .tw-policy-rail h2 {margin:0 1rem .5rem;font-weight:400}
+#ai-page .tw-ai-sidebar .tw-policy-options {gap:.2rem}
+body.tw #ai-page .tw-ai-sidebar .tw-policy-rail button {
+  justify-content:flex-start;
+  text-align:start;
+  gap:.75rem;
+  padding:.5rem 1rem;
+  line-height:1.35;
+  min-height:2.65rem;
+  border-radius:1.6rem;
+  white-space:normal;
+}
+.tw-ai-sidebar .tw-policy-rail i {color:var(--text-2);font-size:1.18rem}
+#ai-page .tw-ai-sidebar [data-action=method-report] {margin-top:.22rem}
+#ai-page :is([data-rd-status],[data-rd-empty]) {color:var(--text-2);font-size:.84rem;line-height:1.5}
+#ai-page .tw-ai-sidebar :is([data-rd-status],[data-rd-empty]) {margin:.8rem .75rem .35rem}
+#ai-page [data-dispatch]:is(.is-empty,:has(> #rd-body[hidden])),
+#ai-page .tw-ai-workspace:has(#rd-body[hidden]) [data-rd-empty] {display:none}
+#ai-page [data-dispatch] .rd-case {margin-top:0}
+body.tw #ai-page .tw-ai-sidebar .tw-policy-options .pl-long {display:none}
+body.tw #ai-page .tw-ai-sidebar .tw-policy-options .pl-short {display:inline}
+body.tw #ai-page [data-action=sidebar] {--action-ink:var(--text-2)}
+
+/* Compact navigation floats over the plot in a half-width BIM view or phone. */
+.nav-compact .tw-ai-sidebar,.nav-compact .tw-ai-dismiss {grid-area:1 / 1 / 2 / -1}
+.nav-compact .tw-ai-dismiss {z-index:1;background:rgb(58 103 121 / .068)}
+#ai-page .nav-compact .tw-ai-sidebar {
+  justify-self:start;
+  inline-size:min(16.25rem,calc(100% - 2 * var(--canvas-pad)));
+  background:rgba(var(--ai-glass-rgb),.89);
+  -webkit-backdrop-filter:blur(24px);
+  backdrop-filter:blur(24px);
+}
+:root[data-transparency=reduced] #ai-page .nav-compact .tw-ai-sidebar {
+  background:var(--opaque-bg);backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+@media (prefers-reduced-transparency:reduce) {
+  #ai-page .nav-compact .tw-ai-sidebar {background:var(--opaque-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .nav-compact .tw-ai-sidebar:not([hidden]) {animation:sidebar-in .18s ease-out}
+  @keyframes sidebar-in {from {opacity:0;translate:-.7rem 0}}
+}
+@container (max-width:695px) {
+  .tw-ai-page .tw-ai-top {gap:.3rem;flex-wrap:nowrap}
+  .tw-ai-top .tw-ai-connection {display:none}
+  .tw-ai-top h1 {font-size:1.1rem;line-height:1.25;text-wrap:balance}
+}
+@container (max-width:510px) {
+  .tw-ai-page .tw-ai-top {gap:.15rem;padding-inline:.65rem}
+  .tw-ai-page .tw-ai-top [data-part=eyebrow],.tw-ai-page .tw-ai-top > button:first-child {display:none}
+  .tw-ai-page .tw-ai-top h1 {font-size:1rem}
+  .tw-ai-page .tw-ai-top .tw-icon-button {width:2.4rem;height:2.4rem}
+}

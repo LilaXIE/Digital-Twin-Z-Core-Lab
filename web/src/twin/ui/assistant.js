@@ -47,24 +47,22 @@ function suggestions(ids){
   const {titles,primary}=shortcuts(settings.role);
   return (ids||primary).map((key,i)=>titles[key]?`<button type="button" class="tw-chip" data-intent="${key}" data-q="${escapeHtml(titles[key])}" style="--i:${i}">${escapeHtml(titles[key])}</button>`:"").join("");
 }
-function caseButton(){
-  const title=shortcuts(settings.role).titles.investigate;
-  return `<button type="button" class="tw-case-start tw-button" data-intent="investigate" data-q="${escapeHtml(title)}">
-    ${icon("ph-magnifying-glass")}<span><strong>${escapeHtml(title)}</strong>
-    <small>${L("筛查室内读数，核对近 7 天变化、预报与新风约束","篩查室內讀數，核對近 7 天變化、預報及鮮風限制","Check readings, 7-day changes, forecasts and ventilation constraints")}</small></span>
-    ${icon("ph-arrow-up-right")}</button>`;
-}
-function activityButton(){
-  const question=shortcuts(settings.role).titles.activity;
-  return `<button type="button" class="tw-case-start tw-button" data-intent="activity" data-q="${escapeHtml(question)}">
-    ${icon("ph-calendar-dots")}<span><strong>${L("活动规划","活動規劃","Activity plan")}</strong>
-    <small>${L("试算 8 人开会 60 分钟，查看 CO₂ 与新风方案","試算 8 人開會 60 分鐘，查看 CO₂ 與鮮風方案","Explore CO₂ and ventilation for 8 people meeting for 60 minutes")}</small></span>
-    ${icon("ph-arrow-up-right")}</button>`;
+function assistantTools(live){
+  const {titles}=shortcuts(settings.role);
+  const tool=(key, glyph, label, detail)=>
+    `<button type="button" class="tw-case-start" data-intent="${key}" data-q="${escapeHtml(titles[key])}"
+       title="${escapeHtml(detail)}" aria-description="${escapeHtml(detail)}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`;
+  const activity=live?tool("activity","ph-calendar-dots",L("活动规划","活動規劃","Activity plan"),
+    L("试算 8 人开会 60 分钟，查看 CO₂ 与新风方案","試算 8 人開會 60 分鐘，查看 CO₂ 與鮮風方案","Explore CO₂ and ventilation for 8 people meeting for 60 minutes")):"";
+  const investigate=tool("investigate","ph-magnifying-glass",titles.investigate,
+    L("筛查室内读数，核对近 7 天变化、预报与新风约束","篩查室內讀數，核對近 7 天變化、預報及鮮風限制","Check readings, 7-day changes, forecasts and ventilation constraints"));
+  const orders=live?`<button type="button" data-assistant-orders>${icon("ph-clipboard-text")}<span>${L("本机工单","本機工單","Local work orders")}</span></button>`:"";
+  return `<div class="tw-assistant-tools">${activity}${investigate}${orders}</div>`;
 }
 function connectionLabel(){
   return canUsePlanner() ?
-    L("DeepSeek 理解问题 · 本地核算","DeepSeek 理解問題 · 本機核算","DeepSeek routing · Site evidence"):
-    L("本地查证 · 支持常用问题","本機查證 · 支援常用問題","Local evidence · Common questions");
+    L("DeepSeek · 本地核算","DeepSeek · 本機核算","DeepSeek · Site data"):
+    L("本地查证","本機查證","Site data");
 }
 
 async function showOrders(seed){
@@ -82,7 +80,7 @@ function build() {
   document.body.insertAdjacentHTML("beforeend", `
     <form class="tw-ask" id="ask-box" autocomplete="off" role="search">
       <button type="button" class="tw-ask-orb" data-open-assistant>${assistantStar}</button>
-      <input id="ask-input" type="text" maxlength="400" enterkeyhint="send">
+      <input id="ask-input" type="text" maxlength="400" enterkeyhint="send" aria-describedby="ask-notice">
       <button type="submit" class="tw-ask-send" data-part="send" disabled>${icon("ph-arrow-up")}</button>
       <div class="tw-ask-suggest" id="ask-suggest"></div>
     </form>
@@ -95,9 +93,9 @@ function build() {
         <button type="button" class="tw-icon-button" data-action="close">${icon("ph-x")}</button>
       </header>
       <div class="tw-assistant-log" id="assistant-log" aria-live="polite"></div>
-      <small data-planner-notice hidden></small>
+      <small id="assistant-notice" data-planner-notice hidden></small>
       <form class="tw-assistant-input" id="assistant-form" autocomplete="off">
-        <textarea rows="1" maxlength="400" enterkeyhint="send"></textarea>
+        <textarea rows="1" maxlength="400" enterkeyhint="send" aria-describedby="assistant-notice"></textarea>
         <button type="submit" class="tw-ask-send" disabled>${icon("ph-arrow-up")}</button>
       </form>
     </section>`);
@@ -109,8 +107,19 @@ function build() {
   const input = $("#ask-input");
   input.addEventListener("input", () => { box.querySelector('[data-part="send"]').disabled = !input.value.trim(); });
   box.addEventListener("submit", (event) => { event.preventDefault(); const q = input.value.trim(); if (!q) return; input.value = ""; input.blur(); box.querySelector('[data-part="send"]').disabled = true; openAssistant(); ask(q); });
-  input.addEventListener("focus", () => box.classList.add("is-open"));
-  input.addEventListener("blur", () => setTimeout(() => box.classList.remove("is-open"), 160));
+  let hideSuggestions;
+  box.addEventListener("focusin", event => {
+    clearTimeout(hideSuggestions);
+    if (event.target === input) box.classList.add("is-open");
+  });
+  box.addEventListener("focusout", event => {
+    if (box.contains(event.relatedTarget)) return;
+    // Safari can report a null destination while pressing a suggestion.
+    // Keep its target mounted through activation, even before focus settles.
+    hideSuggestions = setTimeout(() => {
+      if (!box.contains(document.activeElement)) box.classList.remove("is-open");
+    }, 160);
+  });
   const chooseSuggestion=event=>{
     const chip = event.target.closest("[data-q]");
     if (!chip) return;
@@ -173,7 +182,8 @@ function relabel() {
   $("#ask-input").placeholder = t("askPlaceholder");
   $("#ask-input").setAttribute("aria-label", t("askPlaceholder"));
   $("#ask-box [data-part='send']").setAttribute("aria-label", t("askSend"));
-  $("#ask-suggest").innerHTML = suggestions(["investigate","activity"])+suggestions()+'<small data-planner-notice hidden></small>';
+  $("#ask-suggest").innerHTML = `<div class="tw-chips">${suggestions(["investigate","activity"])}${suggestions()}</div>
+    <small id="ask-notice" data-planner-notice hidden></small>`;
   $("#assistant-title").textContent = t("assistantTitle");
   updateMode();
   windowEl.querySelector('[data-action="close"]').setAttribute("aria-label", t("close"));
@@ -183,18 +193,20 @@ function relabel() {
   windowEl.querySelector('[data-action="expand"]').setAttribute("aria-label", t(page ? "collapse" : "expand"));
   windowEl.querySelector('[data-action="expand"]').title = t(page ? "collapse" : "expand");
   $("#assistant-form textarea").placeholder = t("assistantInput");
+  $("#assistant-form textarea").setAttribute("aria-label", t("assistantInput"));
+  $("#assistant-form button").setAttribute("aria-label", t("askSend"));
   if (!thread.length) renderEmpty();
 }
 
 function renderEmpty() {
+  const live=data().kind==="live"&&!ui.replay;
+  const intro=live?t("assistantIntro"):L("比较新风方案、核对预测或整理交接。","比較鮮風方案、核對預測或整理交接。","Compare ventilation options, verify forecasts or prepare a handover.");
   logEl.innerHTML = `<div class="tw-assistant-empty">
       <span class="tw-ask-orb is-large" aria-hidden="true">${assistantStar}</span>
       <h3>${escapeHtml(t("assistantHello"))}</h3>
-      <p>${L("比较新风方案、核对预测或整理交接。只读分析，不操作设备。","比較鮮風方案、核對預測或整理交接。唯讀分析，不操作設備。","Compare ventilation options, verify forecasts or prepare a handover. Read-only access.")}</p>
-      ${data().kind==="live"&&!ui.replay?activityButton():""}
-      ${caseButton()}
-      ${data().kind==="live"&&!ui.replay?`<button type="button" class="tw-chip" data-assistant-orders>${L("查看本机工单","查看本機工單","Local work orders")}</button>`:""}
+      <p>${escapeHtml(intro)}</p>
       <div class="tw-chips">${suggestions()}</div>
+      ${assistantTools(live)}
     </div>`;
 }
 

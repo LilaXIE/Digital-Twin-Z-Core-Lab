@@ -30,7 +30,7 @@
 .di-cells button.over {box-shadow:inset 0 3px var(--text),inset 0 4px var(--surface)}
 .di-cells button.missing {background:repeating-linear-gradient(120deg,transparent 0,transparent 3px,var(--line-strong) 3px,var(--line-strong) 5px)}
 .di-cells button:hover,.di-cells button:focus-visible {outline:2px solid var(--text);z-index:1}
-.di-footer {padding:.7rem .2rem .25rem; position:sticky; bottom:-1.35rem; background:var(--glass-full-bg); border-top:1px solid var(--line)}
+.di-footer {padding:.7rem .2rem .25rem; position:sticky; bottom:-1.35rem; background:var(--glass-full-bg)}
 .di-callout {padding:.92rem 1rem;background:var(--control-well);border-radius:1rem;margin:.8rem 0}
 .di-period select {padding:.45rem .85rem; background:var(--surface-raised);border:none; border-radius:.85rem; color:var(--text);font:inherit}
 .di-compare {margin:1.15rem 0 .75rem}
@@ -38,7 +38,7 @@
 .di-compare > :first-child {font-size:.78rem;color:var(--text-3); padding-block:.3rem}
 .di-compare > * > :first-child {text-align:left}
 .di-compare button[aria-pressed=true],.di-compare button:hover {background:var(--control-well);color:var(--accent-strong)}
-.di-study .di-run {display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left; padding:.78rem 0;border-bottom:1px solid var(--line)}
+.di-study .di-run {display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left; padding:.78rem 0}
 .di-run small {display:block;margin-top:.15rem}
 .di-study .di-run > span:last-child,.di-study .dg-link {color:var(--accent-strong)}
 @media(max-width:560px) {
@@ -61,7 +61,7 @@
 .di-week-days button { display:grid; grid-template-rows:1fr 2rem auto; font:inherit; font-size:.72rem; color:inherit; align-items:end; gap:.16rem; background:transparent; border:none; border-radius:.5rem; padding:.32rem .02rem; line-height:1.28; }
 .di-week-days button:hover { background:var(--control-well); }
 .di-week-days time { font-size:.69rem; color:var(--text-3); }
-.di-week-days span { display:flex; align-items:flex-end; justify-content:center; margin:auto; width:60%; height:2rem; border-bottom:1px solid var(--line-strong); }
+.di-week-days span { display:flex; align-items:flex-end; justify-content:center; margin:auto; width:60%; height:2rem; }
 .di-week-days span.missing { background:repeating-linear-gradient(120deg,transparent 0,transparent 2px,var(--line-strong) 2px,var(--line-strong) 4px); }
 .di-week-days i { display:block; width:100%; max-width:1.35rem; background:var(--accent); border-radius:.25rem .25rem 0 0; }
 .di-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }

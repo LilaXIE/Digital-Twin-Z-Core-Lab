@@ -25,9 +25,9 @@ const label = () => ({
   group: L("分组", "分組", "Group"), baseline: L("沿用现值", "沿用現值", "Last value"),
   original: L("原预报", "原預報", "Forecast"), challenger: L("校正候选", "校正候選", "Adjusted"),
   mae: L("平均绝对误差", "平均絕對誤差", "Mean absolute error"),
-  workHours: L("模型工作时段按香港时间周一至周五 08:30–19:00 划分，扣除模型日历中的假日。",
-    "模型工作時段按香港時間週一至週五 08:30–19:00 劃分，扣除模型日曆中的假日。",
-    "Work hours follow the model calendar, Mon–Fri 08:30–19:00 HKT excluding listed holidays."),
+  workHours: L("周一至周五 08:30–19:00 HKT，模型假日除外。",
+    "週一至週五 08:30–19:00 HKT，模型假日除外。",
+    "Mon–Fri 08:30–19:00 HKT, excluding model holidays."),
 });
 const details = (key, open, heading, body) =>
   `<details class="tw-table-view fa-details" data-key="${key}" ${open.has(key) ? "open" : ""}><summary>${e(heading)}</summary>${body}</details>`;
@@ -55,27 +55,27 @@ export function boundsNotice(target, entry, live = false) {
   const origin = reading + (spec.unit ? " " + spec.unit : "");
   const bounds = spec.min + "–" + spec.max + (spec.unit ? " " + spec.unit : "");
   const message = L(
-    `起点 ${origin} 已超出模型输出范围 ${bounds}。图中仅保留实测，原始预报可在表格中核对。`,
-    `起點 ${origin} 已超出模型輸出範圍 ${bounds}。圖中僅保留實測，原始預報可在表格中核對。`,
-    `The starting value of ${origin} is outside the output range of ${bounds}. Only measurements are plotted. The table retains the original forecast.`);
-  const pm = target === "pm25" ? L("限幅可能造成回落假象，请核对 AM308-01 的读数和单位。", "限幅可能造成回落假象，請核對 AM308-01 的讀數和單位。",
-    " Clipping can suggest a false decline. Verify the AM308-01 reading and unit.") : "";
+    `起点 ${origin} 超出模型范围 ${bounds}。图示实测，原预报见表。`,
+    `起點 ${origin} 超出模型範圍 ${bounds}。圖示實測，原預報見表。`,
+    `The starting value ${origin} is outside ${bounds}. Chart shows readings. Forecast in table.`);
+  const pm = target === "pm25" ? L("核对 AM308-01 读数与单位。", "核對 AM308-01 讀數與單位。",
+    " Check AM308-01 readings and units.") : "";
   const inspect = pm && live ? `<button type="button" class="tw-button tw-button-small" data-forecast-inspect>${L("核查测点", "核查測點", "Inspect sensor")}</button>` : "";
   return `<div class="fa-warning" role="note"><span>${e(message + pm)}</span>${inspect}</div>`;
 }
 
 export function backtestPanel(row, target, dataFrom, dataTo) {
   const score = row?.backtest;
-  if (!score || !finite(score.mae) || score.samples === 0) return note(L("此提前量暂无回测结果。", "此提前量暫無回測結果。", "No backtest at this lead."));
+  if (!score || !finite(score.mae) || score.samples === 0) return note(L("暂无回测数据", "暫無回測數據", "No backtest data"));
   const s = label(), digits = TARGET_VIEW[target].errorDigits, u = TARGETS[target].unit;
   const rates = [[s.all, score.mae], [s.work, score.maeWork], [s.off, score.maeOff]];
   const top = Math.max(0, ...rates.map(([, value]) => finite(value) ? value : 0));
   const baseline = format(score.persistenceMae, digits);
   const holding = share(score.held80);
   const dates = dataFrom && dataTo ? L("建模数据 ", "建模數據 ", "Model data ") + dataFrom + " – " + dataTo + " · " : "";
-  const info = L("各轮用更早时段拟合。回测使用历史天气，也用于选择模型。请在「已发预报」复核实际表现。",
-    "各輪用更早時段擬合。回測使用歷史天氣，亦用於選擇模型。請在「已發預報」覆核實際表現。",
-    "Each fold fits earlier data. The backtest uses historical weather and informs model selection. Check Issued for prospective results.");
+  const info = L("按时间滚动拟合，使用历史天气选模。",
+    "按時間滾動擬合，使用歷史天氣選模。",
+    "Rolling model selection with historical weather.");
   return `<div class="fa-proof">
     <p class="fa-measure">${e(unit(s.mae, u))}</p>
     <dl class="fa-bars">${rates.map(([name, value]) => `<div><dt>${e(name)}</dt><dd>
@@ -92,12 +92,12 @@ function candidatePanel(scores, target, open, replay) {
   const title = replay ? L("近 3 天滚动校正", "近 3 天滾動校正", "3-day adjustment test") :
     L("已发预报的校正对照", "已發預報的校正對照", "Issued forecasts vs adjustments");
   const count = L(`${all.n} 对共同样本`, `${all.n} 對共同樣本`, `${all.n} common ${all.n === 1 ? "pair" : "pairs"}`);
-  const method = L("校正只参考预报前 48 小时内已知的同类时段误差。有效样本少于 8 对、输入质量差或起点超出模型范围时跳过。",
-    "校正只參考預報前 48 小時內已知的同類時段誤差。有效樣本少於 8 對、輸入品質差或起點超出模型範圍時跳過。",
-    "Adjustments require 8 earlier pairs in similar hours from the prior 48 hours, usable inputs and an in-range starting value.");
-  const caution = replay ? L("重算使用现模型和历史天气，实际表现请核对已发预报。", "重算使用現模型和歷史天氣，實際表現請核對已發預報。",
-    "Replay tests the method using historical weather. Use Issued for prospective results.") : L("校正仅供比对，不更改设备控制。", "校正僅供比對，不更改設備控制。", "Adjustments never change equipment controls.");
-  if (!all.n) return details("challenger", open, title + " · " + L("待积累", "待累積", "Collecting"), note(method + " " + caution));
+  const method = L("前 48 小时同类时段至少 8 对有效样本，起点须在模型范围内。",
+    "前 48 小時同類時段至少 8 對有效樣本，起點須在模型範圍內。",
+    "Requires 8 valid pairs in similar hours over the past 48 h and an in-range start.");
+  const source = replay ? L("重算采用历史天气。", "重算採用歷史天氣。",
+    "Replay uses historical weather.") : L("校正对照 · 只读", "校正對照 · 唯讀", "Read-only comparison");
+  if (!all.n) return details("challenger", open, title + " · " + L("待积累", "待累積", "Collecting"), note(method + " " + source));
   const digits = TARGET_VIEW[target].errorDigits;
   const seatGroups = !replay || scores.occupied.samples + scores.empty.samples > 0;
   const groups = seatGroups ? ["all", "work", "off", "occupied", "empty"] : ["all", "work", "off"];
@@ -109,29 +109,29 @@ function candidatePanel(scores, target, open, replay) {
   const winners = [[s.baseline, all.held], [s.original, all.original], [s.challenger, all.candidate]]
     .filter(([, v]) => format(v.mae, digits) === format(smallest, digits));
   const comparison = winners.length !== 1 ? "" : note(L(
-    `在共同样本中，误差最小的是「${winners[0][0]}」。`,
-    `在共同樣本中，誤差最小的是「${winners[0][0]}」。`,
-    `Lowest error on the common sample was from ${winners[0][0].toLowerCase()}.`));
+    `最低误差 · ${winners[0][0]}`,
+    `最低誤差 · ${winners[0][0]}`,
+    `Lowest error · ${winners[0][0]}`));
   const unclassified = all.n - scores.occupied.shadow.n - scores.empty.shadow.n;
   const seatNote = !replay ? "" : note(seatGroups ? L(
-    `按目标时刻的工位上报分组。另有 ${unclassified} 对占用未知，仍计入总误差。`,
-    `按目標時刻的工位上報分組。另有 ${unclassified} 對佔用未知，仍計入總誤差。`,
-    `Seat groups use reports up to target time. The total includes ${unclassified} ${unclassified === 1 ? "pair" : "pairs"} without seat evidence.`) :
-    L("重算未提供可核对的工位状态，工作时段不能代表现场有人。", "重算未提供可核對的工位狀態，工作時段不能代表現場有人。",
-      "No verifiable seat states in this replay. Scheduled hours do not establish occupancy."));
+    `总计含 ${unclassified} 对占用未知样本。`,
+    `總計含 ${unclassified} 對佔用未知樣本。`,
+    `Total includes ${unclassified} ${unclassified === 1 ? "pair" : "pairs"} with unknown occupancy.`) :
+    L("缺少工位记录", "缺少工位紀錄",
+      "No seat records"));
   const explanation = replay ? "" : ({
-    insufficient: L("实发证据仍不足。", "實發證據仍不足。", "More issued evidence is needed."),
-    "no-gain": L("未稳定优于两条基线。", "未穩定優於兩條基線。", "No consistent gain over both references."),
-    "more-errors": L("漏报或误报增多，保留原方案。", "漏報或誤報增多，保留原方案。", "More missed or false alerts. Keep the original."),
-    review: L("已满足试点比较条件，可人工复核。", "已滿足試點比較條件，可人工複核。", "Ready for manual review."),
+    insufficient: L("已发样本不足", "已發樣本不足", "Too few issued forecasts"),
+    "no-gain": L("未稳定优于两条基线", "未穩定優於兩條基線", "No consistent gain over both baselines"),
+    "more-errors": L("漏报或误报增加，保留原方案", "漏報或誤報增加，保留原方案", "More missed or false alerts. Keep original."),
+    review: L("可人工复核", "可人工複核", "Ready for review"),
   })[scores.verdict];
   const events = scores.threshold == null ? "" : note(L(
-    `按 ${scores.threshold} ${TARGETS[target].unit} 逐点筛查，${all.positives} 个点越线。原预报与候选分别漏报 ${all.original.misses} 和 ${all.candidate.misses} 次，误报 ${all.original.falseAlarms} 和 ${all.candidate.falseAlarms} 次。`,
-    `按 ${scores.threshold} ${TARGETS[target].unit} 逐點篩查，${all.positives} 個點越線。原預報與候選分別漏報 ${all.original.misses} 和 ${all.candidate.misses} 次，誤報 ${all.original.falseAlarms} 和 ${all.candidate.falseAlarms} 次。`,
-    `${all.positives} ${all.positives === 1 ? "reading" : "readings"} above ${scores.threshold} ${TARGETS[target].unit}. Original vs adjusted misses ${all.original.misses} vs ${all.candidate.misses}, false alerts ${all.original.falseAlarms} vs ${all.candidate.falseAlarms}.`));
+    `超过 ${scores.threshold} ${TARGETS[target].unit} 共 ${all.positives} 次。原预报 / 校正漏报 ${all.original.misses} / ${all.candidate.misses}，误报 ${all.original.falseAlarms} / ${all.candidate.falseAlarms}。`,
+    `超過 ${scores.threshold} ${TARGETS[target].unit} 共 ${all.positives} 次。原預報 / 校正漏報 ${all.original.misses} / ${all.candidate.misses}，誤報 ${all.original.falseAlarms} / ${all.candidate.falseAlarms}。`,
+    `${all.positives} ${all.positives === 1 ? "reading" : "readings"} above ${scores.threshold} ${TARGETS[target].unit}. Original / adjusted misses ${all.original.misses} / ${all.candidate.misses}, false alerts ${all.original.falseAlarms} / ${all.candidate.falseAlarms}.`));
   return details("challenger", open, title + " · " + count,
     table(unit(s.mae, TARGETS[target].unit), [s.group, s.samples, s.baseline, s.original, s.challenger], rows) +
-    comparison + events + seatNote + note((explanation + " " + caution).trim()) + note(method + " " + s.workHours));
+    comparison + events + seatNote + note([explanation, source].filter(Boolean).join(" · ")) + note(method + " " + s.workHours));
 }
 
 const replayCache = new WeakMap();
@@ -148,15 +148,15 @@ export function replayPanel(entry, target, lead, asOf, points, open) {
 
 function progressLabel(reason) {
   return ({
-    demo: L("演示数据不存档。", "示範數據不存檔。", "Demo data is never stored."),
-    registering: L("等待本页收到可核验的预报。", "等待本頁收到可核驗的預報。", "Waiting for a verifiable forecast."),
-    loading: L("正在读取本地预报…", "正在讀取本機預報…", "Reading local forecasts…"),
-    unavailable: L("本地预报暂时无法读取。", "本機預報暫時無法讀取。", "Local history is unavailable."),
-    unsupported: L("预报来源或模型版本不明，无法归档。", "預報來源或模型版本不明，無法歸檔。", "Missing forecast source or model version."),
-    stale: L("最新预报已过期，未写入。", "最新預報已過期，未寫入。", "Latest forecast too old to record."),
-    clock: L("预报时间超前，请检查本机时钟。", "預報時間超前，請檢查本機時鐘。", "Forecast dated in the future. Check your clock."),
-    missing: L("本次缺少可对应的起点或预报值。", "本次缺少可對應的起點或預報值。", "No matching origin or forecast in this update."),
-    late: L("这次收到时目标窗口已经开始，不补记预报。", "這次收到時目標視窗已經開始，不補記預報。", "The target interval had started. This receipt was skipped."),
+    demo: L("演示数据不存档", "示範數據不存檔", "Demo data not saved"),
+    registering: L("等待可核验的预报", "等待可核驗的預報", "Waiting for a valid forecast"),
+    loading: L("读取本地预报…", "讀取本機預報…", "Loading local forecasts…"),
+    unavailable: L("本地记录不可用", "本機紀錄無法使用", "Local history unavailable"),
+    unsupported: L("缺少预报来源或模型版本", "缺少預報來源或模型版本", "Missing source or model version"),
+    stale: L("预报过期，未存档", "預報過期，未存檔", "Expired forecast skipped"),
+    clock: L("预报时间超前，请核对时钟", "預報時間超前，請核對時鐘", "Future forecast timestamp. Check clock."),
+    missing: L("缺少起点或预报值", "缺少起點或預報值", "Missing origin or forecast"),
+    late: L("目标时段已开始，未存档", "目標時段已開始，未存檔", "Target interval already started. Entry skipped."),
   })[reason] ?? "";
 }
 
@@ -176,9 +176,9 @@ function gapsNote(rows) {
   }
   if (!last) return "";
   return note(L(
-    `首末记录间有 ${count} 个 10 分钟时点未存预报。最近缺口 ${last}。关闭页面期间无法补存。`,
-    `首末記錄間有 ${count} 個 10 分鐘時點未存預報。最近缺口 ${last}。關閉頁面期間無法補存。`,
-    `${count} ten-minute ${count === 1 ? "slot" : "slots"} without a recorded forecast. Latest gap ${last}. Forecasts missed while closed cannot be recovered.`));
+    `缺 ${count} 个 10 分钟时点 · 最近缺口 ${last}`,
+    `缺 ${count} 個 10 分鐘時點 · 最近缺口 ${last}`,
+    `${count} missing 10 min ${count === 1 ? "slot" : "slots"} · Latest gap ${last}`));
 }
 
 // A stable, machine-readable export. Never include the bridge address, the
@@ -269,13 +269,13 @@ export function issuedPanel(log, target, now, open, trend = null) {
   ];
   const states = { paired: status[0][0], pending: status[1][0], waiting: status[2][0], missed: status[3][0] };
   const soon = pending.length ? " · " + L("下次核对", "下次核對", "Next check") + " " + dateTime(pending[0].t) + " HKT" : "";
-  const collect = log.persistent ? L("只记录页面打开时收到的预报。重开后可用同源、同版本最近 12 小时的实测补评。",
-    "只記錄頁面開啟時收到的預報。重開後可用同源、同版本最近 12 小時的實測補評。",
-    "Only forecasts received while open are recorded. Revisiting can match the last 12 hours of readings from this source and model.") :
-    L("请保持页面打开，等待后续实测配对。", "請保持頁面開啟，等待後續實測配對。", "Keep the page open to match later observations.");
-  const seat = L(`工位占用未知 ${scores.unknown} 对。按目标时刻最近 6 小时的工位上报判断，有占用至少需 8 个工位上报，全空需 10 个。`,
-    `工位佔用未知 ${scores.unknown} 對。按目標時刻最近 6 小時的工位上報判斷，有佔用至少需 8 個工位上報，全空需 10 個。`,
-    `Seat status unknown for ${scores.unknown} ${scores.unknown === 1 ? "pair" : "pairs"}. Occupancy needs reports from at least 8 seats in the 6 hours to target time. Empty requires all 10.`);
+  const collect = log.persistent ? L("本页开启时记录预报，可补配同源同版本近 12 小时实测。",
+    "本頁開啟時記錄預報，可補配同源同版本近 12 小時實測。",
+    "While open, this page logs forecasts and matches up to 12 h of readings from the same source and model.") :
+    L("保持本页开启以配对实测。", "保持本頁開啟以配對實測。", "Keep open to match readings.");
+  const seat = L(`工位状态未知 ${scores.unknown} 对。目标前 6 小时至少 8 个工位上报可判有占用，全空需 10 个。`,
+    `工位狀態未知 ${scores.unknown} 對。目標前 6 小時至少 8 個工位上報可判有佔用，全空需 10 個。`,
+    `Unknown occupancy · ${scores.unknown} ${scores.unknown === 1 ? "pair" : "pairs"}. Reports in prior 6 h required from ≥8 seats for occupied, all 10 for empty.`);
   const grouped = ["all", "work", "off", "occupied", "empty"].map(k => {
     const a = scores[k];
     const base = a.bandSamples < a.samples ? " (n=" + a.bandSamples + ")" : "";
@@ -283,21 +283,21 @@ export function issuedPanel(log, target, now, open, trend = null) {
   });
   const outside = paired.filter(r => outsideModel(target, r.base)).length;
   const warning = !outside ? "" : note(L(
-    `已配对预报中有 ${outside} 条起点超出模型输出范围。误差仍计入，限幅后的变化不能说明环境改善。`,
-    `已配對預報中有 ${outside} 條起點超出模型輸出範圍。誤差仍計入，限幅後的變化不能說明環境改善。`,
-    `${outside} matched ${outside === 1 ? "forecast started" : "forecasts started"} outside the output range. Errors still count. Clipping can mimic improvement.`));
+    `${outside} 条起点超出模型范围，仍计入误差。`,
+    `${outside} 條起點超出模型範圍，仍計入誤差。`,
+    `${outside} matched ${outside === 1 ? "forecast started" : "forecasts started"} outside model bounds. Errors included.`));
   const due = L("目标时刻", "目標時刻", "Target");
   const observed = L("实测", "實測", "Measured");
   const checked = L("本次对照", "本次對照", "Latest pair");
   const next = L("待核验", "待核驗", "Unverified");
   const published = L("发出", "發出", "Issued");
-  const first = L("尚无配对实测，暂不计算误差。", "尚無配對實測，暫不計算誤差。", "No matched observations yet. Errors are pending.");
+  const first = L("尚无配对实测", "尚無配對實測", "No matched observations");
   const observedValue = row => state.get(row) === "paired" ? format(row.actual, digits) : "—";
   const before = key => format((recent.t - recent[key]) / 60000);
   const leadTime = recent ? note(L(
-    `发出时距目标 ${before("issued")} 分钟，收到时还剩 ${before("received")} 分钟。`,
-    `發出時距目標 ${before("issued")} 分鐘，收到時還剩 ${before("received")} 分鐘。`,
-    `Issued ${before("issued")} min and received ${before("received")} min before target time.`)) : "";
+    `发出提前 ${before("issued")} 分钟 · 收到提前 ${before("received")} 分钟`,
+    `發出提前 ${before("issued")} 分鐘 · 收到提前 ${before("received")} 分鐘`,
+    `Lead time · ${before("issued")} min at issue · ${before("received")} min at receipt`)) : "";
   const observation = recent ? table(unit((paired.length ? checked : next) + " · " + dateTime(recent.t) + " HKT", u),
     [published, s.baseline, s.original, observed], [[dateTime(recent.issued), format(recent.base, digits), format(recent.predicted, digits), observedValue(recent)]]) + leadTime : "";
   const machine = note(store + " · " + version);

@@ -57,13 +57,13 @@ function chart(r,item,width,index) {
 }
 
 function message(r,item) {
-  if(item.flags.includes("arrivalOutside"))return L("增员时空调已停机，本次未计入增员","增員時空調已停機，本次未計入增員","Arrivals fall after shutdown and are excluded");
+  if(item.flags.includes("arrivalOutside"))return L("增员在停机后，未计入","增員在停機後，未計入","Arrival after shutdown · Excluded");
   const min=Math.min(...item.paths.map(p=>p.stressPeak));
   const peak=item.worst;
-  if (min<=r.limit && peak>r.limit+1e-6) return L("房间容积会改变超限判断","房間容積會改變超限判斷","The assumed room volume changes the verdict");
-  if (peak>r.limit+1e-6) return L("三种容积下都会超过上限","三種容積下都會超過上限","All three scenarios cross the limit");
-  if (peak>r.target+1e-6) return L("未超上限，仍有情景高于目标","未超上限，仍有情境高於目標","Within the limit, above target in some scenarios");
-  return L("三种容积下均达到 CO₂ 目标","三種容積下均達到 CO₂ 目標","All three scenarios meet the CO₂ target");
+  if (min<=r.limit && peak>r.limit+1e-6) return L("部分容积情景超限","部分容積情境超限","Over limit in some volume scenarios");
+  if (peak>r.limit+1e-6) return L("三种容积均超限","三種容積均超限","All three volumes exceed the limit");
+  if (peak>r.target+1e-6) return L("部分情景高于目标","部分情境高於目標","Above target in some scenarios");
+  return L("三种容积均达标","三種容積均達標","All three volumes meet the CO₂ target");
 }
 
 const samePlan=(a,b)=>a.flow.every((q,i)=>Math.abs(q-b.flow[i])<1e-6);
@@ -82,7 +82,7 @@ function plans(r,row,selected) {
     group.push({key:k,label:keys[k],v});
   }
   const active=group.find(g=>r.options[selected]&&samePlan(g.v,r.options[selected]))??group[0];
-  const headers=[L("对照方案","對照方案","Schedules"),L("最坏峰值","最壞峰值","Worst peak"),L("新风量","鮮風量","Air"),L("冷耗差","冷耗差","Cooling Δ")];
+  const headers=[L("对照方案","對照方案","Schedules"),L("最高峰值","最高峰值","Worst peak"),L("新风量","鮮風量","Air"),L("预估冷耗差","預估冷耗差","Est. cooling Δ")];
   return {key:active.key,item:active.v,html:`<div class="rd-tbl">
     <div class="rd-cols rd-head">${headers.map((v,i)=>`<span>${v}<small>${["","ppm","m³","kWh"][i]}</small></span>`).join("")}</div>
     ${group.map(({v,key,label})=>`<button type="button" data-rd-plan="${key}" class="rd-cols" aria-pressed="${key===active.key}">
@@ -95,7 +95,7 @@ function stats(r,item) {
   const earliest=Math.min(...item.paths.map(p=>p.crossing??Infinity));
   const stats=[
     [L("峰值范围","峰值範圍","Peak range"),[...new Set([num(Math.min(...item.paths.map(p=>p.stressPeak)),1),num(item.worst,1)])].join("–"),"ppm"],
-    [L("首个超限点","首個超限點","First detected"),Number.isFinite(earliest)?"+"+fmt(earliest):L("未超","未超","None"),Number.isFinite(earliest)?"min":""],
+    [L("首次超限","首次超限","First over limit"),Number.isFinite(earliest)?"+"+fmt(earliest):L("未超","未超","None"),Number.isFinite(earliest)?"min":""],
     [L("温湿度风险","溫濕度風險","T/RH at risk"),num(c?.riskMinutes),Number.isFinite(c?.riskMinutes)?"min":""]
   ];
   return `<div class="rd-stats">${stats.map(([label,value,unit])=>`<div><span>${label}</span><b>${value} <small>${unit}</small></b></div>`).join("")}</div>`;
@@ -106,7 +106,7 @@ function reserveLine(r,item){
   const margin=r.target-item.plusOne;
   const label=margin<0?L("高于目标","高於目標","above target"):L("目标余量","目標餘量","headroom");
   return `<div class="rd-spare">
-    <span>${L("若同时再来 1 人","若同時再來 1 人","One more arrival")} · ${L("同一风量下最坏峰值","相同風量下最壞峰值","Worst peak at this flow")} <b>${num(item.plusOne,1)} ppm</b></span>
+    <span>${L("再来 1 人","再來 1 人","One more person")} · ${L("同风量峰值","同風量峰值","Peak at same flow")} <b>${num(item.plusOne,1)} ppm</b></span>
     <span>${label} ${num(Math.abs(margin),1)} ppm${item.plusOneFloor?"":" · "+L("低于最低风量","低於最低風量","Below flow floor")}</span>
   </div>`;
 }
@@ -119,11 +119,11 @@ function technical(r,item,row) {
   const g=r.grid;
   const limits=`${r.target} / ${r.limit} ppm`;
   return `<div class="rd-info">
-    <p>${L("固定同一条新风曲线与等效人数，逐分钟重算三种有效混合容积。曲线取负荷扰动和预测误差余量中较高的一项。阴影带为目标至上限","固定同一條鮮風曲線與等效人數，逐分鐘重算三種有效混合容積。曲線取負荷擾動和預測誤差餘量中較高的一項。陰影帶為目標至上限","One fixed flow and occupancy path, three assumed mixing volumes. Each curve takes the higher of load stress and the forecast allowance. Shading spans target to limit")} · ${limits}.</p>
-    ${g?`<p>${L("每 10 分钟调节，风量步长","每 10 分鐘調節，風量步長","10-minute blocks, flow step")} ${fmt(g.step)} L/s · ${fmt(g.count)} ${L("条满足最低风量和调节速度的曲线中","條滿足最低風量和調節速度的曲線中","schedules respecting flow and slew limits")}, ${fmt(g.within)} ≤ ${r.limit} ppm, ${fmt(g.tight)} ≤ ${r.target} ppm.</p>
-    <p>${g.priced?L("最少新风与低冷耗按上限筛选。守住目标时优先低冷耗，再选较少新风。相同曲线合并展示。","最少鮮風與低冷耗按上限篩選。守住目標時優先低冷耗，再選較少鮮風。相同曲線合併顯示。","Air and cooling minima use the limit. The tighter target ranks by cooling, then air. Matching schedules share a row."):L("按上限和目标分别筛选最少新风方案。","按上限和目標分別篩選最少鮮風方案。","Minimum air is evaluated at both ceilings.")}</p>
-    ${g.reserve==null?"":`<p>${L("额外增加 1 人后仍达到目标的曲线","額外增加 1 人後仍達到目標的曲線","Schedules meeting target with one more arrival")} · ${fmt(g.reserve)}. ${L("表内峰值仍按原人数计算。","表中峰值仍按原人數計算。","Table peaks use the original attendance.")}</p>`}
-    <p>${L("盘管冷却用电估算相对恒定","盤管冷卻用電估算相對恆定","Estimated coil electricity vs a fixed")} ${r.baseline} L/s. ${L("正值为多用。筛选时不计增大新风带来的免费冷却收益。总送风及送风状态固定，温湿度风险在各方案间共享。未计风机，尚无电表核证。","正值為多用。篩選時不計增大鮮風帶來的免費冷卻收益。總送風及送風狀態固定，溫濕度風險在各方案間共用。未計風機，尚無電表核證。","Positive means more. Ranking grants no free-cooling credit for added air. Fixed supply and flow imply shared thermal risk. Fans excluded, no meter verification.")}</p>`:""}
+    <p>${L("三种容积逐分钟复算，取负荷扰动与预测余量的较高值。阴影带","三種容積逐分鐘覆算，取負荷擾動與預測餘量的較高值。陰影帶","Minute peaks use the larger of load stress and forecast allowance. Shaded band")} · ${limits}</p>
+    ${g?`<p>${L("每 10 分钟调节 · 步长","每 10 分鐘調節 · 步長","10 min · Step")} ${fmt(g.step)} L/s · ${fmt(g.count)} ${L("条候选曲线","條候選曲線","schedules")} · ${fmt(g.within)} ≤ ${r.limit} ppm · ${fmt(g.tight)} ≤ ${r.target} ppm</p>
+    <p>${g.priced?L("达标方案先比冷耗，再比新风量。","達標方案先比冷耗，再比鮮風量。","On-target plans rank by cooling, then outdoor air."):L("分别按上限和目标选最少新风。","分別按上限和目標選最少鮮風。","Minimum airflow at each threshold.")}</p>
+    ${g.reserve==null?"":`<p>${L("多 1 人仍达标的方案","多 1 人仍達標的方案","Plans meeting target with one more person")} · ${fmt(g.reserve)}</p>`}
+    <p>${L("盘管电耗预估 · 基准","盤管電耗預估 · 基準","Est. coil electricity · Baseline")} ${r.baseline} L/s · ${L("正值表示用电增加。","正值表示用電增加。","Positive values mean higher consumption.")}</p>`:""}
     <button type="button" data-rd-csv>${L("导出分钟对照","匯出分鐘對照","Export minute data")} · CSV</button>
   </div>`;
 }
@@ -199,15 +199,15 @@ function render(state) {
   const when=r.extra && r.arrival<r.slots.at(-1).end ? " · +"+r.extra+" @ "+time(r.arrival):"";
   const note=item.flags.map(k=>holdReason(k,row)).filter(Boolean).join(" · ");
   const g=r.grid;
-  const gridNote=!g?(row.climate?.system==="dedicated"?L("切换至 ZB202 混风可比较调度方案","切換至 ZB202 混風可比較調度方案","Switch to ZB202 mixed air to compare schedules"):""):
-    !g.within?L("网格内没有同时满足风量、调节速度和 CO₂ 上限的方案","網格內沒有同時滿足風量、調節速度和 CO₂ 上限的方案","No grid schedule satisfies flow, slew and CO₂ limits"):
-    !g.priced?L("缺少冷耗区间，仅按风量比较","缺少冷耗區間，僅按風量比較","Cooling band unavailable. Ranking by air only"):
-    !g.tight?L("网格内没有方案能守住目标","網格內沒有方案能守住目標","No grid schedule meets the tighter target"):"";
-  host.innerHTML=`<div class="rd-heading"><div><span>${dateTime(r.slots[0].t)} HKT${when} · ${L("只读推演","唯讀推演","Read-only simulation")}</span>
-    <h2>${message(r,item)}</h2></div><span>${L("目标 / 上限","目標 / 上限","Target / limit")}<b>${r.target} / ${r.limit} ppm</b></span></div>
+  const gridNote=!g?(row.climate?.system==="dedicated"?L("切换至混风模式对比方案","切換至混風模式對比方案","Switch to mixed air to compare plans"):""):
+    !g.within?L("暂无符合风量、调速和 CO₂ 上限的方案","暫無符合風量、調速和 CO₂ 上限的方案","No plan meets airflow, ramp and CO₂ limits"):
+    !g.priced?L("冷耗暂缺 · 按风量比较","冷耗暫缺 · 按風量比較","Cooling unavailable · Comparing airflow"):
+    !g.tight?L("暂无达到目标的方案","暫無達到目標的方案","No plan meets the target"):"";
+  host.innerHTML=`<div class="rd-heading"><div><span>${dateTime(r.slots[0].t)} HKT${when} · ${L("新风试算","鮮風試算","Airflow estimate")}</span>
+    <h2>${message(r,item)}</h2></div><span>${L("目标 / 上限","目標 / 上限","Target / limit")}<b>${r.target} / <span class="rd-limit">${r.limit} ppm</span></b></span></div>
     ${stats(r,item)}
     <div class="rd-grid"><div data-rd-chart></div><div>${html}
-    <div class="rd-flow-label">${L("当前所选曲线","目前所選曲線","Selected schedule")} · L/s</div>${schedule(r,item)}</div></div>
+    <div class="rd-flow-label">${L("计划新风量","計劃鮮風量","Planned airflow")} · L/s</div>${schedule(r,item)}</div></div>
     ${reserveLine(r,item)}
     ${gridNote?`<p class="rd-note">${gridNote}</p>`:""}
     <div class="rd-end">${note?`<span>${note}</span>`:""}<details ${previous?"open":""}><summary>${L("计算依据与导出","計算依據與匯出","Method and export")}</summary>${technical(r,item,row)}</details></div>`;

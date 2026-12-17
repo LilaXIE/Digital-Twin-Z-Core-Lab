@@ -1,0 +1,80 @@
+/* These panels move to the bottom on compact screens. Keep the palette local
+   so the BIM markers and the assistant retain their own state colours. */
+#theme-panel, #sensor-sheet, .dg-dialog.tw-diag {
+  --good:var(--reading-teal);
+  --caution:var(--comparison-blue);
+  --poor:var(--limit-pink);
+  --series-1:var(--reading-teal);
+  --series-2:var(--comparison-blue);
+  --reading-ink:color-mix(in srgb,var(--reading-teal) 88%,var(--text));
+  --reference-ink:color-mix(in srgb,var(--comparison-blue) 90%,var(--text));
+}
+:root[data-theme="dark"] :is(#theme-panel,#sensor-sheet,.dg-dialog.tw-diag) {
+  --reading-teal:#65cecb;
+  --comparison-blue:#95b3ff;
+}
+#theme-panel :is(.tw-big strong,.tw-env-side strong,.tw-dist-row .tw-num,.dg-value) {
+  font-variant-numeric:tabular-nums;
+  font-weight:420;
+  line-height:1.16;
+  letter-spacing:-.02em;
+}
+#theme-panel .tw-big strong,
+#theme-panel .tw-env-side:not(.is-stale) strong .tw-num,
+#theme-panel .dg-value,
+#sensor-sheet .tw-metric:not(.is-stale) strong .tw-num {
+  color:var(--reading-ink);
+}
+#theme-panel .tw-env-side.is-outdoor strong .tw-num,
+#theme-panel .tw-env-side:has([data-level="caution"]) strong .tw-num,
+#theme-panel .dg-reading[data-level="caution"] .dg-value {
+  color:var(--reference-ink);
+}
+#theme-panel .tw-env-side:has([data-level="poor"]) strong .tw-num,
+#theme-panel .dg-reading[data-level="poor"] .dg-value {
+  color:var(--limit-pink);
+}
+#theme-panel .dg-reading[data-level="missing"] .dg-value {color:var(--text-3)}
+#theme-panel .tw-env-stat[data-level="good"] .tw-num {color:var(--reading-ink)}
+#theme-panel .tw-env-stat[data-level="caution"] .tw-num {color:var(--reference-ink)}
+#theme-panel .tw-env-stat[data-level="poor"] .tw-num {color:var(--limit-pink)}
+#theme-panel :is(.tw-big,.dg-reading) > span {color:var(--text-2);font-size:.88rem}
+#theme-panel .tw-dist-row > div:first-child {align-items:baseline}
+#theme-panel .tw-dist-row .tw-num {color:var(--reading-ink);font-size:1.42rem}
+#theme-panel .tw-dist-row + .tw-dist-row .tw-num {color:var(--reference-ink)}
+body[data-view="energy"] #theme-panel .tw-big strong,
+body[data-view="energy"] #theme-panel .tw-socket:not(.is-off,.is-stale) .tw-socket-power .tw-num {color:var(--power-ink)}
+body[data-view="energy"] #theme-panel .tw-standby-bar i {background:var(--power)}
+
+/* All scheduled-on windows share the same legend swatch. Preserve airflow
+   intensity, the quieter elapsed portion and the power cut hatching. */
+#theme-panel .tw-sched-bar.is-past:not(.is-cut) {filter:none;opacity:calc(var(--strength,1) * .46)}
+#theme-panel :is(.tw-sched-now,.tw-sched-legend .is-now) {background:var(--comparison-blue)}
+#theme-panel .tw-sched-now b {background:var(--reference-ink)}
+#theme-panel .tw-sched-name > i {background:transparent}
+
+/* Use a blue trace behind pink exceedances and the same tone for the selected
+   value. Keep missing and unrelated data in neutral ink. */
+#theme-panel .diag-plot:has(.diag-ref-label) {--series-1:var(--comparison-blue)}
+#theme-panel .dg-trend:has(.diag-ref-label) .dg-reading:is([data-level="normal"],[data-level="good"]) .dg-value {
+  color:var(--reference-ink);
+}
+#theme-panel .diag-plot .axis .diag-ref-label {
+  fill:color-mix(in srgb,var(--limit-pink) 88%,var(--text));
+}
+:is(#theme-panel,#sensor-sheet) .tw-chart .line:not(.muted) {stroke-width:2.3}
+:is(#theme-panel,#sensor-sheet) .tw-chart .line.muted {stroke:var(--reference-line);stroke-width:1.1}
+:is(#theme-panel,#sensor-sheet) .tw-chart :is(.grid line,.axis-line line,.crosshair,.now) {stroke-width:.85}
+:is(#theme-panel,#sensor-sheet) .tw-chart :is(.crosshair,.now) {stroke:var(--reference-line)}
+#theme-panel:has(.tw-metric-switch [data-metric="co2"][aria-pressed="true"]) [data-part="timeline"] .ref {stroke:var(--limit-pink)}
+#theme-panel:has(.tw-metric-switch [data-metric="co2"][aria-pressed="true"]) [data-part="timeline"] .ref-label {fill:var(--limit-pink)}
+#theme-panel .di-base b {color:var(--reference-ink)}
+#theme-panel .di-base .dg-warn {color:var(--limit-pink)}
+
+
+/* The study legend uses exactly the same scale as the cells. */
+:is(#theme-panel,.dg-dialog) .di-grad {background:linear-gradient(to right,var(--surface-sunken),var(--comparison-blue))}
+:is(#theme-panel,.dg-dialog) .di-cells button:not(.missing) {
+  background:color-mix(in srgb,var(--comparison-blue) var(--amount),var(--surface-sunken));
+}
+:is(#theme-panel,.dg-dialog) .di-cells button.over {box-shadow:inset 0 3px var(--limit-pink),inset 0 4px var(--surface)}

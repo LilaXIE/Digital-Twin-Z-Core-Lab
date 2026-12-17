@@ -49,7 +49,7 @@ function displayValue(now, current) {
   if (settings.role==="energy") {
     const meters=PLUG_IDS.map(id=>({...socketInfo(id), maxAgeMs:silenceLimitMs(deviceById(id))}));
     const load=latestPlugDemand(meters,now).value;
-    return [L("插座功率","插座功率","PLUG LOAD"),live && load!=null?formatNumber(load*1000,0)+" W":empty];
+    return [L("插座功率","插座功率","Plug load"),live && load!=null?formatNumber(load*1000,0)+" W":empty];
   }
   if (settings.role==="operator") {
     const h=healthSummary();
@@ -60,51 +60,45 @@ function displayValue(now, current) {
     return [t("temperature"),live && !temp.stale && temp.value!=null?formatNumber(temp.value,1)+" °C":empty];
   }
   const occ=occupancyInfo();
-  if (!live || !occ) return [L("座位占用","座位佔用","OCCUPIED"),empty];
-  if (occ.measured && occ.totalSeats && occ.seats < occ.totalSeats) return [L("座位信号","座位訊號","COVERAGE"),occ.seats+" / "+occ.totalSeats];
-  return [occ.measured?L("座位占用","座位佔用","OCCUPIED"):t("occupancyEstimated"),
+  if (!live || !occ) return [L("座位占用","座位佔用","Occupied"),empty];
+  if (occ.measured && occ.totalSeats && occ.seats < occ.totalSeats) return [L("座位信号","座位訊號","Coverage"),occ.seats+" / "+occ.totalSeats];
+  return [occ.measured?L("座位占用","座位佔用","Occupied"):t("occupancyEstimated"),
     String(occ.count)+(occ.measured && occ.seats ? " / "+occ.seats : "")];
 }
 
 function paint(ctx, [time, date, label, value, status, current]) {
-  const W=1280, H=720;
-  ctx.clearRect(0,0,W,H);
-  const bg=ctx.createLinearGradient(W,H*.8,W*.28,0);
-  bg.addColorStop(0,"#0c3e43");
-  bg.addColorStop(.82,"#122332");
-  bg.addColorStop(1,"#182a38");
+  const {width:W,height:H}=ctx.canvas;
+  const left=80, right=W-left;
+  const font=getComputedStyle(document.documentElement).getPropertyValue("--font-ui").trim() || "system-ui, sans-serif";
+  const white="#fafafa", secondary="#c7c7c9";
+  const bg=ctx.createLinearGradient(0,0,W*.74,H);
+  bg.addColorStop(0,"#29292b");
+  bg.addColorStop(.58,"#19191b");
+  bg.addColorStop(1,"#141416");
   ctx.fillStyle=bg;
   ctx.fillRect(0,0,W,H);
-  ctx.save();
-  ctx.lineWidth=3;
-  for(let k=0;k<13;k++){
-    ctx.strokeStyle="rgba(130,222,212,"+(.06+.006*k)+")";
-    ctx.beginPath();
-    ctx.moveTo(400+k*24,H+100);
-    ctx.bezierCurveTo(890,600+k*9,757+k*30,90,1390,156+k*14);
-    ctx.stroke();
-  }
-  ctx.restore();
-  function text(str,x,y,size,color,weight=500,width=960,align="left") {
-    ctx.font=weight+" "+size+"px Inter, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif";
+  // Fit the type itself instead of horizontally squeezing longer labels.
+  function text(str,x,y,size,weight,color,width,align="left") {
+    ctx.font=weight+" "+size+"px "+font;
+    const measured=ctx.measureText(str).width;
+    if (measured>width) ctx.font=weight+" "+Math.floor(size*width/measured)+"px "+font;
     ctx.fillStyle=color;
     ctx.textAlign=align;
     ctx.fillText(str,x,y,width);
+    return Math.min(width,ctx.measureText(str).width);
   }
-  text("ZB202",76,114,68,"#ffffff",650);
-  const accent=current?"#82f0d9":"#ccd4e2";
-  text(status,1200,111,50,accent,510,680,"right");
-  ctx.fillStyle=accent;
+  text("ZB202",left,122,64,540,white,340);
+  const statusWidth=text(status,right,119,49,410,current?white:secondary,680,"right");
+  ctx.fillStyle=current?white:"#a6a6aa";
   ctx.beginPath();
-  ctx.arc(1168-Math.min(680,ctx.measureText(status).width),93,12,0,2*Math.PI);
+  ctx.arc(right-statusWidth-30,101,10,0,2*Math.PI);
   ctx.fill();
-  text(time,60,428,272,"#f7fdfc",460,820);
-  text("HKT",910,423,62,"#c5dbdc",450,220);
-  ctx.fillStyle="rgba(213,239,240,.26)";
-  ctx.fillRect(74,500,1120,3);
-  text(date,76,616,56,"#d8e7e9",450,425);
-  text(label,566,617,54,"#c5dbdc",450,332);
-  text(value,1202,619,67,"#ffffff",560,268,"right");
+  text(time,left-12,443,282,340,white,885);
+  text("HKT",right,443,56,400,secondary,175,"right");
+  const dateWidth=text(date,left,621,50,400,secondary,405);
+  const valueWidth=text(value,right,621,62,460,white,345,"right");
+  const labelRight=right-valueWidth-32;
+  text(label,labelRight,621,48,400,secondary,labelRight-left-dateWidth-56,"right");
 }
 
 function initSeats({result, floorY, anchors}) {

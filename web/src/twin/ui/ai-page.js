@@ -7,6 +7,7 @@ import { energyBasis, energyText, statusLine } from "./policy-lab.js";
 // behind the recommendation, the former AI card's control mode and supply-air setpoint, meeting
 // schedule, and the internal shadow-mode section. The card grows into this page (View Transition).
 import { t, pick, getLang, clockTime, dateTime, locale } from "../i18n.js";
+import { bindAnalysisSidebar } from "./analysis-sidebar.js";
 import { ui, settings, setView, on, emit } from "../state.js";
 import { data, provider } from "../data/store.js";
 import { recommendationState } from "../data/derived.js";
@@ -32,7 +33,7 @@ import { updateViewInset } from "./panel.js";
 import { bindMethods, renderMethods, methodsText, methodPicker, selectedScenario } from "./ventilation-methods.js";
 
 const page = () => document.getElementById("ai-page");
-let built = false;
+let builtForLanguage = null;
 let resizeFrame = 0;
 const number = (value, digits = 0) => (Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }) : "");
 const part = (name) => page().querySelector(`[data-part="${name}"]`);
@@ -44,21 +45,25 @@ const measuredLabel = () => data().kind === "demo" ? L("演示读数", "示範�
 let chromeObserver;
 function build() {
   chromeObserver?.disconnect();
+  const expanded = page().classList.contains("is-full");
+  const expandLabel = escapeHtml(t(expanded ? "collapse" : "expand"));
+  const sidebarLabel = L("分析侧栏","分析側欄","Analysis sidebar");
   page().innerHTML = `<div class="tw-ai-inner">
     <header class="tw-ai-top">
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("back"))}">${icon("ph-arrow-left")}</button>
+      <button type="button" class="tw-icon-button" data-action="sidebar" aria-label="${sidebarLabel}" title="${sidebarLabel}" aria-controls="ai-sidebar" aria-expanded="false">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/></svg>
+      </button>
       <div><p data-part="eyebrow"></p><h1 id="ai-page-title"></h1></div>
       <span class="tw-pill tw-ai-connection" data-part="connection"></span>
       <button type="button" class="tw-icon-button" data-action="ask-trial" aria-label="${escapeHtml(t("assistantTitle"))}" title="${escapeHtml(t("assistantTitle"))}">${icon("ph-sparkle")}</button>
-      <button type="button" class="tw-icon-button" data-action="expand" aria-label="${escapeHtml(t("expand"))}" title="${escapeHtml(t("expand"))}">${icon("ph-arrows-out-simple")}</button>
+      <button type="button" class="tw-icon-button" data-action="expand" aria-label="${expandLabel}" title="${expandLabel}">${icon(expanded ? "ph-arrows-in-simple" : "ph-arrows-out-simple")}</button>
       <button type="button" class="tw-icon-button" data-action="close" aria-label="${escapeHtml(t("close"))}">${icon("ph-x")}</button>
     </header>
     <div class="tw-ai-workspace">
-      <aside class="tw-policy-rail">${methodPicker()}
-      <button type="button" class="tw-button tw-button-small" data-action="method-report" aria-controls="tw-method-panel" aria-label="${escapeHtml(methodsText().rationale)}" aria-expanded="false">${icon("ph-book-open")} <span>${escapeHtml(methodsText().rationale)}</span></button>
-      </aside>
-      <div class="tw-analysis-grid">
-    <section class="tw-card rd-panel" data-dispatch>
+    <div class="tw-ai-dismiss" hidden></div>
+    <aside id="ai-sidebar" class="tw-ai-sidebar" aria-label="${sidebarLabel}" hidden>
+      <div class="rd-panel">
       <div class="rd-nav">
         <button type="button" data-rd-expand aria-expanded="true" aria-controls="rd-body">${icon("ph-chart-line")}${L("调度对照","調度對照","Dispatch")}</button>
         <button type="button" data-rd-audit>${icon("ph-wave-sine")}${L("模型评比","模型評比","Models")}</button>
@@ -72,6 +77,15 @@ function build() {
         </div>
         <button type="button" data-case-open hidden></button>
       </div>
+      <div data-rd-status role="status" hidden></div>
+      <p data-rd-empty class="tw-caption" hidden></p>
+      </div>
+      <div class="tw-policy-rail">${methodPicker()}
+        <button type="button" class="tw-button tw-button-small" data-action="method-report" aria-controls="tw-method-panel" aria-label="${escapeHtml(methodsText().rationale)}" aria-expanded="false">${icon("ph-book-open")} <span>${escapeHtml(methodsText().rationale)}</span></button>
+      </div>
+    </aside>
+    <div class="tw-analysis-grid" tabindex="-1">
+    <section class="tw-card rd-panel" data-dispatch>
       <div id="rd-body">
         <div class="rd-case" data-rd-archive hidden>
           <div><b data-rd-notice></b><span data-rd-scope></span></div>
@@ -81,9 +95,7 @@ function build() {
         <div data-activity-records hidden></div>
         <div data-rd-presets class="rd-presets"></div>
         <div data-rd-view></div>
-        <p data-rd-empty class="tw-caption" hidden></p>
       </div>
-      <div data-rd-status role="status" hidden></div>
     </section>
     <section class="tw-card tw-method-panel" id="tw-method-panel" hidden></section>
     <div data-policy-dashboard>
@@ -119,14 +131,14 @@ function build() {
   page().querySelector("[data-rd-investigate]").addEventListener("click",()=>emit("assistant-investigate"));
   page().querySelector("[data-rd-audit]").addEventListener("click",()=>{
     status.dataset.forecast=String(!currentForecast());
-    if (!currentForecast()) return announce(L("尚未收到预测，收到后可以比较模型。","尚未收到預測，收到後可比較模型。","Waiting for the first forecast to compare models."));
+    if (!currentForecast()) return announce(L("等待预测","等待預測","Awaiting forecast"));
     announce("");
     view.proof="replay";
     view.target="co2";
     view.trackLead=60;
     renderForecastCards();
     const host=part("accuracy");
-    (host.querySelector("[data-forecast-league]")||host).scrollIntoView({block:"start"});
+    host.scrollIntoView({block:"start"});
   });
   page().querySelector("[data-rd-mixing]").addEventListener("click",async()=>{
     delete status.dataset.forecast;
@@ -150,18 +162,9 @@ function build() {
     updateViewInset();
   });
   const surface = page();
-  const toolbar = surface.querySelector(".tw-ai-top");
-  const rail = surface.querySelector(".tw-policy-rail");
-  chromeObserver = new ResizeObserver(entries => {
-    for (const entry of entries) {
-      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight;
-      if (height > 0) surface.style.setProperty(entry.target === toolbar ? "--toolbar-height" : "--rail-height", height + "px");
-    }
-  });
-  chromeObserver.observe(toolbar);
-  chromeObserver.observe(rail);
+  chromeObserver = bindAnalysisSidebar(surface, scheduleChartLayout);
   bindMethods(surface, renderAiPage);
-  built = true;
+  builtForLanguage = getLang();
 }
 
 const recText = reasonText;
@@ -190,7 +193,7 @@ function renderControl() {
   // The mode switch can never be used before AHU data and FMO authorisation exist, so customers see
   // a plain statement instead of two disabled buttons; internal mode keeps the full detail.
   const showSwitch = Boolean(demo) || settings.internal;
-  host.innerHTML = `<header><div><h2>${escapeHtml(t("aiControlMode"))}</h2><p>${escapeHtml(t(data().kind === "demo" ? "proofSimulation" : "proofDisclaimer"))}</p></div>
+  host.innerHTML = `<header><div><h2>${escapeHtml(t("aiControlMode"))}</h2>${demo ? `<p>${escapeHtml(t("proofSimulation"))}</p>` : ""}</div>
       ${showSwitch ? `<div class="tw-seg" role="group" aria-label="${escapeHtml(t("aiControlMode"))}">
         <button type="button" ${demo ? "" : "disabled"} aria-pressed="${Boolean(demo?.autoMode)}">${icon("ph-sparkle")} ${escapeHtml(t("aiAutoMode"))}</button>
         <button type="button" ${demo ? "" : "disabled"} aria-pressed="${demo ? !demo.autoMode : true}">${icon("ph-hand")} ${escapeHtml(t("aiManualMode"))}</button>
@@ -198,8 +201,7 @@ function renderControl() {
     <div class="tw-control-rec">
       ${demo ? `<div><span>${escapeHtml(t("aiSupplySetpoint"))}</span>${demo ? `<strong><span class="tw-num">${demo.supplySetpoint.recommended.toFixed(1)}</span><span class="tw-unit">°C</span></strong><span>${escapeHtml(t("aiCurrentSetpoint", { v: `${demo.supplySetpoint.current.toFixed(1)}°C` }))}</span><br><em class="${demo.supplySetpoint.executed ? "" : "is-waiting"}">${escapeHtml(t(demo.supplySetpoint.executed ? "aiExecuted" : "aiAwaiting"))}</em>` : ""}</div>` : ""}
       <div><span>${escapeHtml(name)} · ${s.projected}</span>${row ? `<strong>${number(row.first, 1)} L/s</strong><span>${escapeHtml(s.first)}</span>` : escapeHtml(s.waiting)}</div>
-      <div><span>${L("约束检查","條件檢查","Constraint check")}</span><p>${row ? statusLine(row) : s.waiting}</p>
-      <span>${L("未接入实测风阀反馈，不下发指令。","未接入實測風閥回饋，不發出指令。","Damper feedback unavailable. No commands are sent.")}</span></div>
+      <div><span>${L("约束检查","條件檢查","Constraint check")}</span><p>${row ? statusLine(row) : s.waiting}</p></div>
     </div>`;
   if (demo) host.querySelectorAll(".tw-seg button").forEach((button, index) => button.addEventListener("click", () => { demo.autoMode = index === 0; renderControl(); }));
 }
@@ -238,7 +240,7 @@ function renderCharts() {
   ];
   root.querySelector('[data-part="occ-title"]').textContent = t("occupancyChart");
   root.querySelector('[data-part="occ-sub"]').textContent = planning?
-    L("现场人数估计，不含会议假设。","現場人數估計，不含會議假設。","Site occupancy estimates exclude the meeting scenario."):
+    L("现场人数估计","現場人數估計","Estimated occupancy"):
     name + " · " + s.roomInputs + " · " + description;
   root.querySelector('[data-part="occ-legend"]').innerHTML = legend(occSeries);
   lineChart(root.querySelector('[data-part="occ-chart"]'), { label: t("occupancyChart"), yTitle: t("axisPeople"), series: occSeries, nowT, xMin: nowT - 6 * 3600000, xMax: forecast.length ? forecast.at(-1).t : nowT + 3600000, yMin: 0, yMax: Math.max(4, ...history.map((p) => p.v), ...forecast.map((p) => p.v)), bands: meetingBands(), emptyText: t("noData") });
@@ -249,7 +251,7 @@ function renderCharts() {
   const stepPlan = plan.flatMap((p,i) => i && p.v !== plan[i-1].v ? [{t:p.t-1,v:plan[i-1].v},p] : [p]);
   const airSeries = [
     ...(planning?[]:[{ label:name, points:stepPlan, color:cssVar("--series-1") }]),
-    { label: t("proofHistory"), color: cssVar("--text-3"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%` },
+    { label: t("proofHistory"), muted: true, color: cssVar("--reference-line"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.recommendedLps, damper: e.damperPct })), format: (p) => `${number(p.v)} L/s · ${p.damper}%` },
     { label: t("baselineLps"), color: cssVar("--series-2"), points: entries.map((e) => ({ t: Date.parse(e.t), v: e.baselineLps })), dashed: true, format: (p) => `${number(p.v)} L/s` },
   ];
   root.querySelector('[data-part="air-title"]').textContent = t("airflowChart");
@@ -257,23 +259,23 @@ function renderCharts() {
   const firstT = entries.length ? Date.parse(entries[0].t) : Date.now();
   const airStart = Math.max(Date.now() - 24 * 3600000, firstT);
   root.querySelector('[data-part="air-sub"]').textContent = planning?
-    L("历史推荐风量与基线，未接入实测风量。","歷史建議風量與基線，未接入實測風量。","Past recommendations and baseline. Measured airflows unavailable."):name + " · " + (row ? s.flowPlan + " " + number(row.duration) + " min" : s.waiting);
+    L("历史推荐风量与基准","歷史建議風量與基準","Past recommendations and baseline"):name + " · " + (row ? s.flowPlan + " " + number(row.duration) + " min" : s.waiting);
   root.querySelector('[data-part="air-legend"]').innerHTML = legend(airSeries);
   lineChart(root.querySelector('[data-part="air-chart"]'), { label: t("airflowChart"), unit: "L/s", series: airSeries, xMin: Math.min(airStart, nowT), xMax: Math.max(Date.now(), plan.at(-1)?.t || nowT), yMin: 0, emptyText: t("noData") });
   table(root.querySelector('[data-part="air-table"]'), [t("time"), `${t("recommendedLps")} (L/s)`, "%", `${t("baselineLps")} (L/s)`], [...entries.map((e) => [dateTime(Date.parse(e.t)), e.recommendedLps, e.damperPct, e.baselineLps]), ...plan.map(p => [dateTime(p.t), number(p.v,1), "—", rec.assumptions.existingLps])]);
 }
 
 const trialEnergyBasis = (row) => row?.mixed ? L(
-  "仅估算混风盘管相对定风量的冷却用电变化，正值为增加。假定总送风量与送风状态不变。",
-  "僅估計混風盤管相對定風量的冷卻用電變化，正值為增加。假定總送風量及送風狀態不變。",
-  "Mixed-air coil change vs fixed flow, positive for more electricity. Total supply flow and state held fixed.") : L(
-  "按室外与假设送风的正焓差估算，仅计新风冷却。",
-  "按室外與假設送風的正焓差估算，僅計新風冷卻。",
-  "Only outdoor-air cooling is included, using the positive outdoor-to-supply enthalpy difference.");
+  "混风盘管 · 固定送风状态与总风量",
+  "混風盤管 · 固定送風狀態及總風量",
+  "Mixed-air coil · fixed supply state and flow") : L(
+  "新风冷却 · 室外与假设送风的正焓差",
+  "鮮風冷卻 · 室外與假設送風的正焓差",
+  "Outdoor-air cooling · positive outdoor-to-supply enthalpy difference");
 const historicEnergyBasis = () => L(
-  "历史建议按室外与室内的正焓差回算，不能与送风试算直接比较或相加。",
-  "歷史建議按室外與室內的正焓差回算，不能與送風試算直接比較或相加。",
-  "Historical estimates use the positive outdoor-to-room enthalpy difference. Do not add them to or compare them directly with the supply-air trial.");
+  "历史估算依据室外与室内的正焓差。",
+  "歷史估算依據室外與室內的正焓差。",
+  "Historical basis · positive outdoor-to-room enthalpy difference.");
 
 function energyTotals(dataset) {
   const { rec, valid, stale } = recommendationState();
@@ -316,25 +318,23 @@ export function renderEnergy() {
   const totals = review?.totals;
   const headline = evidence.available ? `
     <div class="tw-proof-head">
-      <div><small>${escapeHtml(t("proofSaved", { d: evidence.days }))}</small><strong><span class="tw-num">${number(totals.savedKwh, 1)}</span><span class="tw-unit">kWh</span></strong></div>
-      <div><small>${escapeHtml(t("proofShare"))}</small><strong><span class="tw-num">${evidence.share ?? "—"}</span>${evidence.share === null ? "" : '<span class="tw-unit">%</span>'}</strong><span>${escapeHtml(t("proofOfBaseline", { v: number(totals.baselineKwh, 1) }))}</span></div>
-      <div><small>${escapeHtml(t("proofCarbon"))}</small><strong><span class="tw-num">${number(totals.savedKwh * SITE.carbonKgPerKwh, 1)}</span><span class="tw-unit">kg CO₂e</span></strong></div>
+      <div><small>${L("节电量","節電量","Electricity saved")}</small><strong><span class="tw-num">${number(totals.savedKwh, 1)}</span><span class="tw-unit">kWh</span></strong></div>
+      <div><small>${L("节电率","節電率","Savings rate")}</small><strong><span class="tw-num">${evidence.share ?? "—"}</span>${evidence.share === null ? "" : '<span class="tw-unit">%</span>'}</strong></div>
+      <div><small>${L("减排量","減排量","Emissions avoided")}</small><strong><span class="tw-num">${number(totals.savedKwh * SITE.carbonKgPerKwh, 1)}</span><span class="tw-unit">kg CO₂e</span></strong></div>
     </div>
-    ${evidence.range ? `<p class="tw-caption">${escapeHtml([evidence.range, evidence.sensitivity].filter(Boolean).join(" · "))}</p>` : ""}
-    <div data-part="proof-legend"></div>
+    <div class="tw-proof-meta"><div data-part="proof-legend"></div><span>${escapeHtml(t("proofOfBaseline", { v: number(totals.baselineKwh, 1) }))}</span></div>
     <div class="tw-chart" style="height:200px" data-part="proof-chart"></div>
     <p class="tw-caption" data-part="proof-note"></p>` : `<p class="tw-caption">${escapeHtml(t(review ? "proofNoHours" : data().kind === "live" && !data().connection.connected ? "disconnected" : "loading"))}</p>`;
   host.innerHTML = `<header><div><h2>${escapeHtml(t("energySaved"))}</h2></div>
       <span class="tw-h3-actions"><button type="button" class="tw-button tw-button-small" data-action="savings-csv">${icon("ph-download-simple")}<span>CSV</span></button><button type="button" class="tw-button tw-button-small" data-action="report">${icon("ph-printer")}<span>${escapeHtml(t("weeklyReport"))}</span></button></span></header>
     ${trial}
     <div data-energy-basis="room">
-    <h3 class="tw-history-heading">${escapeHtml(t("proofRecords"))}${evidence.period ? " · " + escapeHtml(evidence.period) + " HKT" : ""}</h3>
-    <p class="tw-caption">${historicEnergyBasis()}</p>
-    <p class="tw-caption">${escapeHtml([evidence.schedule, evidence.disclaimer].filter(Boolean).join(" · "))}</p>
+    ${evidence.available ? `<div class="tw-proof-meta"><span>${L(`记录 ${evidence.days} 天`,`紀錄 ${evidence.days} 天`,`${evidence.days} days recorded`)}</span>${evidence.period ? `<span>${escapeHtml(evidence.period)} HKT</span>` : ""}</div>` : ""}
     ${headline}
     <details class="tw-table-view" data-key="energy" ${openKeys(host).has("energy") ? "open" : ""}><summary>${s.energyDetails}</summary>
     ${evidence.method ? `<p>${escapeHtml(evidence.method)}</p>` : ""}
-    <p>${escapeHtml(s.simulationOnly)}</p>
+    <p>${historicEnergyBasis()}</p>
+    ${evidence.range ? `<p>${escapeHtml([evidence.range, evidence.sensitivity].filter(Boolean).join(" · "))}</p>` : ""}
     ${energyTotals(dataset)}</details></div>`;
   const csv = host.querySelector('[data-action="savings-csv"]');
   csv.disabled = !evidence.hours.length;
@@ -372,7 +372,7 @@ function renderReview() {
   if (chart) {
     const points = review.points.map((p) => ({ t: Date.parse(p.t), actual: p.actual, predicted: p.predicted }));
     const series = [
-      { label: measuredLabel(), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 25 * 60000 },
+      { label: measuredLabel(), muted: true, color: cssVar("--reference-line"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs: 25 * 60000 },
       { label: t("reviewPredicted"), color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs: 25 * 60000 },
     ];
     host.querySelector('[data-part="review-legend"]').innerHTML = legend(series);
@@ -493,8 +493,8 @@ function renderForecast() {
   const notice = boundsNotice(view.target, entry, data().kind === "live" && !settings.demo);
   const rangeLabel = h => notice ? L(`近 ${h / 2} 小时`, `近 ${h / 2} 小時`, `Last ${h / 2} h`) : t("fcRange", { h });
   const validity = notice ? L("图中仅显示实测", "圖中僅顯示實測", "Chart shows measurements only") : t("fcQuality", { grade: t(`fcGrade_${quality.grade}`) });
-  const tableTitle = notice ? L("原始预报 · 起点超出模型范围，仅供核查", "原始預報 · 起點超出模型範圍，僅供核查",
-    "Original forecast · input out of range, for audit only") : t("tableView");
+  const tableTitle = notice ? L("原始预报 · 起点超出模型范围", "原始預報 · 起點超出模型範圍",
+    "Original forecast · input out of range") : t("tableView");
   const facts = quality.grade === "none" ? "" : t("fcQualityFacts", { age: quality.ageMinutes, w: windowHours, pct: Math.round((quality.completeness ?? 0) * 100), n: quality.sensors ?? 1, total: quality.sensorsTotal ?? 1 });
   const generated = t("fcGenerated", { time: clockTime(state.generatedAt), date: dayDate(Date.parse(forecast.model?.trainedAt)), from: forecast.model?.dataFrom ?? "", to: forecast.model?.dataTo ?? "" });
   const stamp = dateTime(state.generatedAt) + " HKT";
@@ -529,21 +529,21 @@ function renderForecast() {
   const forecastColor = cssVar("--series-1");
   host.querySelector('[data-part="forecast-legend"]').innerHTML = legend([
     ...policyLines,
-    { label: measuredLabel(), color: cssVar("--text-3") },
+    { label: measuredLabel(), muted: true, color: cssVar("--reference-line") },
     ...(notice ? [] : [
       { label: t("fcForecast"), color: forecastColor },
       { label: t("fcBands"), color: forecastColor, area: true },
-      { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true },
+      { label: t("fcTypical"), muted: true, color: cssVar("--reference-line"), dashed: true },
     ]),
   ]);
   fanChart(host.querySelector('[data-part="forecast-chart"]'), {
     label: `${t(view.target)} · ${notice ? validity : t("fcTitle")}`, unit: entry.unit, digits: meta.digits,
     nowT: notice ? undefined : fan.nowT, xMin: fan.xMin, xMax: notice ? fan.nowT : fan.xMax, minSpan: meta.minSpan,
     emptyText: t(`fcGradeNote_${quality.grade}`, { w: windowHours }), nowLabel: state.stale ? L("生成时", "產生時", "Issued") : t("nowLine"),
-    measured: { label: measuredLabel(), color: cssVar("--text-3"), points: fan.measured },
+    measured: { label: measuredLabel(), muted: true, color: cssVar("--reference-line"), points: fan.measured },
     forecast: { label: t("fcForecast"), color: forecastColor, points: notice ? [] : fan.forecast, bandLabels: [95, 80, 50].map((p) => t("fcBand", { p })) },
-    extra: notice ? [] : [...policyLines, { label: t("fcTypical"), color: cssVar("--text-3"), dashed: true, points: fan.typical }],
-    refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: "#e576b4" }] : [],
+    extra: notice ? [] : [...policyLines, { label: t("fcTypical"), muted: true, color: cssVar("--reference-line"), dashed: true, points: fan.typical }],
+    refs: view.target === "co2" ? [{ v: 800, label: t("limitLine", { v: 800 }), color: cssVar("--limit-pink") }] : [],
   });
   const caption = document.createElement("p");
   caption.className = "tw-caption";
@@ -555,9 +555,9 @@ function renderForecast() {
     const note = document.createElement("p");
     note.className = "tw-caption";
     note.textContent = L(
-      "预报对应 10 分钟汇总值，试算列为该时刻的模拟浓度。两列之差不能作为预测误差。",
-      "預報對應 10 分鐘匯總值，試算欄為該時刻的模擬濃度。兩欄之差不能作為預測誤差。",
-      "Forecasts represent 10-minute aggregates. The trial column shows instantaneous simulated concentrations. Use measurements to evaluate forecast error.");
+      "预报为 10 分钟汇总，试算为时点值。",
+      "預報為 10 分鐘匯總，試算為時點值。",
+      "10-minute forecasts · instantaneous trial values");
     host.querySelector('[data-key="points"]').append(note);
   }
   const unitSuffix = entry.unit ? ` (${entry.unit})` : "";
@@ -597,11 +597,7 @@ function renderAccuracy() {
   const source = !scores ? t("reviewEmpty") : row.live ? replayLabel :
     L("7 天评分不可用", "7 天評分不可用", "7-day score unavailable") + " · " + backtestLabel;
   const pairs = n => Number.isFinite(n) ? " · " + number(n) + L(" 对样本", " 對樣本", n === 1 ? " pair" : " pairs") : "";
-  const note = demo ? L("以下采用演示数据。", "以下採用示範數據。", "The scores use demo data.") : L(
-    "每隔 30 分钟取一组历史输入，用当前模型重算预测，再与对应时刻的实测值配对。图中仅显示最后 3 天的配对样本。",
-    "每隔 30 分鐘取一組歷史輸入，用目前模型重算預測，再與對應時刻的實測值配對。圖中僅顯示最後 3 天的配對樣本。",
-    "The current model replays historical inputs at 30-minute intervals and compares each estimate with the corresponding reading. The chart covers matched pairs in the last 3 days."
-  );
+  const note = demo ? L("演示数据", "示範數據", "Demo") : L("历史配对 · 30 分钟间隔", "歷史配對 · 30 分鐘間隔", "Replay · 30-minute intervals");
   const mae = L("平均绝对误差", "平均絕對誤差", "Mean absolute error");
   const stat = (label, value) => `<div><small>${escapeHtml(label)}</small><strong class="tw-num">${escapeHtml(value || "—")}</strong></div>`;
   const scoreCells = (score) => (score ? [error(score.mae), skillText(score.skill), percent(score.held80)] : ["", "", ""]);
@@ -671,7 +667,7 @@ function renderAccuracy() {
   const predicted = demo ? t("accTrackPredicted", { lead }) :
     L(`提前 ${lead}重算`, `提前 ${lead}重算`, `${lead} ahead · replay`);
   const series = [
-    { label: L("近 3 天", "近 3 天", "3 days") + " · " + measuredLabel(), color: cssVar("--text-3"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs, digits: meta.digits },
+    { label: L("近 3 天", "近 3 天", "3 days") + " · " + measuredLabel(), muted: true, color: cssVar("--reference-line"), points: points.map((p) => ({ t: p.t, v: p.actual })), gapMs, digits: meta.digits },
     { label: predicted, color: cssVar("--series-1"), points: points.map((p) => ({ t: p.t, v: p.predicted })), dashed: true, gapMs, digits: meta.digits },
   ];
   host.querySelector('[data-part="track-legend"]').innerHTML = legend(series);
@@ -742,7 +738,7 @@ function renderInternal() {
 }
 
 function refreshCases(){
-  if(!built||page().hidden)return;
+  if(!builtForLanguage||page().hidden)return;
   const button=page().querySelector("[data-case-open]");
   button.hidden=data().kind!=="live"||!!ui.replay;
   if(button.hidden)return;
@@ -752,7 +748,9 @@ function refreshCases(){
 
 export function renderAiPage() {
   if (page().hidden) return;
-  if (!built) build();
+  // A language change can happen while the drawer is closed. Its toolbar
+  // and dispatch buttons are created by build(), not by the live data render.
+  if (builtForLanguage !== getLang()) build();
   if(pendingActivity){
     const intent=pendingActivity;
     pendingActivity=null;
@@ -760,7 +758,7 @@ export function renderAiPage() {
     dispatch.activityIntent=intent;
     dispatch.dataset.view="plan";
     dispatch.querySelector("#rd-body").hidden=false;
-    dispatch.querySelector("[data-rd-expand]").setAttribute("aria-expanded","true");
+    page().querySelector("[data-rd-expand]").setAttribute("aria-expanded","true");
     page().querySelector(".tw-analysis-grid").scrollTop=0;
   }
   refreshCases();
@@ -841,6 +839,9 @@ function focusSection() {
   const selector=part==="trial"?(page().classList.contains("is-meeting")?"[data-dispatch]":"[data-policy-dashboard]"):'[data-part="'+part+'"]';
   const el=page().querySelector(selector);
   if(!el||el.hidden)return;
+  if(el.matches("[data-dispatch]") && el.querySelector("#rd-body").hidden) {
+    page().querySelector("[data-rd-expand]").click();
+  }
   el.scrollIntoView({block:"start",behavior:"instant"});
 }
 export function openAnalysisDetail({kind,metric,lead,proof}) {
@@ -856,6 +857,7 @@ export function openAnalysisDetail({kind,metric,lead,proof}) {
 
 export function openAiPage() {
   const card = document.getElementById("ai-card");
+  const fromKeyboard = document.activeElement?.matches("button:focus-visible, a:focus-visible");
   const show = () => {
     card.style.viewTransitionName = "none";
     page().hidden = false;
@@ -864,7 +866,7 @@ export function openAiPage() {
     renderAiPage();
     updateViewInset();
     focusSection();
-    page().querySelector('[data-action="close"]')?.focus({ preventScroll: true });
+    if (fromKeyboard) page().querySelector('[data-action="close"]')?.focus({ preventScroll: true });
   };
   if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(show).ready.catch(() => {}); // a quick second tap skips the transition
   else show();
@@ -883,11 +885,22 @@ export function closeAiPage() {
   else hide();
 }
 
+function scheduleChartLayout() {
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(() => {
+    if (page().hidden) return;
+    renderMethods(page());
+    renderCharts();
+    renderForecastCards();
+    renderEnergy();
+    renderReview();
+  });
+}
 let liveFrame;
 export function initAiPage() {
   on("assistant-cases-changed",refreshCases);
   on("forecast-audit", () => {
-    if (!page().hidden && built && view.proof === "issued" && data().kind === "live") renderAccuracy();
+    if (!page().hidden && builtForLanguage && view.proof === "issued" && data().kind === "live") renderAccuracy();
   });
   on("data", (event) => {
     if (page().hidden) return;
@@ -895,7 +908,7 @@ export function initAiPage() {
     if((kind==="telemetry"&&SITE.envSensors.includes(event.deviceId)||kind==="sensor-health"||kind==="calibration")&&page().classList.contains("is-meeting")){
       if(!liveFrame)liveFrame=requestAnimationFrame(()=>{
         liveFrame=0;
-        if(!page().hidden&&built&&page().classList.contains("is-meeting"))renderMethods(page());
+        if(!page().hidden&&builtForLanguage&&page().classList.contains("is-meeting"))renderMethods(page());
       });
       return;
     }
@@ -909,8 +922,8 @@ export function initAiPage() {
   window.setInterval(() => {
     if (!page().hidden && !document.hidden) { refreshHistory(); renderAiPage(); }
   }, 15000);
-  on("settings", () => { if (!page().hidden) { built = false; renderAiPage(); } });
-  window.addEventListener("resize", () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => { if (!page().hidden) { renderMethods(page()); renderCharts(); renderForecastCards(); } }); });
+  on("settings", () => { if (!page().hidden) { builtForLanguage = null; renderAiPage(); } });
+  window.addEventListener("resize", scheduleChartLayout);
 }
 
 export { ui };

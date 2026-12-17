@@ -1,6 +1,7 @@
 // ZB202 digital twin: start-up and wiring.
+import "./ui/choice.js";
 import { t, pick, setLang, getLang, htmlLang, formatNumber } from "./i18n.js";
-import { settings, ui, on, emit, setView, select, readHash, resolvedTheme, updateSetting, coarsePointer, queryParams } from "./state.js";
+import { settings, ui, on, emit, setView, select, readHash, resolvedTheme, updateSetting, coarsePointer, reducedMotion, queryParams } from "./state.js";
 import { registerProviders, setDemo, data, provider } from "./data/store.js";
 import { connect, bridgeApi } from "./data/bridge.js";
 import { demoFactory, activeDemo, previewTime } from "./data/demo.js";
@@ -11,6 +12,7 @@ import { stopReplay, clearReplayCache } from "./data/replay.js";
 import { initScene, runIntro, sceneState, flyToView, offPreset, themeLayers, warmFragments } from "./scene/index.js";
 import { getControls, requestRender, prepareRenderer } from "./scene/viewer.js";
 import { applyDaylight } from "./scene/daylight.js";
+import { currentBackdrop } from "./scene/sky.js";
 import { updateMarker, updateSeat, flashMarker, revealMarkers, setDisplayMode, refreshOcclusion } from "./scene/markers.js";
 import { initHomeDock, renderHomeDock } from "./ui/home-dock.js";
 import { captureSnapshot } from "./scene/snapshot.js";
@@ -25,6 +27,7 @@ import { initAlarms } from "./ui/alarms.js";
 import { initSettings } from "./ui/settings.js";
 import { initKiosk } from "./ui/kiosk.js";
 import { initReplayBar } from "./ui/replay-bar.js";
+import { bindButtonTravel } from "./ui/button-travel.js";
 import { initPointer } from "./ui/pointer.js";
 import { initGlossary } from "./ui/glossary.js";
 import { initInternal } from "./ui/internal.js";
@@ -59,7 +62,7 @@ let lastTheme = null;
 function applyTheme(immediate = false) {
   const theme = resolvedTheme();
   root.dataset.theme = theme;
-  if (sceneState.ready) updateDaylight({ immediate, duration: lastTheme && lastTheme !== theme ? 1200 : 2000 });
+  updateDaylight({ immediate, duration: lastTheme && lastTheme !== theme ? 1200 : 2000 });
   lastTheme = theme;
 }
 
@@ -74,13 +77,13 @@ function applyTier() {
 // ---- Daylight: real time, replayed time, or the demo time preview ----
 let lastShadowAt = 0;
 function updateDaylight({ immediate = false, duration = 2000 } = {}) {
-  if (!sceneState.ready) return;
   const dataset = data();
   let timeMs = Date.now();
-  let radiation = dataset.radiation && Date.now() - Date.parse(dataset.radiation.receivedAt) <= SITE.solarStaleAfterMs ? dataset.radiation.value : null;
+  const age = timeMs - Date.parse(dataset.radiation?.receivedAt);
+  let radiation = age >= 0 && age <= SITE.solarStaleAfterMs ? dataset.radiation.value : null;
   if (ui.replay) { timeMs = ui.replay.t; radiation = ui.replay.solar; }
   else if (activeDemo()?.preview.timeOfDay != null) { timeMs = previewTime(activeDemo().preview.timeOfDay); radiation = activeDemo().preview.solar; }
-  applyDaylight({ timeMs, radiation, dark: resolvedTheme() === "dark", immediate, duration });
+  applyDaylight({ timeMs, radiation, dark: resolvedTheme() === "dark", immediate, duration, backdropOnly: !sceneState.ready });
 }
 
 // ---- Scene bindings: markers, halos, seats, flows follow data, theme and replay ----
@@ -225,7 +228,7 @@ async function snapshot() {
     room: "ZB202", subtitle: t("appTitle"), theme: t({ home: "tabHome", environment: "tabEnvironment", energy: "tabEnergy", devices: "tabDevices", diagnostics: "tabDiagnostics", ai: "tabAi" }[ui.view]),
     values, demo: settings.demo ? t("badgeDemo") : null, replayLabel: ui.replay ? t("badgeReplay", { time: new Date(ui.replay.t).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short", timeZone: "Asia/Hong_Kong" }) }) : null,
     illustration: document.body.hasAttribute("data-seating") ? pick({zh:"座椅为示意", "zh-Hant":"座椅為示意", en:"Illustrative chairs"}) : null,
-    footer: t("snapshotFooter"), timeMs: ui.replay ? ui.replay.t : Date.now(), skyTop: css.getPropertyValue("--sky-top").trim() || "#b9d4f2", skyBottom: css.getPropertyValue("--sky-bottom").trim() || "#eef3f8",
+    footer: t("snapshotFooter"), timeMs: ui.replay ? ui.replay.t : Date.now(), sky: currentBackdrop(),
     dark: resolvedTheme() === "dark", font: css.getPropertyValue("--font-ui").trim() || "sans-serif",
   });
   // The thumbnail flies into the camera button.
@@ -257,6 +260,7 @@ async function boot() {
 
   initGlossary();
   initShell();
+  bindButtonTravel(document, window, reducedMotion);
   initPanel();
   initSensorSheet();
   initAiCard();
@@ -327,7 +331,13 @@ async function boot() {
   if (settings.demo) requestHistory(true);
   else { connect(); window.setTimeout(() => requestHistory(), 1500); }
   window.setInterval(() => requestHistory(true), 10 * 60000);
-  window.setInterval(() => updateDaylight(), 10 * 60000);
+  // A minute of solar movement only needs one 3D frame. CSS eases the sky
+  // independently. Replay and fixed demo times already have their own clock.
+  const tickSun = () => {
+    if (!document.hidden && !ui.replay && activeDemo()?.preview.timeOfDay == null) updateDaylight({ duration: 0 });
+  };
+  window.setInterval(tickSun, 60000);
+  document.addEventListener("visibilitychange", tickSun);
 
   const initial = readHash();
   if (!presentation) {

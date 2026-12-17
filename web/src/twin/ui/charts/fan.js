@@ -83,8 +83,8 @@ export function fanChart(container, spec) {
     parts.push(`<line class="now" x1="${x(spec.nowT)}" x2="${x(spec.nowT)}" y1="${margin.top}" y2="${margin.top + plotH}"></line><text class="band-label" x="${x(spec.nowT) + 3}" y="${margin.top + 10}">${escapeHtml(spec.nowLabel || "")}</text>`);
   }
   const path = (points) => points.map((p, index) => `${index ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
-  for (const series of extra) if (series.points.length > 1) parts.push(`<path class="line faint${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${path(series.points)}"${series.dashed ? "" : ' pathLength="1"'}></path>`);
-  if (measured.length) parts.push(`<path class="line" stroke="${spec.measured.color}" d="${path(measured)}" pathLength="1"></path>`);
+  for (const series of extra) if (series.points.length > 1) parts.push(`<path class="line faint${series.muted ? " muted" : ""}${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${path(series.points)}"${series.dashed ? "" : ' pathLength="1"'}></path>`);
+  if (measured.length) parts.push(`<path class="line muted" stroke="${spec.measured.color}" d="${path(measured)}" pathLength="1"></path>`);
   if (forecast.length) parts.push(`<path class="line" stroke="${spec.forecast.color}" d="${path(anchor ? [anchor, ...forecast] : forecast)}" pathLength="1"></path>`);
   if (anchor) parts.push(`<circle cx="${x(anchor.t)}" cy="${y(anchor.v)}" r="3.5" fill="${spec.measured.color}" stroke="var(--surface-raised)" stroke-width="2"></circle>`);
   parts.push(`<line class="crosshair" x1="0" x2="0" y1="${margin.top}" y2="${margin.top + plotH}" visibility="hidden"></line><g class="dots"></g>`);

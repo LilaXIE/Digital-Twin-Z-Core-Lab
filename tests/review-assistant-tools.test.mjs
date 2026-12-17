@@ -94,7 +94,7 @@ test("particle analysis uses time-matched pairs only. The handover never certifi
   assert.equal(a.cards[0].value,1);
   assert.equal(a.cards[0].unit,"/ 2");
   assert.equal(a.cards[1].value,1);
-  assert.match(a.text,/同值不能证明故障/);
+  assert.match(a.text,/同一台 AM308-01.*独立仪器同步复测/);
   assert.equal(a.actions[0].kind,"sensor");
   const b=evidenceAnswer({mode:"brief"},context);
   assert.match(b.text,/509 ppm/);
@@ -130,7 +130,7 @@ test("the assistant separates delivered outcomes from replay, pending rows and u
   const answer=evidenceAnswer({mode:"accuracy",metric:"co2",lead:60},{...context,history});
   assert.match(answer.text,/本浏览器实发 · n = 1 · MAE 22.00 ppm/);
   assert.match(answer.text,/沿用现值 2.00/);
-  assert.match(answer.text,/没有胜过/);
+  assert.doesNotMatch(answer.text,/没有胜过|这批实发|样本还不足/);
   assert.ok(answer.actions.some(a=>a.proof==="issued"&&a.lead===60));
   assert.doesNotMatch(evidenceAnswer({mode:"accuracy",metric:"temperature",lead:60},{...context,history}).text,/本浏览器实发/);
 });

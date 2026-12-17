@@ -66,7 +66,7 @@ export function plugBreakdown(ctx,L,anchors){
       <span class="di-track"><i style="width:${Math.min(100,(item.share||0)*100).toFixed(2)}%"></i></span>
       <span>${fmt(item.kWh!=null?item.offKWh:null,3)} kWh</span>
       <b>${fmt(item.share*100,1)}%</b></button>`).join("")}
-    <small>${L("点击查看排程外峰值。只比较相同设备均有读数的窗口。","點擊查看排程外峰值。只比較相同設備均有讀數的窗口。","Select a plug for its after-hours peak. Only complete groups are compared.")}</small></div>`;
+    <small>${L("同组设备 · 完整窗口","同組設備 · 完整時窗","Same devices · Complete intervals")}</small></div>`;
 }
 
 export function openStudy(mode,{ctx,key,L,show,jump,membership}){
@@ -77,7 +77,7 @@ export function openStudy(mode,{ctx,key,L,show,jump,membership}){
   d.classList.add("di-dialog");
   const box=$(".di-study",d);
   const selector=()=>`<div class="dg-tabs" style="--cols:${keys.length}">${keys.map(k=>`<button type="button" data-key="${k}" aria-label="${nameFor(k,L)}" aria-pressed="${k===focus}">${shortName(k,L)}</button>`).join("")}</div>`;
-  const sampleNote=L("每个窗口取各设备末次读数。时间按香港本地窗口起点标注。","每個窗口取各設備末次讀數。時間按香港本地窗口起點標註。","Last reading per device in each window. Labels are window starts in Hong Kong time.");
+  const sampleNote=L("窗口末次读数 · 起始时间 HKT","時窗末次讀數 · 起始時間 HKT","Last readings · Interval start in HKT");
   function mapHtml(){
     const profile=period.profiles[focus], stat=a.stats[focus];
     const step=a.stepMinutes*60000;
@@ -122,21 +122,21 @@ export function openStudy(mode,{ctx,key,L,show,jump,membership}){
         <div><span>${L("指标","指標","Metric")}</span><span>${L("前期","前期","Before")}</span><span>${L("后期","後期","After")}</span><span>${L("配对差","配對差","Paired Δ")}</span><span>${L("配对率","配對率","Pairs")}</span></div>
         ${all.map(r=>`<button type="button" data-key="${r.key}" aria-pressed="${r.key===focus}"><span>${nameFor(r.key,L)} <small>${units(r.key)}</small></span><span>${fmt(r.before,2)}</span><span>${fmt(r.now,2)}</span><b>${signed(r.delta)}${r.key==="rh"?" pp":""}</b><span>${pct(r.count/r.total)}</span></button>`).join("")}
       </div>
-      <p>${L("只匹配相隔 7 天、同一时段且参与测点完全相同的样本。前后两列分别为中位数，配对差为逐对计算后取中位数。","只匹配相隔 7 天、同一時段且參與測點完全相同的樣本。前後兩欄分別為中位數，配對差為逐對計算後取中位數。","Only readings seven days apart with identical contributing devices are paired. Columns are separate medians. Paired Δ is the median of the differences.")}</p>
+      <p>${L("同组测点、同一时刻，间隔 7 天。配对差取逐对差值的中位数。","同組測點、同一時刻，間隔 7 天。配對差取逐對差值的中位數。","Same sensors and time, 7 days apart. Paired change is the median of the differences.")}</p>
       <div class="di-callout"><b>${nameFor(focus,L)} · ${current.count}/${current.total} ${L("有效配对","有效配對","matched pairs")}</b>
         ${biggest?`<p>${L("最大单次变化","最大單次變化","Largest paired change")} · ${signed(biggest.diff)} ${deltaUnits(focus,L)}</p>
         <div class="dg-line"><button class="dg-link" data-t="${biggest.prev}">${glyph("crosshair")}${stamp(biggest.prev)} · ${fmt(biggest.before,2)}</button>
         ${glyph("arrow-right")}<button class="dg-link" data-t="${biggest.t}">${glyph("crosshair")}${stamp(biggest.t)} · ${fmt(biggest.now,2)}</button></div>`:
         `<p>${L("配对率不足","配對率不足","Coverage below")} ${pct(MIN_PAIRS)} · ${L("暂不比较","暫不比較","comparison withheld")}</p>`}</div>
-      <p>${sampleNote} ${L("未控制人数、天气与业务变化，不能用于证明节能或因果。","未控制人數、天氣與業務變化，不能用於證明節能或因果。","Occupancy, weather and workload are uncontrolled. Changes do not establish savings or causality.")}</p>`;
+      <p>${sampleNote}</p>`;
   }
   function shiftsHtml(){
     const prof=period.profiles[focus];
     return `${selector()}
       <div class="dg-line"><h3>${L("相似时段偏离","相似時段偏離","Departures from recent patterns")}</h3><span>${prof.runs.length} ${L("组","組","runs")}</span></div>
-      <p>${L("每次只用当时之前的数据，按相同设备、同一时刻、工作日或周末分组。至少 4 个可比样本才计算基线。","每次只用當時之前的資料，按相同設備、同一時刻、工作日或週末分組。至少 4 個可比樣本才計算基線。","Only prior samples from the same sensors, clock slot and weekday/weekend group are used. At least 4 observations are required.")}</p>
+      <p>${L("基线取同组设备、同一时刻的历史读数。工作日与周末分开，各需至少 4 个样本。","基線取同組設備、同一時刻的歷史讀數。工作日與週末分開，各需至少 4 個樣本。","Baseline uses ≥4 earlier readings from the same sensors and time, grouped by weekday or weekend.")}</p>
       <div class="di-callout"><b>${L("有基线的样本","有基線的樣本","Samples with a reference")}　${prof.ref.size}/${a.stats[focus].count}</b>
-      <p>${L("连续 3 个或以上同方向偏离，且每次与此前中位数的差值均大于以下两者中较大的一个。","連續 3 個或以上同方向偏離，且每次與此前中位數的差值均大於以下兩者中較大的一個。","At least 3 consecutive deviations in the same direction from the prior median, each exceeding the greater of both thresholds.")}</p>
+      <p>${L("连续 3 个样本同向偏离中位数，幅度均超过","連續 3 個樣本同向偏離中位數，幅度均超過","Three consecutive deviations in the same direction, each exceeding")}</p>
       <b>max(3 × MAD, ${prof.floor} ${deltaUnits(focus,L)})</b><small> · MAD = ${L("绝对偏差中位数","絕對偏差中位數","median absolute deviation")}</small></div>
       ${prof.runs.length?prof.runs.map(r=>{
         const point=prof.ref.get(r.peak);
@@ -144,7 +144,7 @@ export function openStudy(mode,{ctx,key,L,show,jump,membership}){
           <small>${r.count} ${L("个样本","個樣本","samples")} · ${L("最大偏离时基线","最大偏離時基線","Baseline at peak")} ${fmt(point.center,2)} · n=${point.n}</small></span>
           <span>${signed(r.delta)} ${deltaUnits(focus,L)} ${glyph("crosshair")}</span></button>`;
       }).join(""):`<p>${prof.ref.size ? L("有基线的窗口未出现连续偏离。","有基線的窗口未出現連續偏離。","No sustained deviations among eligible windows.") : L("可比历史不足，暂不判断。","可比歷史不足，暫不判斷。","Insufficient comparable history.")}</p>`}
-      <p>${L("探索性筛查。读数长期偏高时，基线也可能偏高，请同时查看固定筛查线。","探索性篩查。讀數長期偏高時，基線也可能偏高，請同時查看固定篩查線。","Exploratory screening. A persistently elevated signal can also raise its reference. Check absolute thresholds too.")}</p>`;
+      <p>${L("读数持续偏高时，对照固定筛查线。","讀數持續偏高時，對照固定篩查線。","For persistently high readings, check the fixed threshold.")}</p>`;
   }
   function render(){
     const sections=[["map",L("逐日分布","逐日分佈","Daily pattern")],["shifts",L("偏离筛查","偏離篩查","Shifts")]];

@@ -1,6 +1,7 @@
 // Snapshot export (section 13.10): the current view at 2× resolution plus a clean information
 // strip drawn with Canvas 2D (html2canvas cannot reproduce backdrop-filter, so it is not used).
 import { getRenderer, getCanvas, renderNow, resize } from "./viewer.js";
+import { paintBackdrop } from "./sky.js";
 
 function hongKongStamp(timeMs) {
   const local = new Date(timeMs + 8 * 3600000);
@@ -154,11 +155,7 @@ export async function captureSnapshot(info) {
   out.height = height * 2;
   const ctx = out.getContext("2d");
   if (!ctx) throw new Error("Snapshot canvas unavailable");
-  const sky = ctx.createLinearGradient(0, 0, 0, out.height);
-  sky.addColorStop(0, info.skyTop);
-  sky.addColorStop(1, info.skyBottom);
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, out.width, out.height);
+  paintBackdrop(ctx, out.width, out.height, info.sky);
 
   const previousRatio = renderer.getPixelRatio();
   const previousTarget = renderer.getRenderTarget();

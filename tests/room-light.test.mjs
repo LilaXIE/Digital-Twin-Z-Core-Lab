@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { unpackBim } from "../web/src/twin/scene/model-binary.js";
 import { decodeRoom, roomMeshes, roomSignature, roomProbe } from "../web/src/twin/scene/room-atlas.js";
 import { addEdgeProfile, field } from "../web/src/twin/scene/room-light.js";
-import { MATERIALS, materialFor, refineVinyl } from "../web/src/twin/scene/materials.js";
+import { MATERIALS, materialFor, refineVinyl, setSurfaceShadows } from "../web/src/twin/scene/materials.js";
 import { initNight, setLampsOn } from "../web/src/twin/scene/night.js";
 import { trackShadowCasters } from "../web/src/twin/scene/lighting.js";
 
@@ -113,6 +113,61 @@ test("the actual floor receives table and cabinet shadows, independent of the ca
   const table = sample(0.7, -2.68), aisle = sample(-1.2, -2.68), cabinet = sample(3.4, -2.68);
   assert.ok(aisle.fixtures > 120 && table.fixtures < 50 && cabinet.fixtures < 12);
   assert.ok(aisle.ambient > table.ambient && table.ambient > cabinet.ambient);
+});
+
+test("real wall and column meshes skip both sun paths and bevels without disabling furniture contact", () => {
+  const counts = { wall: 0, post: 0, slab: 0, furniture: 0 };
+  for (const { category, meshes } of models.archi) for (const source of meshes) {
+    const { key } = source.userData;
+    const mesh = new THREE.Mesh(source.geometry.clone(), materialFor(key));
+    mesh.userData = { key, category };
+    setSurfaceShadows(mesh);
+    addEdgeProfile(mesh);
+    if (/WALL/.test(category) || category === "IFCCOLUMN") {
+      counts[category === "IFCCOLUMN" ? "post" : "wall"]++;
+      assert.equal(mesh.castShadow, false);
+      assert.equal(mesh.receiveShadow, false);
+      assert.equal(mesh.material.userData.tw.uFinish.value, 1);
+      assert.equal(mesh.geometry.hasAttribute("twMargins"), false);
+    } else if (category === "IFCSLAB") {
+      counts.slab++;
+      assert.equal(mesh.castShadow, false);
+      assert.equal(mesh.receiveShadow, true);
+      assert.equal(mesh.material.userData.tw.uFinish.value, 2);
+      assert.equal(mesh.geometry.hasAttribute("twMargins"), false);
+    } else if (["lacquer", "hplWhite"].includes(key)) {
+      counts.furniture++;
+      assert.equal(mesh.castShadow, true);
+      assert.equal(mesh.receiveShadow, true);
+    }
+    mesh.geometry.dispose();
+  }
+  assert.ok(Object.values(counts).every(n => n > 0));
+});
+
+test("matte shell and slab cuts bypass the baked field, keeping the upward vinyl face in it", () => {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+  const shader = { vertexShader, fragmentShader, uniforms: {} };
+  materialFor("floor").onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /twSlabCut = uFinish == 2\.0 && twWorldNormal\.y < 0\.5/);
+  assert.match(shader.fragmentShader, /if \(uFinish == 1\.0 \|\| twSlabCut\) \{[\s\S]*?\} else \{[^{}]+texture2D\(twAtlas/);
+  assert.doesNotMatch(shader.fragmentShader, /vTwWorld\.y - uFloorLevel\);\s*diffuseColor\.rgb/);
+});
+
+test("the cut slab uses the local concrete swatch and stable grain, with a neutral lift only on vinyl", () => {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+  const shader = { vertexShader, fragmentShader, uniforms: {} };
+  const floor = materialFor("floor");
+  floor.onBeforeCompile(shader);
+  const cut = shader.fragmentShader.split("if (twSlabCut) {")[1].split("vec3 twWash")[0];
+  const swatch = cut.match(/twBase = vec3\(([^)]+)\) \* twGrain/)[1].split(",").map(Number);
+  assert.ok(swatch.every((v,i) => Math.abs(v - MATERIALS.concrete().color.toArray()[i]) < 0.001));
+  assert.match(cut, /texture2D\(roughnessMap, vRoughnessMapUv/);
+  assert.doesNotMatch(cut, /gl_FragCoord|twAtlas|shadowMap/);
+  assert.ok(floor.roughnessMap.generateMipmaps);
+  const grain = floor.roughnessMap.image.data.filter((_, i) => i % 4 === 1);
+  assert.ok(Math.abs(grain.reduce((sum,v) => sum + v, 0) / grain.length - 169) < 1);
+  assert.match(shader.fragmentShader, /if \(uFinish == 2\.0\) \{[^{}]*indirectDiffuse \*= (1\.\d+);\s*reflectedLight\.directDiffuse \*= \1;/);
 });
 
 test("the exposed wall/slab junction has no dark band on either face", () => {

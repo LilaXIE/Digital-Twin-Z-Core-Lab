@@ -1,0 +1,150 @@
+/* Room panels use the same flat faces and press travel as the analysis view.
+   Scope them to the panel, including the bottom sheet on narrow displays. */
+body.tw {
+  --panel-action:#159b95;
+  --panel-time:#507fe6;
+}
+:root[data-theme=dark] body.tw {
+  --panel-action:#6edbd0;
+  --panel-time:#98baff;
+}
+:root[data-theme] body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,.dg-dialog.glass-thick,#dock-right .tw-card) {
+  border:0;
+  box-shadow:none;
+}
+/* The active control provides the inset. There is no second grey track or
+   badge behind the text. Keep actual tracks, heatmaps and data marks intact. */
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,.dg-dialog) :is(
+  .tw-seg,.tw-particle-pair,.tw-env-delta,.tw-evidence,.dg-tabs,.dg-event,
+  .dg-event-types,.dg-source-info,.dg-stats,.dg-preview,.dg-workflow button b,
+  .di-tabs,.di-callout,.dc-state,.dc-proof,.dc-late,.dg-issue > i:first-child
+) {
+  background:transparent;
+  box-shadow:none;
+}
+body.tw #theme-panel .dg-event {padding-inline:0}
+body.tw #theme-panel .dg-workflow button b {padding-inline:.1rem}
+body.tw :is(#theme-panel,#sensor-sheet,.dg-dialog) :is(.tw-search input,textarea,:is(.dc-form,.dg-form) input:not([type=checkbox])) {
+  background:var(--control-face);
+  border:0;
+  box-shadow:none;
+}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog,.dg-badge) :is(
+  button:not(.di-cells button),.dg-tabs label,summary,tr[data-device]
+) {
+  color:var(--action-ink,var(--panel-action));
+  background:transparent;
+  box-shadow:none;
+  transform:none;
+  filter:none;
+  font-weight:400;
+  transition:box-shadow .23s ease-out,background-color .21s ease-out,
+             translate .25s cubic-bezier(.2,.75,.27,1.32),scale .25s cubic-bezier(.2,.75,.27,1.32);
+}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog,.dg-badge) :is(
+  summary,.tw-close,[aria-haspopup=menu],button:has(.ph-caret-down,.ph-caret-up)
+) {--action-ink:var(--text-2)}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog) :is(
+  .dg-range,.dg-tabs [data-period],[data-range],.tw-seg[data-part=mode],.dg-time,.tw-event-row
+) {--action-ink:var(--panel-time)}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog) :is(
+  .dg-warn,.tw-alarm-row.is-critical .tw-alarm-open,.dg-issue[data-tone=coral],.tw-alarm-item.is-critical .tw-alarm-open
+) {--action-ink:var(--limit-pink)}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog) :is(
+  .dc-late,.dg-workflow button b.is-late
+) {color:var(--limit-pink)}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog,.dg-badge) :is(
+  button > i.ph,.tw-seg button span,.dg-stats button i,.dg-link span,.tw-feedback-buttons button span,
+  .dc-row b,.dg-issue b,.dg-weeks .dg-line b,.tw-alarm-open strong,.tw-device > span > strong,
+  .tw-row.is-chartable > span:first-child,.tw-env-spot-id
+) {color:inherit}
+
+/* Only the main actions stand proud. Filters and small actions are ink on glass. */
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog) :is(
+  .dg-workflow button,.tw-button:not(.tw-button-small),.tw-bulk button,.dg-actions .tw-button
+) {
+  --action-ink:var(--text);
+  background:var(--ai-key);
+  box-shadow:var(--ai-rise);
+  border:0;
+  border-radius:2rem;
+  min-width:0;
+  white-space:normal;
+  line-height:1.35;
+  text-wrap:balance;
+}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,.dg-dialog) :is(
+  .tw-seg,.dg-tabs,.dg-event-types
+) {gap:.28rem}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,.dg-dialog) :is(
+  .dg-tabs button,.dg-tabs label,.dg-event-types button,.tw-seg button,.tw-tag
+) {
+  border-radius:2rem;
+  min-width:0;
+  line-height:1.34;
+  white-space:normal;
+  text-wrap:balance;
+}
+body.tw #theme-panel .tw-metric-switch {
+  grid-auto-columns:minmax(max-content,1fr);
+  gap:.18rem;
+}
+body.tw #theme-panel .tw-metric-switch button {padding-inline:.15rem}
+body.tw #theme-panel .tw-diag .dg-data select {padding:.4rem .8rem;width:9.25rem}
+body.tw #theme-panel .dg-data select option {white-space:nowrap;overflow-wrap:normal}
+body.tw #theme-panel tr[data-device] td:not(:first-child) {color:var(--text-2);font-variant-numeric:tabular-nums}
+body.tw :is(#theme-panel,#sensor-sheet) .tw-collapse summary {padding-inline-end:.65rem}
+body.tw #theme-panel .tw-custom-hours input {background:var(--ai-key);box-shadow:none;border:0}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog) :is(
+  summary,.dg-link,.dg-time,.tw-link,.tw-alarm-open,.dc-row,.dg-issue,.di-plugs button
+) {border-radius:.85rem}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog,.dg-badge) button:disabled {
+  color:var(--text-3);
+  background:transparent;
+  box-shadow:none;
+}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog,.dg-badge) :is(
+  button:enabled:not(.di-cells button),.dg-tabs label,summary,tr[data-device]
+):is([aria-pressed=true],[aria-current]:not([aria-current=false]),.is-selected,.is-active,.is-pressed,
+     [data-depressed],:active,.dg-tabs label:has(input:checked)) {
+  background:var(--ai-down);
+  box-shadow:var(--ai-dent);
+  translate:0 .8px;
+  transition-duration:.155s;
+  transition-timing-function:cubic-bezier(.32,.05,.23,1);
+}
+body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog,.dg-badge) :is(
+  button,summary,select,tr[data-device]
+):focus-visible,body.tw .dg-tabs label:has(input:focus-visible) {
+  outline:2px solid var(--panel-time);
+  outline-offset:1px;
+}
+body.tw .dg-tabs label:focus-within:not(:has(input:focus-visible)) {outline:none}
+/* Metric changes can replace an entire strip before pointerup. Give the
+   focused replacement the same entry motion without replaying every update. */
+@starting-style {
+  body.tw :is(#theme-panel,#sensor-sheet,.dg-dialog) button[aria-pressed=true]:enabled:focus:not(.di-cells button) {
+    background:transparent;
+    box-shadow:none;
+    translate:0 0;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog,.dg-badge) :is(button,summary,.dg-tabs label,tr[data-device]) {
+    transition:none!important;
+    translate:none!important;
+  }
+}
+@media (forced-colors:active) {
+  body.tw :is(#theme-panel,#sensor-sheet,#alarm-popover,#dock-right,.dg-dialog) :is([aria-pressed=true],.is-selected,.dg-tabs label:has(input:checked)) {
+    outline:2px solid Highlight;
+  }
+}
+
+/* Summary controls and notifications stay monochrome above the KPIs. */
+body.tw #dock-right #alarm-card :is(.tw-card-head,[data-part=alarms]) button {
+  --action-ink:var(--text);
+  color:var(--text);
+}
+body.tw #dock-right #alarm-card [data-part=alarms] :is(.tw-summary-mark,i,small,.tw-ack) {color:var(--text-2)}
+body.tw #dock-right #alarm-card [data-part=alarms] .tw-alarm-row {background:transparent}

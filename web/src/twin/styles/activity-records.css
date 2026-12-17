@@ -1,6 +1,5 @@
 /* Same control surfaces and typography as the adjacent meeting planner. */
-.ar-log {
-  border-top:1px solid var(--line);margin-top:1rem;padding-top:1rem;
+.ar-log {margin-top:1rem;padding-top:1rem;
   font-size:.86rem;line-height:1.5;color:var(--text-2);font-variant-numeric:tabular-nums;
   overflow-wrap:anywhere;container:activity-review / inline-size;
 }
@@ -11,12 +10,12 @@
 .ar-log p[role="status"]:empty {display:none}
 .ar-log p[role="status"] {margin-top:.65rem}
 .ar-log .ar-detail {
-  margin-top:.52rem;border-radius:1.1rem;background:var(--control-well);
-  padding:1rem;display:grid;gap:.35rem;
+  margin-top:.52rem;
+  padding:.5rem 0;display:grid;gap:.35rem;
 }
 .ar-log button[data-ar],body.tw #ai-page .ar-log select {
   font:inherit;font-size:.85rem;color:var(--text);line-height:1.4;white-space:normal;
-  min-height:2.5rem;background-color:var(--control-face);border-radius:2rem;
+  min-height:2.5rem;background:var(--control-face);border-radius:2rem;
   border:none;box-shadow:var(--control-rim);padding:.5rem .96rem;cursor:pointer;font-weight:540;
 }
 .ar-log button[data-ar="save"] {background:var(--control-selected);box-shadow:var(--control-rim),var(--control-shadow)}
@@ -31,7 +30,7 @@ body.tw #ai-page .ar-log>select {margin-top:.75rem}
 .ar-log .ar-detail>.ar-actions {margin-top:.45rem}
 .ar-log button[data-ar="fetch"] {justify-self:start}
 .ar-log table {width:100%;font-size:.82rem;border-collapse:collapse;table-layout:fixed}
-.ar-log :is(th,td) {font:inherit;padding:.35rem .25rem;text-align:right;border-bottom:1px solid var(--line)}
+.ar-log :is(th,td) {font:inherit;padding:.35rem .25rem;text-align:right}
 .ar-log :is(th,td):first-child {text-align:left}
 .ar-log td:last-child {color:var(--text);font-weight:555}
 @container activity-review (max-width:32rem) {

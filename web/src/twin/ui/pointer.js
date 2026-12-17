@@ -135,10 +135,6 @@ export function initPointer() {
     });
   }, { passive: true });
   document.addEventListener("pointerdown", (event) => {
-    const button = event.target.closest?.(".tw-button, .tw-icon-button, .tw-capsule, .tw-alarm-capsule, .tw-ai-card, .tw-device, .tw-tab, .tw-stat, .tw-tag, .tw-seg button, .tw-segmented button, .tw-feedback-buttons button, .tw-details-toggle, .tw-reset-view");
-    button?.classList.add("is-pressed");
-    // Pressing a tab or a language option lifts the selection lens out of its bar.
-    event.target.closest?.(".tw-tabbar, .tw-segmented")?.classList.add("is-pressing");
     if (coarsePointer()) {
       // Touch: a one-off soft highlight where the finger lands.
       const glass = event.target.closest?.(".glass-thin, .glass-thick");
@@ -151,9 +147,6 @@ export function initPointer() {
       }
     }
   });
-  const unpress = () => document.querySelectorAll(".is-pressed, .is-pressing").forEach((element) => element.classList.remove("is-pressed", "is-pressing"));
-  document.addEventListener("pointerup", unpress);
-  document.addEventListener("pointercancel", unpress);
 }
 
 function handleClick(clientX, clientY, rect, pointerType) {

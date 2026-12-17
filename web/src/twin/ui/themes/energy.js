@@ -9,7 +9,7 @@ import { deviceById } from "../../data/devices.js";
 import { loadRange } from "../../data/diagnostic-history.js";
 import { PLUG_IDS, latestPlugDemand, sampledPlugPower, todayPlugEnergy } from "../../data/plug-energy.js";
 import { socketDevices, socketInfo, totalPowerKw, silenceLimitMs } from "../../data/derived.js";
-import { lineChart, cssVar } from "../charts/timeline.js";
+import { lineChart } from "../charts/timeline.js";
 import { escapeHtml, icon, term, rollNumber, closePopover } from "../dom.js";
 import { scheduleHtml } from "../energy-schedule.js";
 import { controlStatus, confirmSwitch as confirmSockets, confirmOpen, pendingSocketIds, renderBulkButtons, socketStateHtml, switchesInteractive } from "../sockets.js";
@@ -297,7 +297,7 @@ function renderLiveDemand(container, refresh) {
     label, unit: "kW", xMin: profile.start, xMax: profile.stop, rightMargin: 10,
     yMin: Math.max(0, Math.min(...values) - .003), yMax: Math.max(...values) + .003,
     tickFormat: v => formatNumber(v, 3),
-    series: [{ label: t("totalPower"), color: cssVar("--series-1"), points: profile.points,
+    series: [{ label: t("totalPower"), color: "var(--power)", points: profile.points,
       gapMs: profile.stepMinutes * 60000, area: true, digits: 4 }],
   });
 }
@@ -315,7 +315,7 @@ function renderDemand() {
   body.querySelector('[data-part="demand-note"]').textContent = t("demandUnit");
   renderDemoKwh();
   lineChart(container, { label: t("demandChart"), unit: "kW", emptyText: t("noPowerHistory"), yMin: 0, rightMargin: 10,
-    series: [{ label: t("totalPower"), color: cssVar("--series-1"), points: samples.map((s) => ({ t: s.time, v: s.value })), area: true, digits: 2 }] });
+    series: [{ label: t("totalPower"), color: "var(--power)", points: samples.map((s) => ({ t: s.time, v: s.value })), area: true, digits: 2 }] });
 }
 
 export function update() {

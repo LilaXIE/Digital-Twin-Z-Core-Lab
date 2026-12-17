@@ -80,7 +80,6 @@ body[data-view="diagnostics"][data-sheet] :is(#theme-panel,.dg-badge) {visibilit
   border:0; padding:.7rem 0; width:100%; color:inherit; text-align:left; font:inherit;
   background:transparent; --tone:var(--accent); --tint:var(--accent-soft);
 }
-.dg-issue + .dg-issue { border-top:1px solid var(--line); }
 .dg-issue > i:first-child {color:var(--text);background:var(--control-well);font-size:1.15rem;width:2.25rem;height:2.25rem;border-radius:50%;display:grid;place-items:center}
 .dg-issue[data-tone="coral"] {--tone:var(--poor); --tint:var(--poor-soft)}
 .dg-issue[data-tone="amber"] {--tone:var(--caution); --tint:var(--caution-soft)}
@@ -109,7 +108,7 @@ body[data-view="diagnostics"][data-sheet] :is(#theme-panel,.dg-badge) {visibilit
 .dg-modal details {margin:.75rem 0; color:var(--text-2)}
 .dg-modal summary {color:var(--accent-strong); margin-bottom:.4rem;}
 .dg-note-text {white-space:pre-wrap; margin:.6rem 0; overflow-wrap:anywhere}
-.dg-q {border-bottom:1px solid var(--line); padding:.65rem 0;}
+.dg-q { padding:.65rem 0;}
 .dg-actions {justify-content:flex-end; flex-wrap:wrap; margin-top:.55rem}
 .dg-wide .dg-actions {margin:.25rem 0 .8rem}
 .dg-wide .dg-report-scope { margin:.18rem 0 .35rem; }
@@ -235,7 +234,7 @@ body[data-view="diagnostics"][data-sheet] :is(#theme-panel,.dg-badge) {visibilit
 .dg-stats button:hover { background:var(--tile); }
 .dg-stats button i,.dg-stats button:hover b { color:var(--accent-strong); }
 .dg-stats button i { vertical-align:-.09rem; }
-.dg-brief,.dg-energy { border-top:1px solid var(--line); padding-top:.59rem; margin:.7rem 0; }
+.dg-brief,.dg-energy { padding-top:.59rem; margin:.7rem 0; }
 .dg-summary > .dg-brief:first-child { margin-top:.45rem; border-top:0; padding-top:0; }
 .dg-brief .dg-line { flex-wrap:wrap; gap:.15rem .4rem; }
 .dg-brief h3,.tw-diag [data-sensors] h3 { display:flex; align-items:center; gap:.4rem; font-size:.93rem; }
@@ -258,7 +257,7 @@ body[data-view="diagnostics"][data-sheet] :is(#theme-panel,.dg-badge) {visibilit
 .dg-review .dg-line { margin-top:.15rem; }
 .dg-review .dg-line > b { color:var(--accent-strong); font-size:.8rem; }
 .dg-issue > span { min-width:0; }
-.tw-diag [data-sensors] { margin-top:.8rem; border-top:1px solid var(--line); padding-top:.55rem; }
+.tw-diag [data-sensors] { margin-top:.8rem; padding-top:.55rem; }
 .tw-diag [data-sensors] .dg-line { flex-wrap:wrap; }
 .dg-pin-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12.8em),1fr)); gap:.36rem; margin:.34rem 0; }
 .tw-diag .dg-pin-grid button { padding:.5rem .62rem; display:flex; align-items:center; justify-content:flex-start; gap:.32rem; flex-wrap:wrap; border-radius:.72rem; min-width:0; }

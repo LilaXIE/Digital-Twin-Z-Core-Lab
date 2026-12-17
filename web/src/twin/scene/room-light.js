@@ -37,7 +37,7 @@ export function initRoomLight(result) {
 // Store distances to the four face margins, leaving every original position
 // and triangle intact. Ignore pipes, curved fittings and non-planar faces.
 export function addEdgeProfile({ geometry, userData: { key } }) {
-  if (!["floor", "wallPaint", "columnPaint", "hplWhite", "ahu", "powderWhite", "duct", "tvBlack"].includes(key)) return;
+  if (!["hplWhite", "ahu", "powderWhite", "duct", "tvBlack"].includes(key)) return;
   const { position: p, normal: n } = geometry.attributes;
   if (key === "duct" && p.count > 24) return;
   const min = geometry.boundingBox.min.toArray(), max = geometry.boundingBox.max.toArray();
@@ -122,6 +122,38 @@ vec3 twLocalRay(vec3 ray) {
 }
 `;
 
+// Keep joins free of occlusion stripes. Separate the section by normal so
+// even the top millimetres of the cut face stay concrete, never vinyl.
+const shellLight = /* glsl */`
+  bool twSlabCut = uFinish == 2.0 && twWorldNormal.y < 0.5;
+  if (uFinish == 1.0 || twSlabCut) {
+    vec3 twBase = material.diffuseColor;
+    float twPlane = 0.85 + 0.12 * abs(twWorldNormal.z) + 0.09 * twWorldNormal.y;
+    if (twSlabCut) {
+      // Light concrete swatch (#c4c4c2, in linear RGB). Reuse the existing
+      // mip-filtered roughness texture at aggregate and cement-cloud scales.
+      float twGrain = 1.0;
+      #ifdef USE_ROUGHNESSMAP
+        float aggregate = texelRoughness.g - 169.0 / 255.0;
+        float cement = texture2D(roughnessMap, vRoughnessMapUv * 0.107 + vec2(0.31, 0.53)).g - 169.0 / 255.0;
+        twGrain += 0.86 * aggregate + 0.42 * cement;
+        twGrain -= 0.09 * (1.0 - smoothstep(-0.088, -0.054, aggregate));
+      #endif
+      twBase = vec3(0.552, 0.552, 0.539) * twGrain;
+      twPlane -= 0.085 * smoothstep(0.0, 0.52, uFloorLevel - vTwWorld.y);
+      #if NUM_DIR_LIGHTS > 0
+        // Broad sun-facing light only. Never sample a shadow map on the cut.
+        vec3 sun = directionalLights[0].color;
+        twBase *= 1.0 + 0.115 * max(0.0, dot(normal, directionalLights[0].direction)) * sun;
+      #endif
+    }
+    vec3 twWash = mix(vec3(1.0), vec3(0.61, 0.58, 0.54), twLampPower);
+    reflectedLight.indirectDiffuse = twBase * twPlane * twWash;
+    reflectedLight.directDiffuse *= twSlabCut ? 0.0 : 0.12;
+    reflectedLight.directSpecular = vec3(0.0);
+    reflectedLight.indirectSpecular = vec3(0.0);
+  }`;
+
 const applyField = /* glsl */`
   // A positive X indexes a chart. Curved fittings have interpolated vertex
   // light (negative X). Missing attributes default to zero for open or moving layers.
@@ -136,6 +168,11 @@ const applyField = /* glsl */`
   reflectedLight.directSpecular *= 0.72 + 0.28 * twVisibility;
   vec3 twLightColor = mix(vec3(0.16, 0.16, 0.15), vec3(0.95, 0.72, 0.48), twLampPower);
   reflectedLight.indirectDiffuse += material.diffuseColor * twIrradiance * twLightColor;
+  if (uFinish == 2.0) {
+    // A modest, neutral lift in linear light on the vinyl face alone.
+    reflectedLight.indirectDiffuse *= 1.17;
+    reflectedLight.directDiffuse *= 1.17;
+  }
 `;
 
 export function addRoomField(shader) {
@@ -148,14 +185,14 @@ export function addRoomField(shader) {
       vec4 twWidth = min(vec4(0.010), 0.003 + 0.42 * fwidth(vTwMargins));
       vec4 twBevel = 1.0 - smoothstep(vec4(0.0), twWidth, vTwMargins);
       vec2 twTilt = twBevel.yw - twBevel.xz;
-      vec3 twAxis = abs(transformNormalByInverseViewMatrix(normal, viewMatrix));
+      vec3 twWorldNormal = transformNormalByInverseViewMatrix(normal, viewMatrix);
+      vec3 twAxis = abs(twWorldNormal);
       vec3 twLip = twTilt.x * twAxis.zxy + twTilt.y * twAxis.yzx;
-      // A flush slab/wall junction has no rounded groove. Keep the
-      // bevel elsewhere (objects, door reveals, top of the cutaway).
-      float twEdge = uFinish == 2.0 ? 0.0 : uFinish == 1.0 ?
-        smoothstep(0.014, 0.05, abs(vTwWorld.y-uFloorLevel)) : 1.0;
-      normal = normalize(normal + (0.8 * twEdge) * mat3(viewMatrix) * twLip);`)
+      normal = normalize(normal + 0.8 * mat3(viewMatrix) * twLip);`)
     .replace("#include <envmap_physical_pars_fragment>", fieldPars + envmapPhysical.replace(
       "envMapRotation * reflectVec", "envMapRotation * twLocalRay(reflectVec)"))
-    .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + applyField);
+    .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+      ${shellLight} else {
+        ${applyField}
+      }`);
 }

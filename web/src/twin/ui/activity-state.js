@@ -63,10 +63,10 @@ export function payload(state){
 export function status(item){
   if(!item.rampMet)return L("风量变化过快","風量變化過快","Ramp exceeded");
   if(!item.floorMet)return L("低于最低新风","低於最低鮮風","Below minimum air");
-  if(item.status==="over")return L("有情景超过上限","有情境超過上限","Limit exceeded");
-  if(item.status==="limit")return L("有情景高于目标","有情境高於目標","Target exceeded");
+  if(item.status==="over")return L("部分情景超限","部分情境超限","Limit exceeded");
+  if(item.status==="limit")return L("部分情景高于目标","部分情境高於目標","Above target");
   if(!item.budgetMet)return L("超过原新风总量","超過原鮮風總量","Over air budget");
-  return L("通过 CO₂ 与风量检查","通過 CO₂ 與風量檢查","CO₂ and flow checks pass");
+  return L("CO₂ 和风量达标","CO₂ 和風量達標","CO₂ and airflow on target");
 }
 export function axisName(key){
   return key==="arrival"?L("入场浓度","入場濃度","Arrival CO₂"):
@@ -78,15 +78,15 @@ export const splitText=item=>item.asyncMinutes?
 export const askMinutes=s=>!s.locked&&!s.activity.item.method&&!s.activity.x.best&&s.flex<Math.min(30,s.plan.duration-30)?s.flex+15:0;
 export function nextStep(s){
   const {item,climate}=s.activity;
-  if(askMinutes(s)===30)return L("仍未守住目标，预读上限可以放宽到 30 分钟吗？","仍未守住目標，預讀上限可以放寬到 30 分鐘嗎？","Could you allow up to 30 minutes of pre-reading?");
+  if(askMinutes(s)===30)return L("可提前预读 30 分钟吗？","可提前預讀 30 分鐘嗎？","Allow 30 minutes of pre-reading?");
   if(askMinutes(s)===15)
-    return L("在原新风总量内，仍有情景未达目标。能否提前预读 15 分钟？","在原鮮風總量內，仍有情境未達目標。能否提前預讀 15 分鐘？","No robust match within budget. Could 15 minutes move to pre-reading?");
+    return L("可提前预读 15 分钟吗？","可提前預讀 15 分鐘嗎？","Allow 15 minutes of pre-reading?");
   if(!item.rampMet||!item.budgetMet||!item.floorMet||item.status!=="target")
-    return L("请调整时段或查看其他控制方案。","請調整時段或查看其他控制方案。","Check other times or controls.");
-  if(climate.outside)return L("预计温湿度偏离舒适区，请核实场地条件。","預計溫濕度偏離舒適區，請核實場地條件。","Thermal outlook outside the comfort band. Verify on site.");
-  if(climate.outside===null)return L("缺少全程温湿度预报，需另行核查。","缺少全程溫濕度預報，需另行核查。","Verify comfort separately. Forecast coverage is incomplete.");
-  if(s.pm===null||s.pm>thresholds.pm25.poorAbove)return L("还需复测 PM₂.₅，暂不能确认整体环境适宜。","還需覆測 PM₂.₅，暫不能確認整體環境適宜。","Verify PM₂.₅ before judging overall suitability.");
-  return L("入场前核对实际风量和 CO₂。","入場前核對實際風量和 CO₂。","Check actual airflow and CO₂ before entry.");
+    return L("换时段或试试其他方案。","換時段或試試其他方案。","Try another time or plan.");
+  if(climate.outside)return L("预计温湿度超出舒适范围。","預計溫濕度超出舒適範圍。","Forecast outside the comfort range.");
+  if(climate.outside===null)return L("温湿度预测不完整","溫濕度預測不完整","Thermal forecast incomplete");
+  if(s.pm===null||s.pm>thresholds.pm25.poorAbove)return L("复测 PM₂.₅","覆測 PM₂.₅","Recheck PM₂.₅");
+  return L("入场前核对风量和 CO₂。","入場前核對風量和 CO₂。","Check airflow and CO₂ before entry.");
 }
 
 export function explainActivity(s){
@@ -98,21 +98,20 @@ export function explainActivity(s){
   const list=[
     time+" · "+who+" · "+splitText(item),
     strategy(method,w.a)+" · "+status(item)+" · "+L("目标 / 上限","目標 / 上限","Target / limit")+" "+x.target+" / "+x.limit+" ppm.",
-    L("风量扰动","風量擾動","Air variation")+" ±"+x.spread+"% · "+item.passes+"/"+item.total+" "+
+    L("风量偏差","風量偏差","Airflow variation")+" ±"+x.spread+"% · "+item.passes+"/"+item.total+" "+
       L("组满足目标与最低风量。","組滿足目標與最低風量。","tests meet target and minimum air."),
     item.ceiling!==null?L("入场 CO₂ 复核线","入場 CO₂ 覆核線","Arrival CO₂ check")+" ≤ "+item.ceiling+" ppm.":"",
-    item.margin>=0&&item.margin<5?L("目标余量很小，仅 ","目標餘量很小，僅 ","Small margin of ")+fmt(item.margin)+" ppm.":"",
+    item.margin>=0&&item.margin<5?L("目标余量 ","目標餘量 ","Margin ")+fmt(item.margin)+" ppm.":"",
     point?L("单独改变","單獨改變","Varying ")+axisName(point.key)+L("会改变目标判定。","會改變目標判定。"," can change the verdict.")+` ${fmt(point.low)}–${fmt(point.high)} ppm.`:"",
     step.includes("PM₂.₅")?"":step,
-    s.overlap?L("已有预约，请核对总人数。","已有預約，請核對總人數。","Check total attendance against bookings."):"",
-    pm===null||pm>thresholds.pm25.poorAbove?"PM₂.₅ "+fmt(pm)+" µg/m³ · "+L("需独立复核，请勿据此减少通风。","需獨立覆核，請勿據此減少通風。","Verify independently before considering any reduction in ventilation."):"",
+    s.overlap?L("预约重叠，核对总人数。","預約重疊，核對總人數。","Booking overlap · Check attendance."):"",
+    pm===null?L("PM₂.₅ 暂缺","PM₂.₅ 暫缺","PM₂.₅ unavailable"):pm>thresholds.pm25.poorAbove?"PM₂.₅ "+fmt(pm)+" µg/m³ · "+L("单点偏高，现场复测","單點偏高，現場覆測","High at one sensor · Recheck on site"):"",
     climate.temp?L("现场温湿度预报","現場溫濕度預報","Site outlook")+" · "+rangeText(climate.temp)+" °C · "+rangeText(climate.rh)+"% RH":
-      (askMinutes(s)?L("温湿度覆盖不完整。","溫濕度覆蓋不完整。","Thermal coverage incomplete."):""),
-    L("仅做预演，未预约、未下发控制或验证节能。","僅作預演，未預約、未下發控制或驗證節能。","Scenario only. No booking, commands or verified savings.")
+      (askMinutes(s)?L("温湿度预测不完整","溫濕度預測不完整","Thermal forecast incomplete"):""),
   ];
   const cards=[
     {title:L("原固定风量","原固定風量","Original fixed"),value:fmt(x.baseline.worst),unit:"ppm",note:p.duration+" min"},
-    {title:L("所选最坏峰值","所選最壞峰值","Worst peak"),value:fmt(item.worst),unit:"ppm",note:item.duration+" min"},
+    {title:L("预估峰值","預估峰值","Estimated peak"),value:fmt(item.worst),unit:"ppm",note:item.duration+" min"},
     {title:L("所选新风量","所選鮮風量","Outdoor air"),value:fmt(item.volume),unit:"m³",note:L("原预算","原預算","Original budget")+" "+fmt(x.budget)+" m³"}
   ];
   const sources=[L("运行计划","運行計劃","Schedule")+" · "+dateTime(w.issue)+" HKT","190 / 235 / 280 m³"];

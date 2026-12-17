@@ -170,7 +170,7 @@ function renderIdentity() {
     live.classList.add("is-delayed");
     label.textContent = t("dataDelayed", { time: clockTime(last) });
   } else {
-    label.textContent = `${t(dataset.kind === "demo" ? "badgeDemo" : "live")} · ${t("updatedAgo", { ago: ago(last) })}`;
+    label.textContent = `${t(dataset.kind === "demo" ? "badgeDemo" : "live")} · ${ago(last)}`;
   }
   live.title = label.textContent;
   if (window.innerWidth<=760 && document.documentElement.hasAttribute("data-bim")) {

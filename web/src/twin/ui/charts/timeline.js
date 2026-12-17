@@ -82,7 +82,7 @@ export function lineChart(container, spec) {
     return;
   }
   // compressGapsMs: stretches of time with no data longer than this (nights, weekends) are cut out;
-  // the remaining blocks sit side by side, separated by a dashed divider and labelled by date.
+  // the remaining blocks sit side by side, labelled by date.
   const blocks = spec.compressGapsMs ? timeBlocks(all, spec.compressGapsMs) : null;
   const xMin = blocks ? blocks[0][0] : spec.xMin ?? Math.min(...all.map((p) => p.t));
   const xMax = blocks ? blocks.at(-1)[1] : spec.xMax ?? Math.max(...all.map((p) => p.t));
@@ -126,14 +126,13 @@ export function lineChart(container, spec) {
   parts.push(`<g class="grid">${ticksY.map((v) => `<line x1="${margin.left}" x2="${margin.left + plotW}" y1="${y(v)}" y2="${y(v)}"></line>`).join("")}</g>`);
   // Axis lines: value axis on the left, time axis along the bottom.
   parts.push(`<g class="axis-line"><line x1="${margin.left}" x2="${margin.left}" y1="${margin.top}" y2="${margin.top + plotH}"></line><line x1="${margin.left}" x2="${margin.left + plotW}" y1="${margin.top + plotH}" y2="${margin.top + plotH}"></line></g>`);
-  // Compressed time: a dashed divider at each boundary and the date under each block (with its first
+  // Compressed time: the date under each block (with its first
   // and last hour when there is room).
   const blockLabels = [];
   if (blocks) {
-    blocks.forEach(([from, to], index) => {
+    blocks.forEach(([from, to]) => {
       const left = x(from);
       const right = x(to);
-      if (index > 0) parts.push(`<line class="divider" x1="${left}" x2="${left}" y1="${margin.top}" y2="${margin.top + plotH}"></line>`);
       blockLabels.push(`<text x="${(left + right) / 2}" y="${height - 5}" text-anchor="middle">${dayLabel(from)}</text>`);
       if (right - left > 120 * k) blockLabels.push(`<text class="minor" x="${left + 3 * k}" y="${height - 5}" text-anchor="start">${clockTime(from)}</text><text class="minor" x="${right - 3 * k}" y="${height - 5}" text-anchor="end">${clockTime(to)}</text>`);
     });
@@ -181,7 +180,7 @@ export function lineChart(container, spec) {
       if (series.area && piece.length > 1) parts.push(`<path class="area" fill="${series.areaFill || series.color}" d="${d}L${x(piece.at(-1).t).toFixed(1)},${margin.top + plotH}L${x(piece[0].t).toFixed(1)},${margin.top + plotH}Z"></path>`);
       // Only solid paths use the unit-length drawing animation. Dashed paths
       // retain physical SVG units so that a 5 4 dash repeats across the line.
-      parts.push(`<path class="line${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${d}"${series.dashed?"":' pathLength="1"'}></path>`);
+      parts.push(`<path class="line${series.muted ? " muted" : ""}${series.dashed ? " dashed" : ""}" stroke="${series.color}" d="${d}"${series.dashed?"":' pathLength="1"'}></path>`);
       if (piece.length === 1) parts.push(`<circle cx="${x(piece[0].t)}" cy="${y(piece[0].v)}" r="2.5" fill="${series.color}"></circle>`);
     }
     const last = pieces.at(-1)?.at(-1);
@@ -258,7 +257,7 @@ export function lineChart(container, spec) {
 }
 
 export function legend(items) {
-  return `<ul class="tw-legend">${items.map((item) => `<li><i class="${item.area ? "area" : item.dashed ? "dashed" : ""}" style="color:${item.color}"></i>${escapeHtml(item.label)}</li>`).join("")}</ul>`;
+  return `<ul class="tw-legend">${items.map((item) => `<li><i class="${item.area ? "area" : item.dashed ? "dashed" : ""}${item.muted ? " muted" : ""}" style="color:${item.color}"></i>${escapeHtml(item.label)}</li>`).join("")}</ul>`;
 }
 
 export const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

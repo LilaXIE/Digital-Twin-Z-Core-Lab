@@ -3,7 +3,6 @@
 import * as THREE from "three";
 import { initRoomLight } from "./room-light.js";
 import { scene, camera, getRenderer, requestRender, onBeforeRender, onAfterRender } from "./viewer.js";
-import { bakeContacts, groundDarkness } from "./contact-shadows.js";
 import { enhance, shared } from "./materials.js";
 import { roomProbe } from "./room-atlas.js";
 import { mark } from "../perf.js";
@@ -37,7 +36,7 @@ export function warmRoomPrograms() {
     mark("shader-warm-queued");
     // Keep the cache entries alive until the real BIM materials hold them.
     const off = onAfterRender(() => {
-      if (!lights.ground) return;
+      if (!lights.sun) return;
       off();
       void done.then(cleanup);
     });
@@ -93,28 +92,21 @@ export function initLighting(box, result, floorY) {
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
 
-  // A matte presentation surface follows the underside of the room.
+  // The slab is the bottom of the cutaway. Leave the space beyond it
+  // transparent rather than adding a second shadow receiver below the BIM.
   const center = box.getCenter(new THREE.Vector3());
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(size.x * 4, size.z * 4), new THREE.ShadowMaterial({ color: 0x1d2633, opacity: 0.22, transparent: true, depthWrite: false }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(center.x, box.min.y - 0.002, center.z);
-  ground.receiveShadow = true;
-  ground.renderOrder = -1;
-  bakeContacts(result, box, floorY, ground);
   const changedCasters = trackShadowCasters(result.groups);
   onBeforeRender(() => {
-    ground.visible = result?.groups.archi.visible !== false && !shared.uIntroActive.value;
     if (changedCasters() && sun.castShadow) getRenderer().shadowMap.needsUpdate = true;
   });
-  scene.add(ground);
 
-  Object.assign(lights, { sun, tint, ground, center, size });
-  setSun({ direction: new THREE.Vector3(-0.4, 0.8, 0.45).normalize(), color: 0xfff3e2, intensity: 2, softness: 0.4, shadowOpacity: 0.22 });
+  Object.assign(lights, { sun, tint, center, size });
+  setSun({ direction: new THREE.Vector3(-0.4, 0.8, 0.45).normalize(), color: 0xfff3e2, intensity: 2, softness: 0.4 });
   return lights;
 }
 
-export function setSun({ direction, color, intensity, softness = 0.4, shadowOpacity = 0.22, castShadow = true, updateShadow = true }) {
-  const { sun, center, size, ground } = lights;
+export function setSun({ direction, color, intensity, softness = 0.4, castShadow = true, updateShadow = true }) {
+  const { sun, center, size } = lights;
   const distance = Math.max(size.x, size.y, size.z) * 1.8;
   sun.position.copy(center).addScaledVector(direction, distance);
   sun.target.position.copy(center);
@@ -124,22 +116,20 @@ export function setSun({ direction, color, intensity, softness = 0.4, shadowOpac
   sun.intensity = 0.77 * intensity;
   sun.castShadow = castShadow && intensity > 0.05;
   sun.shadow.radius = 2.4 + softness * 6.5;
-  ground.material.opacity = shadowOpacity;
   if (updateShadow) getRenderer().shadowMap.needsUpdate = true;
   requestRender();
 }
 
-export function setEnvironment({ intensity, tintSky, tintGround, tintIntensity, exposure, groundDark = 0 }) {
+export function setEnvironment({ intensity, tintSky, tintGround, tintIntensity, exposure }) {
   // An indoor bounce component keeps metal, dark fittings and seats readable
   // through the twilight transition. Keep the actual sun direction unchanged.
   const dusk = 1 - THREE.MathUtils.smoothstep(intensity, 0.2, 0.58);
-  groundDarkness.value = groundDark;
   scene.environmentIntensity = 0.72 * intensity + 0.1 * dusk;
   // Mix the warm ceiling bounce into the existing hemisphere, retaining a cool
   // sky component at night without adding a bank of per-fragment point lights.
   lights.tint.color.set(tintSky).lerp(indoorBounce, 0.28 * dusk);
   lights.tint.groundColor.set(tintGround);
-  lights.tint.intensity = tintIntensity + 0.1;
+  lights.tint.intensity = tintIntensity + 0.14;
   if (exposure !== undefined) getRenderer().toneMappingExposure = exposure;
   requestRender();
 }

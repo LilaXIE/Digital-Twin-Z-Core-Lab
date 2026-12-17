@@ -241,7 +241,7 @@ function renderTimeline() {
     ? (rec.co2.forecastRecommended || []).map((p) => ({ t: Date.parse(p.t), v: p.ppm })) : [];
   const series = [
     { label: t("indoorShort"), color: cssVar("--series-1"), points: history.map((p) => ({ t: p.t, v: p.v })), area: true, gapMs: 25 * 60000, digits: metric.digits },
-    ...(outside?.points.length ? [{ label: outside.baseline ? `${t("outdoorShort")} · ${t("outdoorBaseline")}` : t("outdoorCurve"), color: cssVar("--series-3"), points: outside.points, gapMs: 2.5 * 3600000, digits: metric.digits, directLabel: `${t("outdoorShort")}${outside.baseline ? ` ${Math.round(outside.value)}` : ""}` }] : []),
+    ...(outside?.points.length ? [{ label: outside.baseline ? `${t("outdoorShort")} · ${t("outdoorBaseline")}` : t("outdoorCurve"), muted: true, color: cssVar("--reference-line"), points: outside.points, gapMs: 2.5 * 3600000, digits: metric.digits, directLabel: `${t("outdoorShort")}${outside.baseline ? ` ${Math.round(outside.value)}` : ""}` }] : []),
     ...(forecast.length ? [{ label: t("forecast"), color: cssVar("--series-2"), points: forecast, dashed: true, directLabel: t("forecast"), digits: 0 }] : []),
   ];
   const refs = [];

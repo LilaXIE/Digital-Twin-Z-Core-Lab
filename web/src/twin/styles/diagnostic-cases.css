@@ -24,7 +24,6 @@
   font:inherit;
   text-align:left;
   border:0;
-  border-bottom:1px solid var(--line);
 }
 .dc-row:hover b,.dc-root .dc-flash {color:var(--accent-strong)}
 .dc-row b {font-size:.92rem}
@@ -59,9 +58,9 @@
 .dc-proof summary {margin:0}
 .dc-proof details .dc-copy {margin:.4rem 0}
 .dc-copy {white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
-.dc-history article {border-bottom:1px solid var(--line);padding:.8rem 0}
+.dc-history article {padding:.8rem 0}
 .dc-history article > small {display:block; margin:.32rem 0}
-.dc-log {padding-left:.75rem; border-left:.2rem solid var(--accent-soft); margin-top:.5rem}
+.dc-log {padding-left:.75rem; margin-top:.5rem}
 .dc-form {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin-top:.9rem}
 .dc-form label {color:var(--text-2); display:block; min-width:0}
 .dc-wide {grid-column:1/-1}

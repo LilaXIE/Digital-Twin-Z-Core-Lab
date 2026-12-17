@@ -57,7 +57,7 @@ export function caseDraft(seed,L) {
       base.start=Math.floor(reading.at/minute)*minute+HK;
       base.end=base.start+minute;
       if(key==="pm25")base.sensors=["AM308-01"];
-      description.push(L("单次读数，未确认事件首窗。时段仅标记所在分钟。","單次讀數，未確認事件首窗。時段僅標示所在分鐘。","Single reading. No confirmed event onset. The range labels its clock minute only."));
+      description.push(L("单次读数 · 按分钟记录 · 事件起点未知","單次讀數 · 按分鐘紀錄 · 事件起點未知","Single reading · Minute resolution · No confirmed event onset"));
       if(key!=="pm25")description.push(L("室内汇总读数，未绑定单个测点。","室內彙總讀數，未綁定單一測點。","Room aggregate. No individual sensor binding."));
     }
     description.push(L("调查读数","調查讀數","Investigation reading")+" · "+
@@ -96,12 +96,12 @@ export function handoverText(item,copy,L) {
     (e.owner||L("待分配","待分配","Unassigned"))+" · "+L("复核日期","複核日期","Due")+" "+e.due,
     e.action,e.note,e.observation?proof(e.observation):""].filter(Boolean).join("\n"));
   return [item.scope+" · "+copy.label(item)+" · #"+item.id,
-    L("工单记录仅描述人工处理进度，结单不代表读数恢复。","工單紀錄僅描述人工處理進度，結單不代表讀數回復。","Work status records manual follow-up. Closing an order does not establish recovery."),
+    L("工单进度与读数恢复分开记录。","工單進度與讀數回復分開紀錄。","Work order progress and sensor recovery are tracked separately."),
     proof(initial),...events].join("\n\n");
 }
 
 export function unsavedText(item,change,copy,L) {
-  return [L("未保存的工单草稿。此文件不代表工单已创建或状态已更新。","未儲存的工單草稿。此檔案不代表工單已建立或狀態已更新。","Unsaved draft. No order or status change is confirmed."),
+  return [L("工单草稿 · 未保存","工單草稿 · 未儲存","Unsaved draft"),
     item.scope+" · "+copy.label(item),
     item.base.detail,item.base.source,
     change.status?L("拟定状态","擬定狀態","Proposed status")+" · "+copy.status(change.status):"",

@@ -12,7 +12,7 @@ const entries = [
 ];
 const rings = [
   ["power","橙色外圈 · 插座通电","橙色外圈 · 插座通電","Amber ring · plug switched on"],
-  ["poor","粉色外圈 · 读数越过筛查线","粉色外圈 · 讀數越過篩查線","Pink ring · reading outside limits"],
+  ["poor","蓝色外圈 · 读数超限","藍色外圈 · 讀數超限","Blue ring · reading outside limits"],
   ["history","虚线外圈 · 所选历史窗口","虛線外圈 · 所選歷史視窗","Dashed ring · historical reading"],
 ];
 

@@ -27,7 +27,7 @@ test("first confirmed shift, crossing and recovery link to the same window as th
   assert.equal(answer.actions[0].signal,"change");
   assert.match(answer.text,/12\/12 07:00/);
   assert.match(answer.text,/12\/12 09:20/);
-  assert.match(answer.text,/独立复核/);
+  assert.match(answer.text,/AM308-01.*独立复测/);
   assert.equal(eventAt(t).start,answer.actions[0].at);
   const html=eventPanel(t,L);
   assert.ok(html.includes('data-at="'+(start+23*step)+'"'));

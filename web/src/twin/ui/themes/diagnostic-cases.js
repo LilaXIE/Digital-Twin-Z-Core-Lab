@@ -52,11 +52,11 @@ function labels(L) {
     value: L("请核对两个读数的数值范围，最多保留三位小数。","請核對兩個讀數的數值範圍，最多保留三位小數。","Check both readings and their range. Use at most three decimal places."),
     evidence: L("结单前请记录复测依据或排除原因。", "結單前請記錄複測依據或排除原因。", "Document retest findings or the reason for ruling this out."),
     unbound: L("CSV 无现场绑定，复核结果请手动填写。", "CSV 無現場綁定，複核結果請手動填寫。", "CSV files have no site binding. Record the retest manually."),
-    scope: L("来源不同，不能自动附上复测数据。", "來源不同，不能自動附上複測資料。", "The data source changed. Automatic attachment is unavailable."),
-    overlap: L("需选择上次取证结束以后的独立时段，当前时段不能用于复测。", "需選擇上次取證結束以後的獨立時段，目前時段不能用於複測。", "Use a window after the last observation. Earlier or overlapping windows cannot serve as retests."),
-    method: L("采样或分析条件不同，不能直接复测。", "採樣或分析條件不同，不能直接複測。", "Sampling or screening rules changed. Automatic attachment is unavailable."),
+    scope: L("来源不同，请手动记录复测。","來源不同，請手動記錄複測。","Source changed. Record the retest manually."),
+    overlap: L("请选择上次取证结束后的时段。","請選擇上次取證結束後的時段。","Select a period after the last observation."),
+    method: L("采样或分析条件已变，请手动记录。","採樣或分析條件已變，請手動記錄。","Sampling or screening changed. Record manually."),
     devices: L("测点组合有变化或不完整，请手动记录。", "測點組合有變化或不完整，請手動記錄。", "The sensor set changed or is missing. Record the retest manually."),
-    partial: L("设备存在缺读，无法自动附上同口径复测，请手动记录。", "設備存在缺讀，無法自動附上同口徑複測，請手動記錄。", "Partial sensor coverage. Record a manual retest instead."),
+    partial: L("设备缺测，请手动记录。","設備缺測，請手動記錄。","Missing readings. Record manually."),
     absent: L("暂无可用的同类复测指标，可手动记录。", "暫無可用的同類複測指標，可手動記錄。", "No matching retest metric. You can enter a manual note."),
     bad: L("工单资料缺失或无效，未保存。", "工單資料缺失或無效，未儲存。", "Incomplete or invalid work order. No changes saved."),
   };
@@ -147,8 +147,8 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote, inve
     const rows = tabs.find(([key]) => key === filter)[2];
     root.innerHTML = `
       ${hint ? `<p class="dc-flash" role="status">${glyph("check-circle")} ${esc(hint)}</p>` : ""}
-      ${fromAssistant?`<p role="status">${L("可在工单中记录现场对照。若需附上独立时段的复测，请在运行诊断中选择该时段。","可於工單內記錄現場比對。如需附上獨立時段的複測，請在運行診斷中選擇該時段。","Record a field comparison in the order. To attach a separate retest period, select it in Diagnostics.")}</p>`:
-        !ctx ? `<p role="status">${L("暂未取得本期历史。可查看本机工单，待历史载入后重新打开即可附加复测数据。","暫未取得本期歷史。可查看本機工單，待歷史載入後重新開啟即可附加複測資料。","History unavailable. You can review local orders now. Reopen after history loads to attach retest data.")}</p>` : ""}
+      ${fromAssistant?`<p role="status">${L("在运行诊断中选择复测时段。","在運行診斷中選擇複測時段。","Select the retest period in Diagnostics.")}</p>`:
+        !ctx ? `<p role="status">${L("历史暂缺，载入后重新打开工单即可附加复测。","歷史暫缺，載入後重新開啟工單即可附加複測。","History unavailable. Reopen after loading to attach a retest.")}</p>` : ""}
       <div class="dg-tabs">${tabs.map(([key,name,group]) => `<button type="button" data-filter="${key}" aria-pressed="${key===filter}">${name} · ${group.length}</button>`).join("")}</div>
       ${rows.map((item, i) => {
         const current = latest(item);
@@ -160,9 +160,9 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote, inve
           ${kind==="file"?`<small>${esc(item.scope)}</small>`:""}
         </button>`;
       }).join("") || `<p class="dc-empty">${glyph("clipboard-text")} ${!items.length ?
-        L("打开核查清单中的问题，即可创建第一张跟进工单。", "開啟核查清單中的問題，即可建立第一張跟進工單。", "Select a finding in the checklist to create a work order.") :
+        L("从核查清单创建工单。","從核查清單建立工單。","Create an order from the checklist.") :
         L("此列表暂无工单。", "此清單暫無工單。", "No work orders in this list.")}</p>`}
-      <footer class="dc-space"><small>${L("仅存本浏览器，使用同一浏览器配置的人可见。不会上传或通知任何人。日期按香港时间。", "僅存此瀏覽器，使用同一瀏覽器設定檔的人可見。不會上傳或通知任何人。日期按香港時間。", "Saved only in this browser profile and visible to others using it. No upload or notifications. Dates in Hong Kong time.")}</small>
+      <footer class="dc-space"><small>${L("本机保存 · 共用浏览器者可见 · HKT","本機儲存 · 共用瀏覽器者可見 · HKT","Local to this browser profile · HKT")}</small>
       ${items.length ? `<button type="button" class="tw-button tw-button-small" data-export>${glyph("download-simple")} ${L("全部工单 CSV", "全部工單 CSV", "All orders CSV")}</button>` : ""}</footer>`;
     root.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => {
       filter = b.dataset.filter; list();
@@ -219,14 +219,14 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote, inve
     const fieldUnit=kind==="site"&&["pm25","co2","temp","rh"].includes(item.base.column)?metrics[item.base.column][1]:"";
     const addition=existing&&investigation?.order?.base;
     const extraNote=addition&&addition.detail!==item.base.detail&&addition.recorded>=(item.base.recorded??0)
-      ?L("后续调查快照（未作独立复测）","後續調查快照（未作獨立複測）","Follow-up snapshot, not an independent retest")+" · "+loggedTime(addition.recorded)+" HKT\n"+addition.detail:"";
+      ?L("后续调查快照","後續調查快照","Follow-up snapshot")+" · "+loggedTime(addition.recorded)+" HKT\n"+addition.detail:"";
     const canAppend=extraNote&&!item.events.some(e=>e.note.includes(extraNote));
     root.innerHTML = `
       <div class="dc-space"><button type="button" class="dg-link" data-back>${glyph("caret-left")} ${book}</button>
         <small>${creating ? L("创建工单", "建立工單", "New work order") : "#" + shortId(item)}</small>
       </div>
       <h3>${esc(label(item))}</h3>
-      ${kind==="site"?`<p class="dc-local">${L("仅存本浏览器，共用此浏览器的人可见。不会上传或通知任何人。结单只记录人工处理，读数恢复须另行确认。","僅存此瀏覽器，共用此瀏覽器的人可見。不會上傳或通知任何人。結單只記錄人手處理，讀數回復須另行確認。","Stored in this browser profile and visible to others using it. No upload or notification. Closing an order records manual follow-up only. Confirm sensor recovery separately.")}</p>`:""}
+      ${kind==="site"?`<p class="dc-local">${L("本浏览器保存 · 共用者可见 · 结单后另查读数恢复情况","本瀏覽器儲存 · 共用者可見 · 結單後另查讀數恢復情況","Local to this browser profile · Check sensor recovery separately")}</p>`:""}
       ${kind==="file"?`<small>${esc(item.scope)}</small>`:""}
       ${existing?`<p role="status">${L("已打开对应工单，保留首次取证记录。","已開啟對應工單，保留首次取證記錄。","Existing work order found. Initial evidence retained.")}</p>`:""}
       ${proof(item.base, L("初始证据", "初始證據", "Initial evidence"))}
@@ -255,7 +255,7 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote, inve
           ${review.reason ? `<small>${error(review.reason)}</small>` : `
           <label><input type="checkbox" name="attach"> ${L("附上当前时段的复测指标", "附上目前時段的複測指標", "Attach this window as retest evidence")}</label>
           ${proof(review.observation, L("复测预览","複測預覽","Proposed retest"))}
-          <small>${L("请核对运行条件和覆盖率。复测记录不能证明节能或归因。","請核對運行條件和覆蓋率。複測記錄不能證明節能或歸因。","Check operating conditions and coverage. Retests alone cannot verify savings or causality.")}</small>`}
+          <small>${L("核对运行条件和数据覆盖率。","核對運行條件和資料覆蓋率。","Check operating conditions and coverage.")}</small>`}
         </div>` : ""}
         ${canAppend?`<label class="dc-wide"><input type="checkbox" name="appendCase"> ${L("将此次调查摘要附在进展中，保留初始证据","將這次調查摘要附於進度中，保留初始證據","Attach this snapshot to the update and preserve the original evidence")}</label>`:""}
         ${fieldUnit?`<details class="dc-wide dc-compare">
@@ -272,7 +272,7 @@ export function openCases({ctx, kind, issueKey, show, L, changed, seedNote, inve
           <textarea name="note" rows="3" maxlength="1400" placeholder="${L("记录现场检查、复测时间与结果，或排除原因。","記錄現場檢查、複測時間與結果，或排除原因。","Record the site check, retest time and findings, or reason for ruling this out.")}">${esc(note)}</textarea>
         </label>
         <p class="dc-wide" role="alert" hidden></p>
-        <footer class="dc-wide dc-space"><small>${L("仅保存在本浏览器，不会自动通知负责人。", "只儲存在此瀏覽器，不會自動通知負責人。", "Saved in this browser. No notifications are sent.")}</small>
+        <footer class="dc-wide dc-space"><small>${L("负责人需另行通知。","負責人需另行通知。","Notify the assignee separately.")}</small>
           <div class="dg-actions"><button type="submit" class="tw-button tw-button-small">${glyph(creating?"plus":"check")}
             ${creating ? L("创建工单","建立工單","Create order") : L("保存进展","儲存進度","Save update")}
           </button></div>

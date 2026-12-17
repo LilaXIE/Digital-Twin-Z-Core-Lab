@@ -2,6 +2,7 @@
 import { t, pick, clockTime, formatNumber } from "../i18n.js";
 import { data, provider } from "../data/store.js";
 import { escapeHtml, icon, toast } from "./dom.js";
+import { statusMark } from "./home-marks.js";
 
 // One-tap comfort feedback (section D2). Anyone may vote (the bridge limits how often); the room's
 // readings at that moment are stored with each vote, so complaints can be matched to CO₂ later.
@@ -32,15 +33,28 @@ export function initFeedback() {
   });
 }
 
-// CO₂ monitoring only. A single sensor metric cannot certify a room.
-const IAQ_BADGE = { excellent: ["ph-chart-line", "iaqExcellent"], good: ["ph-info", "iaqGood"], below: ["ph-warning", "iaqBelow"] };
+const IAQ_BADGE = { excellent: "iaqExcellent", good: "iaqGood", below: "iaqBelow" };
+
+function todayMetric(label, value, tone, description) {
+  return `<div title="${escapeHtml(description)}"><small>${escapeHtml(t(label))}</small>
+    <strong class="tw-num" data-tone="${tone}">${escapeHtml(value)}</strong></div>`;
+}
 
 export function todayHtml(summary, { mobile = false } = {}) {
   if (!summary) return `<p class="tw-card-caption">${escapeHtml(t("todayWaiting"))}</p>`;
-  const [badgeIcon, badgeKey] = IAQ_BADGE[summary.iaqClass] || [];
-  const badge = badgeKey ? `<div class="tw-iaq-badge" data-class="${summary.iaqClass}">${icon(badgeIcon)}<span><strong>${escapeHtml(t(badgeKey))}</strong><small>${escapeHtml(t("iaqBasis", { v: Math.round(summary.average8h) }))}</small></span></div>`
-    : `<p class="tw-card-caption">${escapeHtml(t("co2Partial"))}</p>`;
-  const compliance = summary.compliance === null ? t("todayNoWorkingData") : `${Math.round(summary.compliance * 100)}%`;
+  const badgeKey = IAQ_BADGE[summary.iaqClass];
+  const badge = badgeKey && Number.isFinite(summary.average8h)
+    ? `<div class="tw-iaq-badge" data-class="${summary.iaqClass}">${statusMark(summary.iaqClass)}<span><strong>${escapeHtml(t(badgeKey))}</strong><small>${escapeHtml(t("iaqBasis", { v: Math.round(summary.average8h) }))}</small></span></div>`
+    : `<div class="tw-iaq-badge" data-class="partial">${statusMark("stale")}<span>${escapeHtml(t("co2Partial"))}</span></div>`;
+  const rate = value => {
+    if (!Number.isFinite(value)) return "—";
+    // Only complete series can display 100%, even for sub-minute grids.
+    if (value < 1 && value >= .995) return ">99%";
+    if (value > 0 && value < .005) return "<1%";
+    return `${Math.round(value * 100)}%`;
+  };
+  const compliance = summary.compliance;
+  const passTone = !Number.isFinite(compliance) ? "missing" : compliance === 1 ? "reading" : "issue";
   const events = summary.events.map(event => {
     const interval = escapeHtml(`${clockTime(event.start)}–${clockTime(event.end + summary.stepMs)}`);
     const peak = escapeHtml(t("eventPeak", { v: formatNumber(Math.round(event.peak), 0), m: event.minutes }));
@@ -52,10 +66,10 @@ export function todayHtml(summary, { mobile = false } = {}) {
   const heading = mobile ? `CO₂ &gt; ${escapeHtml(summary.limit)} ppm` : escapeHtml(t("todayEvents", { limit: summary.limit }));
   const action = mobile ? `<button type="button" class="tw-button tw-button-small" data-work-action="diagnose:co2">CO₂ · ${escapeHtml(t("diagTitle"))}</button>` : "";
   return `${badge}
-    <div class="tw-today-grid">
-      <div><small>${escapeHtml(t("todayCompliance"))}</small><strong class="tw-num" data-tone="${summary.compliance === null ? "" : "reading"}">${escapeHtml(compliance)}</strong></div>
-      <div><small>${escapeHtml(t("todayExceed"))}</small><strong class="tw-num" data-tone="${summary.events.length ? "issue" : ""}">${summary.todaySamples ? summary.events.length : "—"}</strong></div>
-      <div><small>${escapeHtml(t("todayCompleteness"))}</small><strong class="tw-num" data-tone="reference">${Math.round(summary.completeness * 100)}%</strong></div>
+    <div class="tw-today-grid" role="group" aria-label="CO₂">
+      ${todayMetric("homeCompliance", rate(compliance), passTone, Number.isFinite(compliance) ? t("todayCompliance")+" · CO₂ ≤ "+summary.limit+" ppm" : t("todayNoWorkingData"))}
+      ${todayMetric("homeExceed", summary.todaySamples ? summary.events.length : "—", !summary.todaySamples ? "missing" : summary.events.length ? "issue" : "", t("todayExceed")+" · CO₂ > "+summary.limit+" ppm")}
+      ${todayMetric("homeCompleteness", rate(summary.completeness), "reference", t("todayCompleteness"))}
     </div>
     ${events ? `<div class="tw-events"><small>${heading}</small>${events}${action}</div>` : ""}`;
 }

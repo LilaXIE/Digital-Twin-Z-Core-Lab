@@ -123,7 +123,7 @@ const needsHooks = {skip: !registerHooks};
 const captureInfo = {
   room:"ZB202", theme:"Diagnostics", subtitle:"ZB202 AI-Empowered Digital Twin Platform",
   demo:"Demo data", replayLabel:"Replay · 08 Dec 00:04", illustration:"Illustrative chairs",
-  timeMs:Date.UTC(2026,11,7,16,4), skyTop:"#dde",skyBottom:"#fff",dark:false,
+  timeMs:Date.UTC(2026,11,7,16,4), sky:{colors:["#112","#123","#223","#234","#112"],glow:"transparent",x:50,y:75},dark:false,
   font:"sans-serif",footer:"ZB202 Digital Twin",
   values:[
     ["CO₂","1,246","ppm","Stale data"], ["Temperature","25.9","°C","Comfortable"],
@@ -137,14 +137,14 @@ function recordingCanvas(width,height,failure) {
   let points=[];
   const context={
     font:"12px sans-serif",textAlign:"left",factor:1,tilted:false,
-    createLinearGradient:()=>({addColorStop(){}}),fillRect(){},
+    createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),fillRect(){},
     drawImage(canvas,x,y,w,h){
       assert.deepEqual([x,y,w,h],[0,0,width*2,height*2]);
       assert.equal(canvas.clientWidth,width);
       if(failure==="copy") throw new Error("copy");
     },
     save(){stack.push({...this});},restore(){Object.assign(this,stack.pop());},
-    scale(x,y){ assert.equal(x,y); this.factor*=x; },
+    scale(x,y){ if(x===y) this.factor*=x; else assert.deepEqual([x,y],[width*2*.56,height*2*.6]); },
     translate(){},rotate(){this.tilted=true;},
     beginPath(){points=[];}, moveTo(){}, closePath(){},
     arcTo(x,y){points.push([x*this.factor,y*this.factor]);},

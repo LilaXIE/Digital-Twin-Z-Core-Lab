@@ -49,7 +49,6 @@ export function metricBrief(ctx,e,{L,glyph}) {
     if (e.above===n && n>1) action=particle
       ? L("先核对传感器单位、量程与字段映射，再用独立仪器复测。","先核對感測器單位、量程與欄位映射，再用獨立儀器複測。","Verify units, sensor range and field mapping, then cross-check independently.")
       : L("先比对各测点和仪器零偏，再核查人员离场后的新风反馈。","先比對各測點和儀器零偏，再核查人員離場後的新風回饋。","Check sensor offsets and ventilation feedback after occupants leave.");
-    caution=L("逐点筛查，不能据此认证空气质量。","逐點篩查，不能據此認證空氣質素。","Point screening cannot establish IAQ certification.");
   } else if (k==="temp" || k==="rh") {
     const heat=k==="temp";
     title=heat ? L("室温分布","室溫分佈","Room temperature") : L("湿度分布","濕度分佈","Relative humidity");
@@ -58,10 +57,8 @@ export function metricBrief(ctx,e,{L,glyph}) {
       `${n-e.below-e.above}/${n} 落在 ${range} · 偏低 ${e.below} · 偏高 ${e.above}`,
       `${n-e.below-e.above}/${n} within ${range} · ${e.below} low · ${e.above} high`);
     action=heat
-      ? L("核对送风时段和温度设定，比较送风口附近与房间其他测点。","核對送風時段和溫度設定，比較送風口附近與房間其他測點。","Review supply times and setpoints. Compare sensors near diffusers with the rest of the room.")
-      : L("对照同一窗口的温度和室外湿度，复核盘管除湿与新风运行记录。","對照同一窗口的溫度和室外濕度，複核盤管除濕與新風運行記錄。","Compare with temperature and outdoor humidity in the same window. Check dehumidification and ventilation logs.");
-    caution=heat ? L("参考区间用于初筛，热舒适还受风速和辐射温度影响。","參考區間用於初篩，熱舒適還受風速和輻射溫度影響。","Screening band only. Air speed and radiant temperature also affect comfort.")
-      : L("参考区间用于初筛，结露判断还需表面温度。","參考區間用於初篩，結露判斷還需表面溫度。","Screening band only. Condensation assessment also requires surface temperature.");
+      ? L("核对送风时段、设定温度和风口附近的读数。","核對送風時段、設定溫度和風口附近的讀數。","Check supply times, setpoints and readings near diffusers.")
+      : L("核对同期温度、室外湿度和除湿记录。","核對同期溫度、室外濕度和除濕紀錄。","Check concurrent temperature, outdoor humidity and dehumidification logs.");
   } else if (k==="watts") {
     title=L("排程外负荷","排程外負荷","After-hours load");
     result=e.offCount
@@ -72,8 +69,8 @@ export function metricBrief(ctx,e,{L,glyph}) {
     action=e.offCount
       ? L("核对插座对应设备和常开清单，优先复测可调整负荷。","核對插座對應設備和常開清單，優先複測可調整負荷。","Match plugs to equipment and verify essential loads before retesting flexible loads.")
       : L("核对工作时段和插座读数的完整性。","核對工作時段和插座讀數的完整性。","Review the schedule and check for incomplete plug readings.");
-    caution=sample ? L("末次样本不能用于计算用电量或节省额。","末次樣本不能用於計算用電量或節省額。","Last samples cannot establish energy use or savings.")
-      : L("排程外功率统计排除跨界窗口，电量按排程边界分摊。","排程外功率統計排除跨界窗口，電量按排程邊界分攤。","Power statistics exclude straddling windows. Energy is split at schedule boundaries.");
+    caution=sample ? L("窗口末次功率 · W","時窗末次功率 · W","Last power reading per interval · W")
+      : L("跨时段电量按排程边界分摊。","跨時段電量按排程邊界分攤。","Energy is split at schedule boundaries.");
     when=e.offPeak;
   } else if (k==="people") {
     title=L("人员分布","人員分佈","Occupancy");
@@ -82,7 +79,7 @@ export function metricBrief(ctx,e,{L,glyph}) {
   } else {
     title=L("空调状态","空調狀態","AHU status");
     result=L("开机读数","開機讀數","On readings")+" · "+e.rows.filter(r=>r.ahu===1).length+"/"+n;
-    action=L("核对启停反馈和加班安排，运行状态不能推算功率。","核對啟停回饋和加班安排，運行狀態不能推算功率。","Check run commands and overtime. Status alone cannot establish power.");
+    action=L("核对启停反馈和加班安排。","核對啟停回饋和加班安排。","Check AHU feedback and overtime schedules.");
   }
   return `<section class="dg-brief" data-insight="${k}">
     <div class="dg-line"><h3>${glyph(metrics[k][2])} ${title}</h3>${nudge}</div>
@@ -110,7 +107,7 @@ export function weeklySummary(e,L,glyph) {
       <span>${L("近 7 天中位数","近 7 天中位數","Last 7d median")}<b>${fmt(pair.now,2)} ${unit}</b></span>
       <span>${L("配对差中位数","配對差中位數","Median paired Δ")}<b>${sign(pair.delta)} ${deltaUnit(e.key,L)}</b></span>
     </span>`:`<span class="dg-warn">${L("配对率不足","配對率不足","Match rate below")} ${fmt(MIN_PAIRS*100)}% · ${L("暂不比较","暫不比較","Comparison withheld")}</span>`}
-    ${pair.enough && Math.abs((pair.now-pair.before)-pair.delta)>.005?`<small>${L("先将每对同时段读数相减，再取差值的中位数。","先將每對同時段讀數相減，再取差值的中位數。","Subtract the prior reading at each matched time, then take the median of the differences.")}</small>`:""}
+    ${pair.enough && Math.abs((pair.now-pair.before)-pair.delta)>.005?`<small>${L("先逐对相减，再取中位数。","先逐對相減，再取中位數。","Median of individual paired differences.")}</small>`:""}
     ${dates?`<small>${dates}</small>`:""}
     ${notice}
   </button>`;

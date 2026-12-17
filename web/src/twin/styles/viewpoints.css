@@ -23,25 +23,64 @@ body.tw .tw-views .tw-seat-key::after {content:"×";font-size:.9rem}
 body.tw[data-view="ai"] .tw-views > :not(.tw-seat-key) {display:none}
 body.tw[data-view="ai"] .tw-views .tw-seat-key {position:static;box-shadow:none;background:transparent}
 .tw-views .ph {font-size:1.07rem}
-.tw-views :is(button,a):hover {background:var(--surface-sunken); color:var(--text)}
-.tw-views [aria-pressed="true"] {background:var(--surface-raised); box-shadow:0 1px 6px #0e26451c; color:var(--text)}
+.tw-views :is(button[data-angle],a) {font-weight:400}
 body[data-view="home"] .tw-marker.has-label {z-index:6}
 .tw-m-actions {display:flex; gap:10px; flex-wrap:wrap}
 .tw-m-actions a {flex:1 0 auto; min-width:0}
 :root:not([data-phone]) .tw-views a {display:none}
 @media (min-width:1280px) {
-  body[data-view="home"] .tw-views {left:var(--edge);right:auto;z-index:22}
-  :root:not([data-tier="narrow"]) body[data-view="home"] #ask-box {width:min(27vw,27rem);left:47%}
-  :root:not([data-tier="narrow"]) body #tabbar {max-width:36vw}
-  :root:not([data-tier="narrow"]) body #tabbar .tw-tab {padding-inline:.48rem}
+  /* Visible card widths exclude the docks' padding for glass shadows. Use
+     exactly the same tracks for the controls below, even when a card scrolls. */
+  body.tw {
+    --overview-left:clamp(19rem,20.1vw,23rem);
+    --overview-right:clamp(21.6rem,23.8vw,27rem);
+    --overview-bar:calc(var(--tap) + .875rem);
+    --overview-gap:calc(var(--edge) + var(--overview-bar) + .62rem);
+  }
+  :root:lang(en) body.tw {
+    --overview-left:clamp(20rem,21.9vw,24rem);
+    --overview-right:clamp(25.8rem,27.2vw,32rem);
+  }
+  :root:not([data-tier="narrow"]) body.tw[data-view="home"]:not([data-showcase]) #dock-left {
+    width:calc(var(--overview-left) / var(--overview-fit,1) + 2 * var(--dock-pad));
+  }
+  :root:not([data-tier="narrow"]) body.tw[data-view="home"] #dock-right {
+    width:calc(var(--overview-right) + 2 * var(--dock-pad));
+    bottom:var(--overview-gap);
+    scrollbar-width:none;
+  }
+  body.tw[data-view="home"] #dock-right::-webkit-scrollbar {display:none}
+  body.tw[data-view="home"] .tw-room-tools {width:var(--overview-left);min-width:0}
+  body.tw[data-view="home"] #identity {flex:1;min-width:0}
+  body.tw[data-view="home"] #identity .tw-identity-row {padding-inline:.72rem;gap:.44rem}
+  body.tw[data-view="home"] #identity .tw-live {flex:1;min-width:0}
+  body.tw[data-view="home"] #identity .tw-live span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  body.tw[data-view="home"] #home-details-toggle {flex:none;padding-inline:.68rem}
+  body.tw[data-view="home"] .tw-views {
+    left:var(--edge);right:auto;z-index:22;
+    width:var(--overview-left);min-width:0;height:var(--overview-bar);
+    box-sizing:border-box;
+  }
+  body.tw[data-view="home"] .tw-views button:not(.tw-seat-key) {height:100%}
+  :root:not([data-tier="narrow"]) body.tw[data-view="home"] #ask-box {
+    width:min(29vw,29rem);left:calc(50% + (var(--overview-left) - var(--overview-right)) / 2);
+  }
+  :root:not([data-tier="narrow"]) body.tw #tabbar.glass-thin {
+    width:var(--overview-right);height:var(--overview-bar);box-sizing:border-box;
+    display:flex;
+  }
+  :root:not([data-tier="narrow"]) body.tw #tabbar .tw-tab {
+    gap:.22rem; padding-inline:.12rem;font-size:.82rem;
+  }
+  :root:lang(en):not([data-tier="narrow"]) body.tw #tabbar .tw-tab {flex:1 0 auto;font-size:.79rem}
   :root:not([data-tier="narrow"]) body[data-view="home"][data-home-details]:not([data-showcase]) #dock-left {
     min-height:0;
-    height:calc(100dvh - var(--dock-left-top) - var(--edge) - 4rem);
-    max-height:calc(100dvh - var(--dock-left-top) - var(--edge) - 4rem);
+    height:calc(100dvh - var(--dock-left-top) - var(--overview-gap) + .25rem);
+    max-height:calc(100dvh - var(--dock-left-top) - var(--overview-gap) + .25rem);
     overflow:auto; scrollbar-width:none;
   }
-  :root:not([data-tier="narrow"]) body[data-view="home"]:not([data-home-details]) #dock-left {bottom:calc(var(--edge) + 4rem)}
-  body[data-view="home"] .tw-views {min-width:min(20vw,18rem);justify-content:space-between;}
+  :root:not([data-tier="narrow"]) body[data-view="home"]:not([data-home-details]) #dock-left {bottom:var(--overview-gap)}
+  body[data-view="home"] .tw-views {justify-content:space-between;}
   body[data-view="home"] .tw-views button {flex:1}
 
 }
@@ -51,7 +90,6 @@ body[data-view="home"] .tw-marker.has-label {z-index:6}
 }
 @media(max-width:760px) and (orientation:portrait) {
   :root[data-bim] body[data-view="home"] .tw-views { top: auto; bottom:calc(var(--edge) + 4rem); right:50%; transform:translateX(50%); white-space:nowrap }
-  :root[data-bim] body.tw[data-view="home"][data-phase="ready"] :is(#ask-box,.tw-ask),
   :root[data-bim] body[data-view="home"] #dock-left,
   :root[data-bim] #sentence, :root[data-bim] #lang-switch {display:none!important}
   :root[data-bim] .tw-views a {display:inline-flex}

@@ -5,7 +5,7 @@
 // lives in the Devices theme instead of a simulated card here.
 // On Overview these cards replace the status capsules and the alarm capsule (same data, no repeats).
 // Narrow screens keep the capsules; every card also opens its full theme panel.
-import { t, pick, formatNumber, clockTime, getLang } from "../i18n.js";
+import { t, pick, formatNumber, clockTime, dateTime, getLang } from "../i18n.js";
 import { ui, settings, setView, setFocusMetric, select, on, storage } from "../state.js";
 import { data, setAlarmState } from "../data/store.js";
 import { lastReadingAt, roomMetric, metricStatus, occupancyInfo, roomSeries, alarms, ALARM_TITLE, ALARM_ICON, healthSummary, socketDevices, socketInfo, totalPowerKw, todaySummary, silenceLimitMs } from "../data/derived.js";
@@ -20,6 +20,7 @@ import { $, escapeHtml, icon, rollNumber } from "./dom.js";
 import { controlStatus, confirmSwitch, confirmOpen, pendingSocketIds, renderBulkButtons, socketStateHtml, switchesInteractive } from "./sockets.js";
 import { toggleAlarmPopover } from "./alarms.js";
 import { feedbackHtml, todayHtml } from "./today.js";
+import { statusMark } from "./home-marks.js";
 
 // Each metric has its own icon so small labels are not the only way to tell them apart (section B6).
 const INDOOR_STATS = [
@@ -39,10 +40,33 @@ const setHtml = (element, html) => { if (element && element.dataset.html !== htm
 // Cards are built once per language; numbers and lists update in place.
 const needsBuild = (card) => card.dataset.lang !== getLang() && (card.dataset.lang = getLang());
 
-function stat({ key, label, html, level = null, sub = "", stale = false, title = "", iconName = "" }) {
+function stat({ key, label, html, level = null, stale = false, title = "", iconName = "" }) {
   return `<button type="button" class="tw-stat${stale ? " is-stale" : ""}" ${key ? `data-metric="${key}"` : 'data-open="environment"'}${title ? ` title="${escapeHtml(title)}"` : ""}>
     <span class="tw-stat-label">${iconName ? icon(iconName) : ""}${escapeHtml(label)}</span>
-    <span class="tw-stat-value">${level ? `<i class="tw-dot" data-level="${level}"></i>` : ""}${html}</span>${sub ? `<span class="tw-stat-sub">${escapeHtml(sub)}</span>` : ""}</button>`;
+    <span class="tw-stat-value">${level ? `<i class="tw-dot" data-level="${level}"></i>` : ""}${html}</span></button>`;
+}
+
+// Never put a cached measurement in the live number slot. The tooltip keeps
+// the last timestamp and value for investigation when its clock is credible.
+function unavailable(metric, digits, unit) {
+  const at = metric.at;
+  if (!Number.isFinite(metric.value) || !Number.isFinite(at) || at <= 0 || at > Date.now() + 60000) {
+    return { label: t("noData"), title: t("noData") };
+  }
+  const label = data().kind === "live" && data().connection.known && !data().connection.connected
+    ? t("disconnected") : t("homeExpired");
+  return { label, title: `${t("homeLastReading")} · ${formatNumber(metric.value, digits)} ${unit} · ${dateTime(at)} HKT` };
+}
+
+function occupancyStat() {
+  const occupancy = occupancyInfo();
+  if (!occupancy) return "";
+  const seats = Number.isFinite(occupancy.seats);
+  const label = t(seats ? "homeSeats" : occupancy.measured ? "peopleShort" : "peopleEstimatedShort");
+  const title = seats ? t("homeSeatsHint", { n: occupancy.seats, total: occupancy.totalSeats })
+    : occupancy.measured ? "" : t("occupancyEstimated");
+  return stat({ label, title, iconName: "ph-users-three",
+    html: valueHtml(occupancy.count, 0, seats ? `/ ${occupancy.seats}` : "") });
 }
 
 // ---- Indoor: CO₂ leads (the metric the AI and the alarms act on), the rest as tiles ----
@@ -52,7 +76,7 @@ function renderIndoor() {
     card.innerHTML = `
       <header class="tw-card-head"><h2 id="indoor-card-title">${icon("ph-house-line")}<span>${escapeHtml(t("indoor"))}</span></h2>${openButton("environment", t("capsuleHint"))}</header>
       <button type="button" class="tw-card-hero" data-metric="co2" data-part="hero">
-        <span class="tw-hero-value"><span class="tw-num" data-part="co2"></span><span class="tw-unit">ppm</span></span>
+        <span class="tw-hero-value"><span class="tw-num" data-part="co2"></span><span class="tw-unit">ppm</span><span class="tw-no-reading" hidden>—</span></span>
         <span class="tw-hero-side"><span class="tw-hero-label">CO₂</span><span class="tw-pill" data-part="co2-status"></span></span>
       </button>
       <div class="tw-card-spark tw-chart" data-part="spark"></div>
@@ -63,42 +87,58 @@ function renderIndoor() {
     card.querySelector('[data-action="replay"]').addEventListener("click", () => void startReplay());
   }
   const co2 = roomMetric("co2");
-  const hasCo2 = co2.value !== null;
-  card.querySelector('[data-part="hero"]').hidden = !hasCo2;
-  card.querySelector('[data-part="caption-row"]').hidden = !hasCo2;
-  if (hasCo2) {
-    const valueEl = card.querySelector('[data-part="co2"]');
+  const hasCo2 = Number.isFinite(co2.value);
+  const liveValue = hasCo2 && !co2.stale;
+  const valueEl = card.querySelector('[data-part="co2"]');
+  const hero = card.querySelector('[data-part="hero"]');
+  const pill = card.querySelector('[data-part="co2-status"]');
+  valueEl.parentElement.classList.toggle("is-stale", !liveValue);
+  valueEl.hidden = hero.querySelector(".tw-unit").hidden = !liveValue;
+  hero.querySelector(".tw-no-reading").hidden = liveValue;
+  if (liveValue) {
     if (ui.replay) valueEl.textContent = formatNumber(co2.value, 0);
     else rollNumber(valueEl, co2.value, { digits: 0 });
-    valueEl.parentElement.classList.toggle("is-stale", co2.stale);
     const status = metricStatus("co2", co2.value);
-    const pill = card.querySelector('[data-part="co2-status"]');
-    pill.dataset.level = co2.stale ? "offline" : status.level;
-    pill.textContent = co2.stale ? t("stale") : t(status.word);
+    hero.removeAttribute("title");
+    pill.dataset.level = status.level;
+    pill.textContent = t(status.word);
+  } else {
+    const missing = unavailable(co2, 0, "ppm");
+    hero.title = missing.title;
+    pill.dataset.level = "offline";
+    pill.textContent = missing.label;
   }
   const cutoff = (ui.replay ? ui.replay.stop : Date.now()) - 24 * 3600000;
   const points = roomSeries(data().roomHistory, "co2").filter((p) => p.t >= cutoff);
   // The last 24 hours with time and ppm axes; during replay a cursor marks the replayed moment.
   const sparkHost = card.querySelector('[data-part="spark"]');
-  sparkHost.hidden = !hasCo2 || points.length < 2;
+  sparkHost.hidden = points.length < 2;
   if (!sparkHost.hidden) miniChart(sparkHost, points, { insetAxisLabels: true, label: "CO₂", unit: "ppm", limit: thresholds.co2.goodBelow, cursorT: ui.replay?.t ?? null, xMin: cutoff, xMax: ui.replay ? ui.replay.stop : Date.now(), minSpan: 80 });
-  card.querySelector('[data-part="caption"]').textContent = [points.length > 1 ? t("last24h") : "", co2.sources ? t("sensorsMedian", { n: co2.sources }) : "", co2.excluded ? t("sensorsExcluded", { n: co2.excluded }) : ""].filter(Boolean).join(" · ");
+  card.querySelector('[data-part="caption"]').textContent = [points.length > 1 ? t("last24h") : "", liveValue && co2.sources ? t("sensorsMedian", { n: co2.sources }) : "", co2.excluded ? t("sensorsExcluded", { n: co2.excluded }) : ""].filter(Boolean).join(" · ");
   card.querySelector('[data-action="replay"]').hidden = Boolean(ui.replay) || points.length < 2;
 
   const tiles = [];
+  const occupancy = occupancyStat();
+  let hasSource = hasCo2 || Boolean(occupancy) || points.length > 1;
   for (const spec of INDOOR_STATS) {
     const metric = roomMetric(spec.key);
-    if (metric.value === null) continue; // no source: no tile, never a dash
-    const status = metricStatus(spec.key, metric.value);
-    tiles.push(stat({ key: spec.chart || spec.key, label: t(spec.key === "temperature" ? "tempShort" : spec.key), html: valueHtml(metric.value, spec.digits, spec.unit), level: status ? (metric.stale ? "stale" : status.level) : null, title: metric.stale ? t("stale") : status ? t(status.word) : "",
-      sub: metric.stale ? t("stale") : "", stale: metric.stale, iconName: spec.icon }));
-    if (spec.key === "humidity") {
-      const occupancy = occupancyInfo();
-      if (occupancy) tiles.push(stat({ label: t(occupancy.measured ? "peopleShort" : "peopleEstimatedShort"), html: valueHtml(occupancy.count, 0, ""), iconName: "ph-users-three", title: occupancy.measured ? "" : t("occupancyEstimated") }));
+    hasSource ||= Number.isFinite(metric.value);
+    const base = { key: spec.chart || spec.key, label: t(spec.key === "temperature" ? "tempShort" : spec.key), iconName: spec.icon };
+    if (metric.stale || !Number.isFinite(metric.value)) {
+      const missing = unavailable(metric, spec.digits, spec.unit);
+      tiles.push(stat({ ...base, html: escapeHtml(missing.label), stale: true, title: missing.title }));
+    } else {
+      const status = metricStatus(spec.key, metric.value);
+      tiles.push(stat({ ...base, html: valueHtml(metric.value, spec.digits, spec.unit),
+        level: status?.level, title: status ? t(status.word) : "" }));
     }
+    if (spec.key === "humidity") tiles.push(occupancy || stat({
+      label: t("homeSeats"), html: escapeHtml(t("noData")), stale: true, iconName: "ph-users-three",
+    }));
   }
-  setHtml(card.querySelector('[data-part="stats"]'), tiles.join(""));
-  card.querySelector('[data-part="empty"]').hidden = hasCo2 || tiles.length > 0;
+  hero.hidden = !hasSource;
+  setHtml(card.querySelector('[data-part="stats"]'), hasSource ? tiles.join("") : "");
+  card.querySelector('[data-part="empty"]').hidden = hasSource;
 }
 
 // ---- Outdoor: HKO King's Park, compared with the room ----
@@ -112,9 +152,16 @@ function renderOutdoor() {
   const card = $("#outdoor-card");
   const outdoor = data().outdoor || {};
   const radiation = data().radiation;
-  const solar = ui.replay ? ui.replay.solar : radiation && Date.now() - Date.parse(radiation.receivedAt) <= SITE.solarStaleAfterMs ? radiation.value : null;
-  const hasTemp = Number.isFinite(outdoor.temperature);
-  const any = hasTemp || Number.isFinite(outdoor.humidity) || Number.isFinite(outdoor.windSpeed) || Number.isFinite(solar);
+  const now = Date.now();
+  const observed = Date.parse(outdoor.receivedAt);
+  const solarAge = now - Date.parse(radiation?.receivedAt);
+  const solar = ui.replay ? ui.replay.solar : solarAge >= 0 && solarAge <= SITE.solarStaleAfterMs ? radiation.value : null;
+  // Use the same weather horizon as policy-climate. Solar is a separate stream.
+  const weather = data().kind === "demo" || (observed <= now && now - observed <= 90 * 60000);
+  const hasTemp = weather && Number.isFinite(outdoor.temperature);
+  const hasHumidity = weather && Number.isFinite(outdoor.humidity) && outdoor.humidity >= 0 && outdoor.humidity <= 100;
+  const hasWind = weather && Number.isFinite(outdoor.windSpeed) && outdoor.windSpeed >= 0;
+  const any = hasTemp || hasHumidity || hasWind || Number.isFinite(solar) || Number.isFinite(observed);
   card.hidden = !any;
   if (!any) return;
   if (needsBuild(card)) {
@@ -134,13 +181,13 @@ function renderOutdoor() {
     const daylight = daylightState();
     card.querySelector('[data-part="sky"]').textContent = daylight?.sky && !daylight.dark ? t(daylight.sky) : "";
     const indoor = roomMetric("temperature");
-    const delta = indoor.value === null || ui.replay ? null : outdoor.temperature - indoor.value; // replay has no outdoor history to compare
+    const delta = indoor.value === null || indoor.stale || ui.replay ? null : outdoor.temperature - indoor.value; // replay has no outdoor history to compare
     card.querySelector('[data-part="delta"]').textContent = delta === null ? "" : Math.abs(delta) < 0.5 ? t("sameAsIndoor")
       : t(delta > 0 ? "warmerThanIndoor" : "coolerThanIndoor", { v: formatNumber(Math.abs(delta), 1) });
   }
   const tiles = [];
-  if (Number.isFinite(outdoor.humidity)) tiles.push(stat({ label: t("humidity"), html: valueHtml(outdoor.humidity, 0, "%") }));
-  if (Number.isFinite(outdoor.windSpeed)) {
+  if (hasHumidity) tiles.push(stat({ label: t("humidity"), html: valueHtml(outdoor.humidity, 0, "%") }));
+  if (hasWind) {
     const hasDir = Number.isFinite(outdoor.windDirection);
     // The arrow points where the wind blows to; the label names where it comes from.
     const arrow = hasDir ? `<i class="ph ph-arrow-up tw-wind-arrow" style="transform:rotate(${outdoor.windDirection + 180}deg)" aria-hidden="true"></i>` : "";
@@ -148,8 +195,9 @@ function renderOutdoor() {
   }
   if (Number.isFinite(solar)) tiles.push(stat({ label: t("solarShort"), html: valueHtml(Math.round(solar), 0, "W/m²") }));
   setHtml(card.querySelector('[data-part="stats"]'), tiles.join(""));
-  const observed = Date.parse(outdoor.receivedAt);
-  card.querySelector('[data-part="source"]').textContent = [t("outdoorSource"), Number.isFinite(observed) ? clockTime(observed) : ""].filter(Boolean).join(" · ");
+  const weatherLabel = weather ? "" : observed <= now ? t("stale") : t("noData");
+  const stamp = observed <= now ? (weather ? clockTime(observed) : dateTime(observed)) : "";
+  card.querySelector('[data-part="source"]').textContent = [t("outdoorSource"), stamp, weatherLabel].filter(Boolean).join(" · ");
 }
 
 // ---- Today: open alarms first, then how the air has been today (section B2) ----
@@ -157,6 +205,9 @@ const deviceLabel = (id) => (id === "dataService" ? t("dataService") : id);
 function alarmDetail(alarm) {
   if (alarm.detailKey === "raw") return alarm.detailVars.text || "";
   return alarm.detailKey ? t(alarm.detailKey, alarm.detailVars) : "";
+}
+function alarmMark(alarm) {
+  return alarm.type === "pm25-stale" ? statusMark("stale") : icon(ALARM_ICON[alarm.type] || "ph-warning-circle");
 }
 
 function renderAlarmCard() {
@@ -183,23 +234,24 @@ function renderAlarmCard() {
   }
   const current = alarms();
   const active = current.filter((alarm) => alarm.state === "active");
-  const checked = current.find((alarm) => alarm.type.startsWith("pm25") && alarm.state === "acknowledged");
+  const checked = current.find((alarm) => alarm.type.startsWith("pm25") && alarm.state === "acknowledged")
+    || current.find((alarm) => alarm.state === "acknowledged");
   card.classList.toggle("has-alarms", active.length > 0);
   card.classList.toggle("is-critical", active.some((alarm) => alarm.level === "critical"));
   // Each alarm row holds two sibling buttons (open, acknowledge) rather than a button inside a button.
   const list = active.length
     ? active.slice(0, MAX_ALARMS).map((alarm) => `
-      <div class="tw-alarm-row${alarm.level === "critical" ? " is-critical" : ""}">
+      <div class="tw-alarm-row${alarm.level === "critical" ? " is-critical" : ""}" data-condition="${escapeHtml(alarm.type)}">
         <button type="button" class="tw-alarm-open" data-device="${escapeHtml(alarm.deviceId)}">
-          ${icon(ALARM_ICON[alarm.type] || "ph-warning-circle")}
+          ${alarmMark(alarm)}
           <span><strong>${escapeHtml(t(ALARM_TITLE[alarm.type] || alarm.type))}</strong><small>${escapeHtml(deviceLabel(alarm.deviceId))}${alarmDetail(alarm) ? ` · ${escapeHtml(alarmDetail(alarm))}` : ""}</small></span>
         </button>
         <button type="button" class="tw-icon-button tw-ack" data-ack="${escapeHtml(alarm.id)}" aria-label="${escapeHtml(t("acknowledge"))}" title="${escapeHtml(t("acknowledge"))}">${icon("ph-check")}</button>
       </div>`).join("") + (active.length > MAX_ALARMS ? `<button type="button" class="tw-link tw-more" data-action="more">${escapeHtml(t("moreAlarms", { n: active.length - MAX_ALARMS }))}</button>` : "")
     : checked ? `<div class="tw-alarm-row"><button type="button" class="tw-alarm-open" data-device="${escapeHtml(checked.deviceId)}">
-      ${icon(ALARM_ICON[checked.type])}<span><strong>${escapeHtml(t(ALARM_TITLE[checked.type]))}</strong>
-      <small>${escapeHtml(t("alarmAcknowledged"))} · ${escapeHtml(alarmDetail(checked))}</small></span></button></div>`
-    : `<div class="tw-card-ok">${icon("ph-check-circle")}<span><strong>${escapeHtml(t("allClear"))}</strong><small>${escapeHtml(t("noOpenAlarms"))}</small></span></div>`;
+      ${alarmMark(checked)}<span><strong>${escapeHtml(t(ALARM_TITLE[checked.type]))}</strong>
+      <small>${escapeHtml([t("alarmAcknowledged"), deviceLabel(checked.deviceId), alarmDetail(checked)].filter(Boolean).join(" · "))}</small></span></button></div>`
+    : `<div class="tw-card-ok">${statusMark("clear")}<span><strong>${escapeHtml(t("allClear"))}</strong><small>${escapeHtml(t("noOpenAlarms"))}</small></span></div>`;
   setHtml(card.querySelector('[data-part="alarms"]'), list);
   setHtml(card.querySelector('[data-part="today"]'), todayHtml(todaySummary()));
   setHtml(card.querySelector('[data-part="feedback"]'), feedbackHtml());
@@ -309,7 +361,6 @@ function trackTops() {
     // Measure once before changing any layout properties. ResizeObserver
     // picks up actual changes to a measured element in the next delivery.
     const bounds = [
-      ["--room-tools-width", roomTools.offsetWidth],
       ["--summary-bottom", Math.ceil(center.getBoundingClientRect().bottom + 8)],
       ["--dock-left-top", Math.round(identity.getBoundingClientRect().bottom + 12)],
       ["--dock-right-top", Math.round(actions.getBoundingClientRect().bottom + 12)],

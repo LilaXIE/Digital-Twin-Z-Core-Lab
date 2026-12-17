@@ -29,9 +29,6 @@
   gap:.14rem .3rem;text-align:start;align-items:center;white-space:normal;padding:.52rem .38rem .52rem 1.15rem;
   color:var(--text);background:none;border-radius:.73rem;min-width:0;font-size:.8rem;line-height:1.4
 }
-.tw-diag .dg-event-points button::before {content:"";position:absolute;inset-inline-start:.42rem;inset-block:0;border-inline-start:1px solid var(--line-strong)}
-.tw-diag .dg-event-points button:first-child::before {inset-block-start:50%}
-.tw-diag .dg-event-points button:last-child::before {inset-block-end:50%}
 .tw-diag .dg-event-points button::after {content:"";position:absolute;inset-inline-start:.24rem;top:calc(50% - .21rem);width:.44rem;height:.44rem;border-radius:50%;background:var(--text-2)}
 .tw-diag .dg-event-points button:hover {background:var(--control-well)}
 .tw-diag .dg-event-points button[aria-current] {background:var(--control-selected);box-shadow:var(--control-rim)}
@@ -40,7 +37,7 @@
 .tw-diag .dg-event-points time {color:var(--text-2);font-size:.79rem}
 .tw-diag .dg-event-points b {text-align:end;font-weight:580}
 .tw-diag .dg-event-points small {grid-column:1/-1}
-.tw-diag .dg-event-coverage {padding-block-start:.58rem;border-block-start:1px solid var(--line)}
+.tw-diag .dg-event-coverage {padding-block-start:.58rem}
 .tw-diag .dg-event-coverage strong,.tw-diag .dg-event-coverage b {color:var(--text);font-weight:560}
 .tw-diag .dg-event details p {margin-top:.48rem}
 .tw-diag .dg-event summary {padding-block:.25rem}

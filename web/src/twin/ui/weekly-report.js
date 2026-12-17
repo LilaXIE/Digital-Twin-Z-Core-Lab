@@ -146,10 +146,7 @@ function roomReview(dataset, summary, observations, now) {
     guide:[limit], guideLabel:limitLabel, minSpan:50, peakDigits:1, lang:getLang(), windowed:live,
     caption: (live ? L(`每 ${stepMs/60000} 分钟取各测点均值的中位数，按窗口起点标注。`,
       `每 ${stepMs/60000} 分鐘取各測點均值的中位數，按窗口起點標註。`,
-      `Median of sensor means at the start of each ${stepMs/60000}-minute window. `) : "") +
-      L("缺测处断开。此线用于今日运行筛查，不用于空气质量认证。",
-        "缺測處斷開。此線用於今日運行篩查，不用於空氣質素認證。",
-        "Gaps indicate missing readings. This operating reference is for screening only."),
+      `Median of sensor means at the start of each ${stepMs/60000}-minute window. `) : ""),
   });
   const runs = summary.todaySamples && Array.isArray(events)
     ? detail(t("todayExceed") + " " + events.length,

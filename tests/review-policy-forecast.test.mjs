@@ -116,7 +116,7 @@ test("policy overlays respect issue cycles and use the trial's physical clock", 
       ...entry, unit: "µg/m³", now: { t: at(0), value: 589 },
       points: [{ t: at(600), value: 500, leadMinutes: 10, level: "ridge" }],
     } };
-    for (const [lang, warning] of [["zh", "仅供核查"], ["zh-Hant", "僅供核查"], ["en", "for audit only"]]) {
+    for (const [lang, warning] of [["zh", "起点超出模型范围"], ["zh-Hant", "起點超出模型範圍"], ["en", "input out of range"]]) {
       setLang(lang);
       renderForecastCards();
       assert.ok(card.innerHTML.includes(warning));

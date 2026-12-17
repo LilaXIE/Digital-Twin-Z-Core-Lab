@@ -2,8 +2,8 @@
    edge, with no second backdrop blur. Data colours belong to plots and pins. */
 :root {
   --control-well:rgba(23,25,29,.058);
-  --control-face:linear-gradient(168deg,rgba(255,255,255,.57),rgba(255,255,255,.31));
-  --control-selected:linear-gradient(165deg,rgba(255,255,255,.97),rgba(255,255,255,.78));
+  --control-face:rgb(255 255 255 / .58);
+  --control-selected:rgb(255 255 255 / .88);
   --control-rim:inset 0 1px 0 rgba(255,255,255,.85),0 0 0 .5px rgba(10,12,16,.075),0 1px 4px rgba(10,12,16,.055);
   --control-shadow:0 2px 7px rgba(12,15,19,.09);
   --control-on:#55575a;
@@ -13,8 +13,8 @@
 }
 :root[data-theme="dark"] {
   --control-well:rgba(8,8,9,.23);
-  --control-face:linear-gradient(168deg,rgba(255,255,255,.13),rgba(255,255,255,.07));
-  --control-selected:linear-gradient(158deg,rgba(255,255,255,.26),rgba(255,255,255,.18));
+  --control-face:rgb(255 255 255 / .10);
+  --control-selected:rgb(255 255 255 / .21);
   --control-rim:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 .5px rgba(255,255,255,.09),0 1px 4px rgba(0,0,0,.09);
   --control-shadow:0 2px 7px rgba(0,0,0,.2);
   --control-on:#797a7e;
@@ -57,10 +57,10 @@ body.tw :is(.tw-button,.dg-workflow button,.wp-action,.tw-chip,.wp-more,.tw-link
 body.tw .tw-mep-button[data-state="shown"] i,
 body.tw .tw-feedback-buttons button i,
 body.tw .tw-ask-orb i {color:inherit}
-body.tw .tw-tab[aria-selected=true] {color:var(--text);font-weight:600}
-body.tw :is(.tw-seg-thumb,.tw-tab-thumb,.tw-views button[aria-pressed=true],.wp-rate button[aria-pressed=true],.dg-range button[aria-pressed=true],.dg-tabs button[aria-pressed=true],.dg-tabs label:has(:checked),.tw-tag[aria-pressed=true]) {
-  color:var(--text);background:var(--control-selected);font-weight:590;
-  box-shadow:var(--control-rim),var(--control-shadow)!important
+body.tw .tw-tab[aria-selected=true] {color:var(--text)}
+body.tw :is(.tw-seg-thumb,.wp-rate button[aria-pressed=true],.dg-range button[aria-pressed=true],.dg-tabs button[aria-pressed=true],.dg-tabs label:has(:checked),.tw-tag[aria-pressed=true]) {
+  color:var(--text);background:var(--control-selected);
+  box-shadow:var(--ai-rise)
 }
 body.tw :is(.tw-seg,.tw-segmented) button[aria-pressed=true] {color:var(--text);font-weight:580}
 body.tw :is(button,input,select,summary,textarea,a):focus-visible {outline:2px solid var(--text-2);outline-offset:2px}
@@ -84,24 +84,10 @@ body.tw .tw-diag .dg-progress progress::-webkit-progress-value {background:var(-
 body.tw .dg-modal .di-compare button[aria-pressed=true] {background:var(--control-well)}
 body.tw .dg-dialog .dc-row :is(.dc-late,.dc-state,[data-state]) {background:var(--control-well);color:var(--text)}
 body.tw .dg-dialog .dc-late {font-weight:650}
-body.tw #ai-page button {
-  color:var(--text);background:var(--control-face);box-shadow:var(--control-rim);
-}
-body.tw #ai-page button:is(:active,[aria-pressed=true],[aria-checked=true],[aria-expanded=true],.is-active,.is-pressed) {
-  background:var(--control-selected);color:var(--text);box-shadow:var(--control-rim),var(--control-shadow)
-}
 body.tw #ai-page button i.ph {color:inherit}
 body.tw #ai-page :is(.tw-policy-options button,.tw-policy-rail [data-action="method-report"]) {
   text-align:center;justify-content:center;text-wrap:balance;overflow-wrap:break-word;min-height:2.55rem;
-}
-body.tw #ai-page:not(.is-full) .tw-policy-options {
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;align-items:stretch;
-}
-body.tw #ai-page:not(.is-full) .tw-policy-options button {width:100%;min-width:0}
-body.tw #ai-page .tw-proof-head > div {background:var(--control-well)}
-@media(max-width:710px) {
-  body.tw #ai-page:not(.is-full) .tw-policy-options {grid-template-columns:repeat(2,minmax(0,1fr))}
-  body.tw #ai-page:not(.is-full) .tw-policy-rail [data-action="method-report"] {max-width:5rem;white-space:normal}
+  font-size:.96rem;
 }
 @media (hover:hover) {
   body.tw :is(.wp-action,.wp-more,.tw-button,.dg-workflow button,.tw-chip,.tw-ask-send,.tw-m-actions a):not(:disabled):hover {
@@ -142,6 +128,17 @@ body.tw[data-view=diagnostics] #reset-view {left:var(--edge);bottom:calc(var(--e
 }
 @media(max-width:1020px) {
   :root[data-tier=narrow] body.tw[data-view="home"][data-phase="ready"]:not([data-replay]) #ask-box {display:none!important}
+}
+/* The mobile dock has no space for a keyboard field. Keep its assistant
+   launcher beside the seat key, above both navigation rows. */
+@media(max-width:760px) and (orientation:portrait) {
+  :root[data-bim][data-tier=narrow] body.tw[data-view="home"][data-phase="ready"]:not([data-sheet],[data-showcase],[data-replay],[data-assistant]) #ask-box {
+    display:flex!important;left:auto;right:var(--edge);bottom:calc(var(--edge) + 7.75rem);
+    width:3rem;height:3rem;padding:.23rem;translate:none;animation:none;
+  }
+  #ask-box > :not(.tw-ask-orb) {display:none}
+  #ask-box .tw-ask-orb {width:100%;height:100%}
+  body.tw[data-view=home]:not([data-assistant]) #reset-view {right:calc(var(--edge) + 3.5rem)}
 }
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))) {
   :root {--frost-panel:var(--surface);--frost-card:var(--surface)}

@@ -234,6 +234,15 @@ test("energy cards require four current loads and gate savings on coverage, inde
     for (const id of PLUG_IDS) assert.ok(full.main.includes("sensor:"+id));
     assert.match(plain(full.side),/12\.00\s*kWh/);
     assert.match(plain(full.side),/3\.00\s*kWh/);
+    const {setLang,getLang}=await import("../web/src/twin/i18n.js");
+    const original=getLang();
+    t.after(()=>setLang(original));
+    for(const [lang,label] of [["zh","预计减少用电"],["zh-Hant","預計減少用電"],["en","Estimated reduction"]]){
+      setLang(lang);
+      const side=plain(cards(25).side);
+      assert.ok(side.includes(label));
+      assert.doesNotMatch(side,/不代表|未計為實績|verified savings/);
+    }
     assert.match(plain(cards(50).side),/6\.00\s*kWh/);
     assert.equal((full.side.match(/data-work-action="rate:/g)||[]).length,3);
     assert.deepEqual(live.control,before);

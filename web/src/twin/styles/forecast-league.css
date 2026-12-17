@@ -1,6 +1,6 @@
 /* Forecast competition lives inside the existing frosted accuracy card. */
 #ai-page .fl-panel {
-  margin-top:.95rem; padding-top:.9rem; border-top:1px solid var(--line);
+  margin-top:.95rem; padding-top:.9rem;
   scroll-margin-top:6.5rem; color:var(--text); font-variant-numeric:tabular-nums;
 }
 #ai-page .fl-head {
@@ -14,13 +14,12 @@
   width:100%; max-width:100%; font-size:inherit; line-height:1.35;
   table-layout:fixed; border-collapse:collapse; margin:.65rem 0;
 }
-#ai-page .fl-panel caption {text-align:start; color:var(--text-2); overflow-wrap:anywhere; padding-block-end:.3rem;}
-#ai-page .fl-rank caption {caption-side:bottom; padding:.35rem 0 0; font-size:.78rem;}
+
 #ai-page .fl-panel :is(td,th) {
   padding:.34rem .22rem; border:none; font-weight:500; overflow-wrap:anywhere;
   white-space:normal; text-align:end; text-wrap:balance;
 }
-#ai-page .fl-panel thead th {color:var(--text-2); font-weight:460; vertical-align:bottom; border-bottom:1px solid var(--line);}
+#ai-page .fl-panel thead th {color:var(--text-2); font-weight:460; vertical-align:bottom;}
 #ai-page .fl-panel th:first-child {text-align:start; padding-inline-start:0; width:25%;}
 #ai-page .fl-panel :is(th,td):last-child {padding-inline-end:0;}
 #ai-page .fl-rank th:last-child {width:17%;}
@@ -28,8 +27,7 @@
 #ai-page .fl-rank b {font-weight:610;}
 #ai-page .fl-rank td:last-child {color:var(--text-2);}
 #ai-page .fl-rank td span {display:block; height:.42rem; background:var(--control-well); border-radius:1rem;}
-#ai-page .fl-rank td i {display:block; height:100%; border-radius:inherit; background:var(--text); opacity:.61;}
-#ai-page .fl-grid tbody tr + tr > * {border-top:1px solid var(--line);}
+#ai-page .fl-rank td i {display:block; height:100%; border-radius:inherit; background:var(--reference-line); opacity:.78;}
 @container forecast (max-width:23rem) {
   #ai-page .fl-panel table {font-size:.76rem;}
   #ai-page .fl-panel :is(td,th) {padding-inline:.1rem;}

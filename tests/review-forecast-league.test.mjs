@@ -160,21 +160,27 @@ test("manual review requires occupancy, non-overlapping highs and improvement ov
   assert.equal(audit(archive.map((r, i) => i ? r : { ...r, actual: 799 })).verdict, "risk");
 });
 
-test("three languages expose a same-horizon comparison, risk and unknowns without leaking source details", () => {
+test("three languages keep source, sample count and errors visible with numeric details on demand", () => {
   const points = Array.from({ length: 137 }, (_, i) => ({ t: origin + 3 * i * slot, actual: 550, predicted: 580 }));
   const rows = [frozen(row(), "held"), frozen(row(origin + 2 * hour, { actual: null, observed: null }), "held")];
-  for (const [lang, title, risk, pending] of [
-    ["zh", "动态择优", "无法判断漏报风险", "等待实测"],
-    ["zh-Hant", "動態擇優", "無法判斷漏報風險", "等待實測"],
-    ["en", "Adaptive", "Miss risk remains unknown", "Awaiting measurement"],
+  for (const [lang, title, replayLabel, issuedLabel, pending] of [
+    ["zh", "动态择优", "近 3 天重算", "已发预报", "待实测"],
+    ["zh-Hant", "動態擇優", "近 3 天重算", "已發預報", "待實測"],
+    ["en", "Adaptive", "3-day replay", "Issued", "Pending"],
   ]) {
     setLang(lang);
     const replay = replayPanel({}, "co2", 60, points.at(-1).t, points, new Set(["league"]));
     const issued = issuedPanel({ status: "ready", model, lead: 60, rows, persistent: true }, "co2", rows[0].observed + 1, new Set());
-    for (const text of [replay, issued]) {
-      assert.ok(text.includes(title) && text.includes(risk));
-      assert.match(text, /data-forecast-league/);
-      assert.match(text, /P90/);
+    for (const [text, label] of [[replay, replayLabel], [issued, issuedLabel]]) {
+      const section = text.match(/<section data-forecast-league[\s\S]*?<\/section>/)?.[0];
+      assert.ok(section);
+      const [ranking, details] = section.split("<details");
+      assert.ok(ranking.includes(title) && ranking.includes(label));
+      assert.match(ranking, /n = \d+ · ppm/);
+      assert.match(ranking, />MAE<.*>P90</);
+      assert.doesNotMatch(ranking, /<caption>|<p\b/);
+      assert.match(details, /&gt; 800 ppm · n = 0/);
+      assert.match(details, /<td>—<\/td><td>0<\/td>/);
       assert.doesNotMatch(text, /NaN|undefined|null|secret-local-key/);
     }
     assert.match(replay, /data-key="league" open/);

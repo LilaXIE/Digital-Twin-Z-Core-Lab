@@ -31,7 +31,7 @@ export function summarizeEvents({timeline,days}) {
   const add=(text)=>tips.push(text);
   const expected=Math.round((periodEnd-periodStart)/60000/stepMinutes);
   add(name+" · "+duration+" · "+stamp(periodStart)+" – "+stamp(periodEnd)+" HKT");
-  if(!comparable)add(L("没有可比窗口，无法判断变化。","沒有可比時窗，無法判斷變化。","No comparable windows. A change cannot be assessed."));
+  if(!comparable)add(L("暂无可比时窗","暫無可比時窗","No comparable windows"));
   else if(!change&&!threshold&&!baseline)add(events.length?
     L("只有零散偏离，没有连续三窗确认的变化。","只有零星偏離，沒有連續三窗確認的變化。","Departures did not persist for three successive windows."):
     L("在可比窗口内未找到符合规则的变化。","可比時窗內未找到符合規則的變化。","No changes matched the rules in comparable windows."));
@@ -53,8 +53,8 @@ export function summarizeEvents({timeline,days}) {
   if(!threshold&&!change)describe(baseline,L("同刻偏离","同刻偏離","Same-slot shift"));
   if(events.some(e=>e.kind==="level" && confirmed(e) && e!==threshold))
     add(L("还有后续越线事件，请逐段核对。","另有後續越線事件，請逐段核對。","Later crossings are available in the event list."));
-  if(key==="pm25")add(L("仅 AM308-01 有 PM₂.₅ 记录，需独立复核。","僅 AM308-01 有 PM₂.₅ 紀錄，須獨立覆核。","Only AM308-01 reports PM₂.₅. Independent confirmation is needed."));
-  add(L("时间标记为窗口起点，实际变化时刻与原因尚不能确定。","時間標記為時窗起點，實際變化時間及原因尚未確定。","Times mark window starts. Physical onset and cause remain unknown."));
+  if(key==="pm25")add(L("PM₂.₅ 单点 · AM308-01 · 待独立复测","PM₂.₅ 單點 · AM308-01 · 待獨立覆測","PM₂.₅ · AM308-01 · Single sensor, cross-check pending"));
+  add(L("时间取采样窗起点，实际起因待查。","時間取採樣窗起點，實際起因待查。","Window start times · Cause unknown"));
   result.sources.push({label:"ZB202 · "+stepMinutes+" min · "+L("末次抽样","末次抽樣","Last samples")+" · "+comparable+" / "+expected});
   if(timeline.weekend.comparable&&!timeline.weekend.matched)result.sources.push({label:L("周末同刻样本不足","週末同刻樣本不足","Too few matching weekends")});
   result.text=tips.join("\n\n");

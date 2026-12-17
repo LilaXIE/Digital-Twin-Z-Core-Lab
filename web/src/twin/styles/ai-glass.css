@@ -1,0 +1,235 @@
+/* Blur the room once. The cards inherit that diffuse light through their
+   translucent fill, without a second filter on each chart as it scrolls. */
+body.tw {
+  /* Both endpoints have two inset and two outer shadows in the same order.
+     CSS can then interpolate the bevel through the flat point. */
+  --ai-key:rgb(255 255 255 / .84);
+  --ai-rise:inset 0 1px 0 white,inset 0 -1.25px .75px rgb(220 222 226 / .49),
+            0 1.6px 2.7px rgb(35 39 47 / .09),0 3px 7px -3px rgb(35 39 47 / .065);
+  --ai-down:rgb(43 44 50 / .038);
+  --ai-dent:inset 0 2px 3px rgb(33 35 40 / .105),inset 0 -1px 1px rgb(255 255 255 / .42),
+            0 1.5px 1.5px white,0 0 0 transparent;
+}
+/* Buttons keep their weight and width when the selection moves. */
+body.tw button,body.tw button :is(span,b,strong,small,em),body.tw :is(.tw-button,.tw-link,.tw-chip) {
+  font-weight:400!important;
+}
+body.tw #ai-page button:focus-visible {outline:2px solid var(--comparison-blue);outline-offset:2px}
+#ai-page {
+  --ai-action:#159b95;
+  --ai-source:#507fe6;
+  --series-3:var(--reference-line);
+  --ai-glass-rgb:255,255,255;
+  --ai-recess:rgb(30 45 51 / .075);
+  --ai-panel:linear-gradient(145deg,rgb(255 255 255 / .75),rgb(255 255 255 / .53));
+  --ai-shell:rgb(254 255 255 / .89);
+  --ai-light:radial-gradient(ellipse 80% 59% at 0 10%,rgb(101 206 203 / .25),transparent 86%),
+             radial-gradient(ellipse 78% 62% at 103% 92%,rgb(6 129 150 / .12),transparent 85%);
+  --control-well:rgb(45 64 68 / .048);
+  border:0;
+  box-shadow:none;
+  background:var(--ai-light),var(--ai-shell);
+  -webkit-backdrop-filter:blur(27px) saturate(.68);
+  backdrop-filter:blur(27px) saturate(.68);
+}
+:root[data-theme="dark"] #ai-page {
+  --ai-action:#6edbd0;
+  --ai-source:#98baff;
+  --ai-glass-rgb:22,28,37;
+  --ai-recess:rgb(0 0 0 / .17);
+  --ai-shell:rgb(14 18 30 / .83);
+  --ai-panel:linear-gradient(135deg,rgb(52 61 73 / .57),rgb(34 41 54 / .6));
+  --ai-light:radial-gradient(ellipse at 0 0,rgb(101 206 203 / .105),transparent 58%),
+             radial-gradient(ellipse at 100% 100%,rgb(6 129 150 / .12),transparent 60%);
+  --control-well:rgb(0 0 0 / .14);
+}
+:root[data-theme="dark"] body.tw {
+  --ai-key:rgb(255 255 255 / .09);
+  --ai-rise:inset 0 1px 0 rgb(255 255 255 / .15),inset 0 -1.25px .7px rgb(0 0 0 / .1),
+            0 2px 3px rgb(0 0 0 / .16),0 4px 9px -3px rgb(0 0 0 / .12);
+  --ai-down:rgb(6 11 18 / .18);
+  --ai-dent:inset 0 2px 4px rgb(0 0 0 / .25),inset 0 -1px 1px transparent,
+            0 1px 1px rgb(255 255 255 / .14),0 0 0 transparent;
+}
+
+#ai-page .tw-ai-sidebar {background:rgba(var(--ai-glass-rgb),.58)}
+
+/* Keycaps are neutral. A chosen option keeps the same inside light and
+   shadow as a momentary press. Table rows and chart markers stay flat. */
+body.tw #ai-page button:not(.pl-grid,.rd-cols,.ac-row),
+body.tw :is(#assistant,#ask-box) button.tw-chip,
+body.tw[data-view=home] .tw-views :is(button[aria-pressed],a) {
+  color:var(--text);
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  transform:none;
+  filter:none;
+  transition:box-shadow .23s ease-out,background-color .21s ease-out,
+             translate .25s cubic-bezier(.2,.75,.27,1.32),scale .25s cubic-bezier(.2,.75,.27,1.32);
+}
+body.tw #ai-page :is(.rd-nav,.ac-tabs,.fa-chooser) button:not(:disabled) {
+  background:var(--ai-key);
+  box-shadow:var(--ai-rise);
+}
+body.tw #ai-page :is(.rd-switch,.fa-chooser,.tw-seg,.tw-policy-options,.rd-nav) {
+  background:transparent;
+  box-shadow:none;
+  gap:clamp(.36rem,.95cqi,.65rem);
+}
+body.tw #ai-page :is(.rd-switch,.fa-chooser,.tw-seg,.tw-policy-options,.rd-nav) button {
+  border-radius:2rem;
+  min-width:0;
+  text-wrap:balance;
+}
+body.tw #ai-page .rd-switch button {min-height:2.25rem}
+body.tw #ai-page .rd-panel [data-meeting-host] {padding-top:0}
+body.tw #ai-page :is(.ac-comparison,.rd-table,.pl-cmp) {
+  border:0;
+  box-shadow:none;
+  background:transparent;
+}
+body.tw #ai-page button:not(.pl-grid,.rd-cols,.ac-row):is([aria-pressed=true],[aria-selected=true],[aria-checked=true],[aria-expanded=true],.is-active,.is-pressed,:active),
+body.tw #ai-page button:not(.pl-grid,.rd-cols,.ac-row)[data-depressed],
+body.tw :is(#assistant,#ask-box) button.tw-chip:is(:active,[data-depressed]),
+body.tw[data-view=home] .tw-views :is(button[aria-pressed],a):is([aria-pressed=true],:active,[data-depressed]),
+body.tw #ai-page :is(.mp-fields,.ar-log) select:active {
+  color:var(--text);
+  background:var(--ai-down);
+  box-shadow:var(--ai-dent);
+  translate:0 .8px;
+  transition-duration:.155s;
+  transition-timing-function:cubic-bezier(.32,.05,.23,1);
+}
+body.tw :is(#ai-page,#assistant,#ask-box,.tw-views) button[data-depressed]:enabled {scale:.99;translate:0 1.25px}
+body.tw #ai-page button:disabled {box-shadow:none;opacity:.6}
+/* The hue identifies a control family. Chosen values retain their position
+   and weight while the shadow moves inside the face. */
+body.tw #ai-page :is(button:enabled,a[href]) {
+  color:var(--action-ink,var(--ai-action));
+}
+body.tw #ai-page :is(.tw-policy-rail,.rd-nav,.ac-tabs,.fa-chooser,button[aria-haspopup],button:has(.ph-caret-down,.ph-caret-up)) {
+  --action-ink:var(--text)
+}
+body.tw #ai-page details > summary {color:var(--text-2);font-weight:400}
+body.tw #ai-page details[open] > summary {color:var(--text)}
+body.tw #ai-page .rd-heading .rd-limit {font:inherit;color:var(--limit-pink);white-space:nowrap}
+body.tw #ai-page :is([data-lead],[data-range],[data-ac-spread],.tw-h3-actions) {--action-ink:var(--ai-source)}
+body.tw #ai-page :is(.rd-panel,.pl-cmp) button:is(.ac-row,.pl-grid,.rd-cols)[aria-pressed]:enabled {
+  background:none;box-shadow:none;color:var(--ai-ink);
+  transition:box-shadow .2s ease;
+}
+body.tw #ai-page button:is(.ac-row,.pl-grid,.rd-cols)[aria-pressed] > span:first-child {color:var(--ai-action)}
+body.tw #ai-page :is(.rd-panel,.pl-cmp) button:is(.ac-row,.pl-grid,.rd-cols)[data-depressed]:enabled {box-shadow:var(--ai-dent)}
+body.tw #ai-page button:enabled:is([aria-pressed=true],[aria-expanded=true],[aria-selected=true],.is-active) {
+  color:var(--action-ink,var(--ai-action));
+}
+#ai-page .ac-body .ac-peak b {
+  font-weight:400; font-size:clamp(1.35rem,5.6cqi,2.25rem);
+  color:var(--reading-teal);letter-spacing:-.036em;line-height:1.15
+}
+#ai-page .ac-body .ac-peak:is([data-peak=limit],[data-peak=over]) b {color:var(--limit-pink)}
+#ai-page .ac-body .ac-peak small {font-weight:400;letter-spacing:0;color:var(--text-2)}
+#ai-page .ac-body .ac-decision strong,#ai-page .rd-heading h2 {font-weight:500}
+#ai-page .tw-forecast-controls {row-gap:.6rem;justify-content:space-between}
+#ai-page [data-part="accuracy"] .tw-forecast-controls {width:100%}
+#ai-page [data-part="accuracy"] .tw-today-grid {margin:.9rem 0;gap:.75rem}
+#ai-page [data-part="accuracy"] .tw-today-grid > div {background:none;gap:.32rem;padding:0}
+#ai-page [data-part="accuracy"] .tw-today-grid > div:nth-child(2) {text-align:center}
+#ai-page [data-part="accuracy"] .tw-today-grid > div:last-child {text-align:end}
+#ai-page [data-part="accuracy"] .tw-today-grid strong.tw-num {
+  font-weight:440;font-size:clamp(1.05rem,4.25cqi,1.8rem);
+  font-variant-numeric:tabular-nums;letter-spacing:-.018em
+}
+#ai-page [data-part="accuracy"] .tw-today-grid > div:first-child strong {color:var(--reading-teal)}
+#ai-page .tw-card .fa-chooser {background:none}
+#ai-page .tw-card .fa-chooser button {min-height:2.4rem}
+#ai-page .rd-stats > div {border:0;min-width:0;padding:0}
+#ai-page .rd-stats > div:nth-child(2) {text-align:center}
+#ai-page .rd-stats > div:last-child {text-align:right}
+#ai-page .rd-stats b {font-weight:450;color:var(--reading-teal)}
+#ai-page .rd-stats > div:nth-child(2) b {color:var(--comparison-blue)}
+/* Compound charts redraw their controls when the metric changes. Give a
+   replacement focused key the same stroke as a persistent DOM button. */
+@starting-style {
+  body.tw #ai-page button[aria-pressed=true]:focus:enabled {
+    box-shadow:none;background:transparent;translate:0 0;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  body.tw[data-view=home] .tw-views a {transition:none;translate:none}
+  body.tw :is(#ai-page,#assistant,#ask-box,.tw-views) button:enabled {transition:none!important;translate:none!important;scale:none!important}
+}
+:root[data-transparency="reduced"] #ai-page {
+  --ai-panel:var(--opaque-bg);
+  background:var(--opaque-bg);backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+:root[data-transparency="reduced"] #ai-page .tw-ai-sidebar {background:var(--opaque-bg)}
+@media(prefers-reduced-transparency:reduce) {
+  #ai-page {--ai-panel:var(--opaque-bg);background:var(--opaque-bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+  #ai-page .tw-ai-sidebar {background:var(--opaque-bg)}
+}
+@media(forced-colors:active) {
+  body.tw #ai-page button:is([aria-pressed=true],[aria-selected=true],[aria-checked=true],[aria-expanded=true]) {outline:2px solid Highlight}
+}
+
+/* Readings sit on the glass itself. Maintain a common baseline even with
+   long English labels, changing digit counts and compact half-width cards. */
+#ai-page :is(.mp-alert,.mp-check,.rd-spare,.ac-split > span,.fa-warning,.tw-key-reading,.tw-proof-head > div) {
+  background:none;
+  box-shadow:none;
+  padding-inline:0;
+}
+#ai-page .tw-card > header {flex-wrap:wrap;row-gap:.5rem}
+#ai-page .tw-card > header h2 {font-weight:550;letter-spacing:-.015em;color:var(--ai-ink)}
+#ai-page .tw-h3-actions {margin-inline-start:auto;flex:none}
+#ai-page [data-energy-basis=room] {container:energy / inline-size}
+#ai-page .tw-proof-meta {
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
+  gap:.4rem .8rem;margin-block:.6rem;font-size:.79rem;line-height:1.5;
+  font-variant-numeric:tabular-nums;color:var(--text-2);
+}
+#ai-page .tw-proof-meta > span:last-child {margin-inline-start:auto;text-align:end;text-wrap:balance}
+#ai-page .tw-proof-head {
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:.34rem .65rem;
+  margin:1.15rem 0;align-items:stretch;
+}
+#ai-page .tw-proof-head > div {display:grid;grid-row:span 2;grid-template-rows:subgrid;padding:0;gap:.34rem}
+#ai-page .tw-proof-head small {align-self:end;text-wrap:balance;color:var(--ai-ink);font-size:.86rem}
+#ai-page .tw-proof-head strong {font-weight:400;align-content:baseline}
+#ai-page .tw-proof-head > div:nth-child(2) {text-align:center;justify-items:center}
+#ai-page .tw-proof-head > div:last-child {text-align:end;justify-items:end}
+#ai-page .tw-proof-head > div:nth-child(2) strong {justify-content:center}
+#ai-page .tw-proof-head > div:last-child strong {justify-content:end}
+#ai-page .tw-proof-head strong .tw-num {
+  font-size:clamp(1.62rem,5.7cqi,2.6rem);font-weight:400;line-height:1.1;letter-spacing:-.04em;color:var(--reading-teal)
+}
+#ai-page .tw-proof-head > div:nth-child(2) .tw-num {color:var(--comparison-blue)}
+#ai-page .tw-proof-head .tw-unit {white-space:nowrap;font-weight:400}
+@container energy (width < 24rem) {
+  #ai-page .tw-proof-head strong {flex-direction:column;align-items:inherit;gap:.12rem}
+  #ai-page .tw-proof-head small {font-size:.78rem}
+  #ai-page .tw-proof-head strong .tw-num {font-size:clamp(1.2rem,7cqi,1.62rem)}
+}
+
+/* Keep the sliding target for dragging. Taps sink into the glass strip. */
+body.tw #tabbar .tw-tab-thumb {opacity:0;background:var(--ai-down);box-shadow:var(--ai-dent)}
+body.tw #tabbar.is-dragging .tw-tab-thumb {opacity:1}
+body.tw #tabbar .tw-tab {
+  background:transparent;
+  box-shadow:none;
+  transform:none;
+  transition:color .16s,box-shadow .23s ease-out,background-color .23s ease-out,translate .24s ease-out;
+}
+body.tw #tabbar:not(.is-dragging) .tw-tab:is([aria-selected=true],[data-depressed],:active) {
+  color:var(--text);
+  background:var(--ai-down);
+  box-shadow:var(--ai-dent);
+  translate:0 .7px;
+  transition-duration:.155s;
+  transition-timing-function:cubic-bezier(.32,.05,.23,1);
+}
+body.tw #tabbar .tw-tab i {color:inherit}
+@media (prefers-reduced-motion:reduce) {
+  body.tw #tabbar .tw-tab {transition:none!important;translate:none!important}
+}

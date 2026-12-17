@@ -102,8 +102,8 @@
 /* Selected tab and language: the lens carries a hint of the accent. */
 .tw-tab[aria-selected="true"] { color: var(--brand-ink); }
 .tw-tab[aria-selected="true"] i { color: var(--brand-line); }
-.tw-tab-thumb, .tw-seg-thumb { box-shadow: var(--elev-1) !important; background: var(--surface-raised); }
-.tw-tab-thumb { background: linear-gradient(180deg, var(--surface-raised), var(--brand-50)); }
+.tw-seg-thumb { box-shadow: var(--elev-1) !important; background: var(--surface-raised); }
+
 
 /* Lists and tables: zebra washes, no rules. */
 table.tw-table th, table.tw-table td, table.tw-energy th, table.tw-energy td, .tw-table-view td, .tw-table-view th { border-bottom: 0; }
@@ -149,14 +149,14 @@ body[data-view="home"] .tw-sentence { box-shadow: var(--elev-1); background: var
 /* Charts carry colour; repeated readings share their parent surface. */
 :root, :root[data-theme="dark"] {
   --brand-line:var(--reading-teal); --brand-2:var(--reading-teal); --brand-ink:var(--text);
-  --good:var(--reading-teal); --caution:var(--comparison-blue); --poor:var(--issue-pink); --power:#6585dc;
+  --good:var(--reading-teal); --caution:var(--comparison-blue); --poor:var(--comparison-blue); --power:#6585dc;
   --replay:#6482d2; --demo:var(--comparison-blue); --series-2:var(--comparison-blue);
   --good-soft:color-mix(in srgb,var(--good) 12%,transparent);
   --caution-soft:color-mix(in srgb,var(--caution) 12%,transparent);
   --poor-soft:color-mix(in srgb,var(--poor) 12%,transparent);
   --demo-soft:var(--caution-soft); --replay-soft:var(--caution-soft);
 }
-body[data-view="home"] {--caution:var(--comparison-blue);--poor:var(--issue-pink);--power:var(--brand-line);}
+body[data-view="home"] {--caution:var(--comparison-blue);--poor:var(--comparison-blue);--power:var(--brand-line);}
 :root:not([data-tier="narrow"]) body[data-view="home"] .tw-top {
   grid-template-columns:fit-content(22rem) minmax(0,1fr) max-content;
 }
@@ -204,25 +204,6 @@ body[data-view="ai"] .tw-sentence {order:-1;max-width:100%;line-height:1.25;padd
 body[data-view="ai"] .tw-center {gap:.22rem;}
 :root:not([data-tier="narrow"]) body[data-view="ai"] .tw-center {padding-top:.3rem;}
 :root:not([data-tier="narrow"]) .tw-ai-page:not(.is-full) {top:max(calc(var(--edge) + 3.75rem),var(--summary-bottom,0px));}
-.tw-ai-page:not(.is-full) .tw-policy-rail {
-  display:flex;align-items:center;gap:.45rem;justify-self:stretch;width:auto;max-height:none;
-  margin:var(--toolbar-height) var(--canvas-pad) 0;padding:.45rem .55rem;
-}
-.tw-ai-page:not(.is-full) .tw-policy-rail h2 {display:none;}
-.tw-ai-page:not(.is-full) .tw-policy-options {
-  display:flex;flex:1;min-width:0;overflow-x:auto;gap:.3rem;padding:.15rem;
-}
-.tw-ai-page:not(.is-full) .tw-policy-options button {
-  flex:1 0 5.6rem;width:auto;min-width:0;justify-content:center;font-size:.79rem;line-height:1.25;padding:.4rem .35rem;
-}
-.tw-ai-page:not(.is-full) .tw-policy-options button i {display:none;}
-.tw-ai-page:not(.is-full) .tw-policy-rail [data-action="method-report"] {
-  flex:none;width:auto;margin:0;font-size:.78rem;padding:.4rem;
-}
-.tw-ai-page:not(.is-full) .tw-analysis-grid {
-  --top-inset:calc(var(--toolbar-height) + var(--rail-height) + var(--ai-edge));
-  padding-inline:var(--canvas-pad);
-}
 
 /* Align the three top-bar surfaces on the same control-height baseline. */
 #identity {position:relative;padding:0;overflow:visible;box-shadow:none;}
@@ -272,13 +253,14 @@ body details.tw-collapse > :is(summary,div) {padding-inline:0;}
 .tw-ai-page [data-policy-summary] .tw-tile:first-child strong {color:var(--reading-teal);}
 #outdoor-card .tw-hero-value:not(.is-stale) .tw-num,.tw-ai-page .tw-volume-table tr:not(.is-current) td:last-child {color:var(--comparison-blue);}
 body .tw-pill[data-level="poor"],body .tw-pill[data-level="fault"],body .tw-alarm-row.is-critical strong,
-#indoor-card:has([data-part="co2-status"][data-level="poor"]) [data-part="co2"] {color:var(--issue-pink);}
+#indoor-card:has([data-part="co2-status"][data-level="poor"]) [data-part="co2"] {color:var(--comparison-blue);}
 
 .tw-card-ok > i.ph,.tw-iaq-badge:is([data-class="excellent"],[data-class="good"]) > i.ph,.tw-today-grid [data-tone="reading"] {color:var(--reading-teal);}
 .tw-today-grid [data-tone="reference"] {color:var(--comparison-blue);}
-.tw-today-grid [data-tone="issue"],.tw-iaq-badge[data-class="below"] :is(i.ph,strong) {color:var(--issue-pink);}
+.tw-today-grid [data-tone="issue"],.tw-iaq-badge[data-class="below"] :is(i.ph,strong) {color:var(--comparison-blue);}
 
-body[data-view="energy"] {--power:#e5a136;--series-1:#cb881e;--power-glow:transparent;}
+body[data-view="energy"] {--power:#f4b943;--power-ink:#dd971c;--power-glow:transparent;}
+:root[data-theme="dark"] body[data-view="energy"] {--power:#ffcb63;--power-ink:#ffd17a;}
 body[data-view="energy"] .tw-marker.is-powered .tw-marker-dot {outline:2px solid var(--power);outline-offset:1px;}
 body[data-view="energy"] .tw-sched-bar:not(.is-cut),body[data-view="energy"] .tw-sched-legend .is-ahu {background:var(--power);}
 body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var(--power);}
@@ -339,15 +321,13 @@ body[data-view="energy"] .tw-marker-label[data-level="power"]::before {color:var
 }
 #indoor-card .tw-stat { justify-items: start; padding-inline: 0; text-align: start; }
 
-:root:not([data-tier="narrow"]) body[data-view="home"]:not([data-showcase]) #dock-left {
-  width: calc(var(--room-tools-width, 19.25rem) / var(--overview-fit, 1) + 2 * var(--dock-pad));
-}
+
 :root:not([data-tier="narrow"]) body[data-view="home"]:not([data-showcase]) #dock-left > :is(.tw-card,.tw-ai-card) {
-  padding: .875rem 1.1875rem;
+  padding: 1.1667rem 1.5833rem;
 }
-body[data-view="home"] #dock-right > .tw-card { padding: 1.015625rem 1.25rem 1.09375rem; }
+body[data-view="home"] #dock-right > .tw-card { padding: 1.354rem 1.667rem 1.458rem; }
 @media (max-height: 879px) {
-  body[data-view="home"] #dock-right > .tw-card { padding: .859375rem 1.09375rem .9375rem; }
+  body[data-view="home"] #dock-right > .tw-card { padding: 1.146rem 1.458rem 1.25rem; }
 }
 
 body[data-view="home"] #ai-card:has(> .tw-ai-value:not(.tw-ai-off):not([hidden])) {

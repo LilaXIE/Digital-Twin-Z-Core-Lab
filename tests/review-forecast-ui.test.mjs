@@ -191,7 +191,7 @@ test("adjustment replay discloses the stronger comparator and never implies real
   }));
   const html = replayPanel({}, "co2", 60, samples.at(-1).t, samples, new Set(["challenger"]));
   assert.match(html, /common pairs/);
-  assert.match(html, /Replay tests the method/);
+  assert.match(html, /Replay uses historical weather/);
   assert.match(html, /Work hours/);
   assert.match(html, /800 ppm/);
   assert.match(html, /0 readings above/);

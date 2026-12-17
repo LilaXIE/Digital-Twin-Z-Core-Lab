@@ -1,22 +1,36 @@
 /* Investigation lives in the original assistant window and respects the
    user's contrast, tint, text size and reduced-transparency preferences. */
-#assistant .tw-case-start {
-  width: min(100%, 25rem);
-  height: auto;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  text-align: start;
-  white-space: normal;
-  padding: .75rem .9rem;
-  line-height: 1.45;
-  border-radius: 1.15rem;
-  column-gap: .65rem;
-  margin-bottom: .35rem;
-  color: var(--text);
+#assistant .tw-assistant-tools {
+  width: min(100%, 22rem);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: .25rem;
 }
-#assistant .tw-case-start i { font-size: 1.12rem; color: var(--text-2); }
-#assistant .tw-case-start strong { font-weight: 600; font-size: .88rem; }
-#assistant .tw-case-start small { display: block; font-size: .74rem; color: var(--text-2); }
+#assistant .tw-assistant-tools button {
+  flex: 1 1 0;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .32rem;
+  padding: .4rem .2rem;
+  min-width: 0;
+  max-width: 9rem;
+  min-height: 2.15rem;
+  background: transparent;
+  border: 0;
+  border-radius: .9rem;
+  font-size: .78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  transition: background .16s, color .16s;
+}
+#assistant .tw-assistant-tools button:is(:hover,:focus-visible) { background: var(--control-well); color: var(--text); }
+#assistant .tw-assistant-tools i { flex: none; font-size: 1rem; }
+:root:lang(en) #assistant .tw-assistant-tools button { flex-direction: column; justify-content: flex-start; }
 #assistant .tw-case, #assistant .tw-case-preview {
   grid-column: 1 / -1;
   font-size: .8rem;
@@ -34,10 +48,10 @@
 #assistant .tw-case > section { flex: 1 1 17rem; }
 #assistant .tw-case > section, #assistant .tw-case-preview {
   min-width: 0;
-  background: var(--tile);
+  background: var(--assistant-chip);
   border-radius: 1.12rem;
   padding: .85rem .92rem;
-  box-shadow: var(--elev-1);
+  box-shadow: var(--assistant-rim);
 }
 #assistant .tw-case > section:first-child, #assistant .tw-case > section:has(table) { flex-basis: 100%; }
 #assistant .tw-case h4 {
@@ -81,8 +95,6 @@
 #assistant .tw-case small { color: var(--text-2); font-size: .69rem; display: block; font-weight: 400; }
 #assistant .tw-case tbody tr:first-child { font-weight: 600; background: var(--wash-strong); }
 #assistant .tw-case tbody tr:first-child th { font-weight: 600; }
-#assistant .tw-case tbody tr + tr > * { border-top: 1px solid var(--line); }
-#assistant .tw-case tbody tr:nth-child(2) > * { border-top-color: transparent; }
 #assistant .tw-msg:has(.tw-case) .tw-evidence-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
@@ -94,5 +106,8 @@
 @media(max-width: 480px) {
   #assistant .tw-case > section {padding: .7rem .62rem;}
   #assistant .tw-case :is(td, th) {padding-inline: .1rem;}
-  #assistant .tw-case-start {padding-inline: .7rem;}
+  #assistant .tw-assistant-tools button {min-height: 2.5rem;}
+}
+@media(max-width:365px) {
+  #assistant .tw-assistant-tools button {flex-direction: column;}
 }

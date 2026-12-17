@@ -78,9 +78,8 @@ function comparison(row,review) {
     <p>${e.kind==="forecast" ?
       L("预测服务的实测历史，有新读数的时窗才计入。房间汇总可含上次读数。","預測服務的實測歷史，有新讀數的時窗才計入。房間彙總可含上次讀數。","Forecast service history. Windows require new observations. The room aggregate can include recent held readings.") :
       L("房间历史，至少三个测点的时窗均值取中位数。","房間歷史，至少三個測點的時窗均值取中位數。","Room history. Median of at least three sensor means.")} ${dateTime(e.received)} HKT</p>` : "";
-  const caveat = !full ? L("只比较完整时窗。缺测及跨越活动边界的部分不计入。","只比較完整時窗。缺測及跨越活動邊界的部分不計入。","Only complete windows inside the activity count. Gaps remain unverified.") :
-    !matched ? L("请核实现场条件。条件不同或未知时，只作同期观察。","請核實現場條件。條件不同或未知時，只作同期觀察。","Verify conditions. Different or unknown conditions allow observation only.") :
-    L("按手动确认的条件对照三种容积的均值。","按手動確認的條件對照三種容積的均值。","Three volume means compared under self-reported conditions.");
+  const coverage = !full ? L("时窗缺测","時窗缺測","Partial coverage") :
+    !matched ? L("同期观测","同期觀測","Concurrent observations") : "";
   const retry = !full && withinRange ? button("fetch",busy ?
     L("补查中…","補查中…","Checking…") : L("补查房间历史","補查房間歷史","Check room history"),
     busy || !data().connection.connected || data().roomHistoryLoading?"disabled":"") : "";
@@ -95,7 +94,7 @@ function comparison(row,review) {
     ${choice(row,"air",L("实测新风曲线","實測鮮風曲線","Measured airflow"))}
     </div>${observe}
     ${assessment?`<b>${assessment}</b>`:""}
-    <p>${caveat} ${L("窗值无法证明瞬时达标或节能。","窗值無法證明瞬時達標或節能。","Window values cannot verify instantaneous compliance or savings.")}</p>
+    ${coverage ? `<p>${coverage}</p>` : ""}
     ${retry}`;
 }
 
@@ -144,7 +143,7 @@ function draw() {
   selected=active?.saved;
   const content = `<section class="ar-log"><div class="ar-line"><div>
     <b>${L("会后复核","會後覆核","After the meeting")}</b>
-    <p>${L("仅保存在此浏览器，按实测时窗对照 CO₂。","僅保存在此瀏覽器，按實測時窗對照 CO₂。","Browser only. Compare CO₂ with measured windows.")}</p></div>
+    </div>
     <div class="ar-actions">${rows?.length ? button("toggle",L("记录","記錄","Records")+" · "+rows.length,`aria-expanded="${expanded}"`) : ""}
     ${input ? button("save",L("封存所选方案","封存所選方案","Save for review"),!rows || !data().connection.connected?"disabled":"") : ""}</div></div>
     <p role="status">${status(rows?note:key===undefined?"":"error")}</p>

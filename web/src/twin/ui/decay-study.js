@@ -38,7 +38,7 @@ function fields(study,r) {
   const {all:s}=r;
   const steps=study.stepMinutes;
   const warnings=[];
-  if(!s.above800)warnings.push(L("没有超过 800 ppm 的目标窗，无法判断高浓度漏报。","沒有超過 800 ppm 的目標時窗，無法判斷高濃度漏報。","No target windows exceeded 800 ppm. Miss risk is unknown."));
+  if(!s.above800)warnings.push(L("实测 > 800 ppm · 0","實測 > 800 ppm · 0","Observed > 800 ppm · 0"));
   else warnings.push(L("实测高于 800 ppm","實測高於 800 ppm","Observed above 800 ppm")+" · "+s.above800+" · "+
     L("漏报","漏報","Missed")+" "+s.persistenceMissed800+" → "+s.missed800);
   if(s.under50>s.persistenceUnder50)warnings.push(L("候选的大幅低估次数更多。","候選的大幅低估次數更多。","Large underestimates increased."));
@@ -63,7 +63,6 @@ function fields(study,r) {
     <p>${L("每窗取五台设备的末次读数。起点和目标窗均需五点齐全。工作时段按目标窗结束前一刻判断，采用预测日历工作日 08:30–19:00。","每窗取五部設備的末次讀數。起點及目標窗均需五點齊全。工作時段按目標時窗結束前一刻判斷，採用預測日曆工作日 08:30–19:00。","Both windows require last readings from all five sensors. Work hours are 08:30–19:00 on model workdays, just before the target window closes.")}</p>
     <p>${L("取此前 24 小时的第 10 百分位作背景。至少四台同时下降，房间中位数较上一小时附近下降至少 8 ppm、仍高于背景至少 20 ppm 时，将一阶衰减外推与现值各取一半。其余沿用现值。","取此前 24 小時的第 10 百分位作背景。至少四部同步下降，房間中位數較上一小時附近下降至少 8 ppm、仍高於背景至少 20 ppm 時，一階衰減外推與現值各佔一半。其餘沿用現值。","Background is the previous 24-hour 10th percentile. At least four sensors must decline, the median must drop at least 8 ppm in roughly an hour and remain at least 20 ppm above background. Only then blend first-order decay with persistence at equal weights.")}</p>
     <p>${L("历史不足或断档时沿用现值","歷史不足或中斷時沿用現值","Fallback for short or incomplete history")} · ${s.fallback} / ${s.n} · ${escape(study.method.version)}</p>
-    <p>${L("相邻窗口有关联。不同粒度、不同样本与网站实发预报不能直接排名。","相鄰時窗互相關聯。不同粒度、不同樣本與網站實發預報不可直接排名。","Adjacent windows overlap. These scores cannot rank different time grids or the issued forecasts.")}</p>
   </details>
   <div class="ds-bar"><span>${L("所有时距 · 逐窗配对","全部時距 · 逐窗配對","Individual pairs · all horizons")}</span>
     <button class="tw-button tw-button-small" type="button" data-export ${s.n?"":"disabled"}>${icon("ph-download-simple")} CSV</button></div>`;

@@ -89,12 +89,12 @@ export function caseHistory(review,key,now) {
 
 function historySection(report,key,now) {
   const title=L("回到事件发生时","回到事件發生時","At the event");
-  if(!report)return {title,lines:[L("未能核对七天历史。当前读数无法说明何时开始。","未能核對七天歷史。目前讀數無法說明何時開始。","Seven-day history unavailable. Current readings cannot establish onset.")]};
+  if(!report)return {title,lines:[L("七天历史缺失 · 起点未知","七天歷史缺失 · 起點未知","Seven-day history unavailable · Onset unknown")]};
   const {v,h,event:e,columns,rows,matches,total,before}=report;
   const foot=stamp(v.periodStart)+" – "+stamp(v.periodEnd)+" HKT · "+v.comparable+" / "+Math.round((h.stop-h.start)/(60000*v.stepMinutes))+" "+
     L("可比窗","可比窗","comparable slots")+" · "+v.stepMinutes+" min · "+L("末值，按窗起点标时","末值，按時窗起點標示","last sample, slot starts shown");
-  if(!e)return {title,foot,lines:[v.comparable?L("未发现连续三窗确认的变化。缺测时段仍需单独核查。","未發現連續三窗確認的變化。缺測時段仍需單獨核查。","No change confirmed across three windows. Gaps remain unassessed."):
-    L("没有可比窗口，无法判断变化。","沒有可比時窗，無法判斷變化。","No comparable slots to assess change.")]};
+  if(!e)return {title,foot,lines:[v.comparable?L("可比时窗内未见连续三窗变化。","可比時窗內未見連續三窗變化。","No sustained change across three comparable windows."):
+    L("暂无可比时窗","暫無可比時窗","No comparable windows")]};
   const kind=e.kind==="level"?L("超出参考带","超出參考帶","Outside reference"):e.kind==="change"?L("相对近期变化","相對近期變化","Recent shift"):L("相对历史同刻偏离","相對歷史同刻偏離","Same-slot shift");
   const status=e.status==="recovered"?L("确认恢复","確認恢復","Return confirmed")+" "+stamp(e.recoveryConfirmed):
     e.status==="interrupted"?L("后续证据中断","後續證據中斷","Evidence interrupted"):L("窗口末仍未确认恢复","時窗末仍未確認回復","No confirmed return by the end");
@@ -111,9 +111,9 @@ function historySection(report,key,now) {
   }
   const explanations=[
     L("首窗参考边界","首窗參考邊界","First-slot boundary")+" "+read(key,e.limit)+" · "+matches+" / "+total+" "+L("测点同向越界","測點同向越界","sensors beyond it in the same direction"),
-    L("同一窗内各设备的末次采样，无法确定先后或因果。缺测或测点变更显示为 —。","同一時窗內各設備的末次採樣，無法確定先後或因果。缺測或測點變更顯示為 —。","Last samples per slot cannot establish sequence or causality. Missing or changed contributors appear as —.")];
+    L("各测点取同窗末值，先后与因果待查。","各測點取同窗末值，先後及因果待查。","Last samples per window · Sequence and cause unknown")];
   if(comparisons.length)explanations.push(L("首窗绝对变化筛查线","首窗絕對變化篩查線","First-slot change screens")+" · "+comparisons.map(r=>r.label+" "+read(r.key,floors[r.key])).join(" · "));
-  if(now-h.stop>2*v.stepMinutes*60000)explanations.push(L("历史结束较早，不推断此后状态。","歷史結束較早，不推斷此後狀態。","Older snapshot. No inference after the last slot."));
+  if(now-h.stop>2*v.stepMinutes*60000)explanations.push(L("历史数据更新延迟","歷史資料更新延遲","History delayed"));
   return {title,lines,foot,explanations,table:{columns:columns.map(c=>[c.label,stamp(c.at)]),
     rows:rows.map(r=>[r.label,r.unit,...r.values.map(v=>finite(v)?fmt(v,1):"—")])}};
 }
@@ -135,7 +135,7 @@ function particleSection(ctx){
   return {title:L("同机双通道","同機雙通道","Two channels, one instrument"),lines:[
     r.pairs?L("PM₂.₅ 与 PM₁₀ 同值","PM₂.₅ 與 PM₁₀ 同值","Equal PM₂.₅ and PM₁₀")+" "+r.equal+"/"+r.pairs+" · PM₂.₅ > PM₁₀ "+r.reversed+"/"+r.pairs:
       L("没有同刻有效配对。","沒有同時有效配對。","No valid matching pairs."),
-    L("AM308-01 是唯一颗粒物测点。两个通道无法独立验证读数或证明故障。","AM308-01 是唯一顆粒物測點。兩個通道無法獨立驗證讀數或證明故障。","AM308-01 is the only particle sensor. Its two channels cannot independently verify a reading or establish a fault.")],
+    L("AM308-01 单点 · 待独立复测","AM308-01 單點 · 待獨立覆測","AM308-01 · Single sensor, cross-check pending")],
     foot:r.pairs?hk(r.first)+" – "+hk(r.last)+" HKT · "+(r.archive?L("设备历史分窗末值","設備歷史分窗末值","device window ends"):L("已加载配对","已載入配對","loaded pairs")):""};
 }
 
@@ -143,12 +143,12 @@ function forecastSection(ctx,metric,key,reading,ledger){
   const f=forecastTrust(ctx.dataset.forecast,metric,60,ctx.now,true);
   const lines=[];
   if(f.status==="out-of-range"||reading&&outsideModel(metric,reading.value)) {
-    lines.push(L("读数超过模型适用范围，不能据限幅结果判断即将恢复。","讀數超出模型適用範圍，無法依限幅結果判斷即將回復。","A reading is outside the model range. A clipped prediction cannot establish recovery."));
+    lines.push(L("读数超出模型适用范围，恢复状态待实测。","讀數超出模型適用範圍，回復狀態待實測。","Reading outside the model range. Recovery check pending."));
   }else if(f.usable){
     lines.push(timeOf(f.originAt)+" · "+read(key,f.current)+" → "+timeOf(f.targetAt)+" HKT · "+read(key,f.predicted));
     if(finite(f.low80)&&finite(f.high80))lines.push(L("80% 预测区间","80% 預測區間","80% interval")+" "+fmt(f.low80,1)+" – "+read(key,f.high80));
     if(f.status==="degraded")lines.push(L("输入质量受限。","輸入品質受限。","Degraded input quality."));
-  }else lines.push(L("当前没有可复核的有效预报。","目前沒有可覆核的有效預報。","No verifiable current forecast."));
+  }else lines.push(L("暂无有效预报","暫無有效預報","No current forecast"));
   let foot="";
   if(ledger?.status==="ready") {
     const {paired,pending,waiting}=partitionForecasts(ledger.rows,ctx.now);
@@ -156,8 +156,6 @@ function forecastSection(ctx,metric,key,reading,ledger){
     const {all:s}=auditScores(rows,metric);
     if(s.samples&&finite(s.mae)&&finite(s.persistenceMae)){
       lines.push(L("实发误差 MAE","實發誤差 MAE","Issued MAE")+" "+fmt(s.mae,2)+" / "+L("沿用现值","沿用現值","persistence")+" "+fmt(s.persistenceMae,2)+" "+units[key]+" · n = "+s.samples);
-      if(s.mae>=s.persistenceMae)lines.push(L("这批实发未胜过沿用现值。","這批實發未勝過沿用現值。","No improvement over persistence on these pairs."));
-      else lines.push(L("仅说明本批平均误差较小，样本可能重叠。","僅說明本批平均誤差較小，樣本可能重疊。","Lower error on this sample. Outcomes may overlap."));
       foot=(ledger.persistent?L("本浏览器","此瀏覽器","This browser"):L("本页","此頁","This page"))+" · "+
         hk(Math.min(...rows.map(r=>r.t)))+" – "+hk(Math.max(...rows.map(r=>r.t)))+" HKT";
     }else lines.push(L("本机尚无到期配对，待核对","本機尚無到期配對，待核對","No verified pairs yet. Pending")+" "+(pending.length+waiting.length));
@@ -209,7 +207,7 @@ function trialSection(ctx,actions){
   }
   lines.push(...holds.map(code=>holdReason(code,row)).filter(Boolean));
   if(p.syncing)lines.push(L("沿用上一轮完整试算。","沿用上一輪完整試算。","Showing the prior aligned trial."));
-  return {title,lines,explanations,foot:L("只读试算。未执行，未核证节电。","唯讀試算。未執行，未核證節電。","Read-only trial. No dispatch or verified savings.")};
+  return {title,lines,explanations,foot:L("新风试算","鮮風試算","Ventilation trial")};
 }
 
 function nextCheck(metric,reading,pm,level){
@@ -264,7 +262,7 @@ function exportCase(title,checks,sections,now) {
 export function investigate(ctx,metric,review,ledger) {
   const result={mode:"investigate",cards:[],actions:[],sources:[],followups:[]};
   const summary=caseSummary(ctx,metric);
-  if(!summary)return {...result,text:L("需要连接 ZB202 实时数据，回放或演示期间不开展调查。","需要連接 ZB202 即時資料，重播或示範期間不進行調查。","Connect to live ZB202 data. Investigations are disabled in replay and demo modes.")};
+  if(!summary)return {...result,text:L("调查需要 ZB202 实时数据。","調查需要 ZB202 即時資料。","Investigations require live ZB202 data.")};
   const {title,checks,key,r}=summary;
   const report=caseHistory(review,key,ctx.now);
   const checksByTopic=new Map([["history",historySection(report,key,ctx.now)]]);

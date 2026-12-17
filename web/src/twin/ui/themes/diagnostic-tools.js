@@ -35,9 +35,7 @@ function settingsTool(p, show, apply, L, defaults) {
   ];
   const dialog = show(L("诊断参数", "診斷參數", "Diagnostic settings"), `
     <form class="dg-form">
-      <p>${L("按 24 小时制填写整点。结束时间早于开始时间时，视为跨夜。仅用于诊断，不会调整设备排程。",
-        "按 24 小時制填寫整點。結束時間早於開始時間時，視為跨夜。僅用於診斷，不會調整設備排程。",
-        "Use whole hours on a 24-hour clock. An earlier end hour means an overnight shift. These settings only affect the analysis.")}</p>
+      <p>${L("24 小时制整点，结束时间较早时按跨夜计算。","24 小時制整點，結束時間較早時按跨夜計算。","Use whole hours. An earlier end time means an overnight shift.")}</p>
       ${fields.map(([key, label, min, step, max]) => `<label>${escapeHtml(label)}
         <input type="number" name="${key}" value="${escapeHtml(p[key])}" required min="${min}" step="${step}"
           inputmode="${step === 1 ? "numeric" : "decimal"}"${max == null ? "" : ` max="${max}"`}></label>`).join("")}
@@ -90,9 +88,7 @@ function importError(error, L) {
 function importTool(show, loadCSV, L) {
   const dialog = show(L("导入 CSV", "匯入 CSV", "Import CSV"), `
     <form class="dg-form">
-      <p>${L("文件只在此浏览器内解析，不会上传。可使用房间导出的 CSV，或填写空白模板。",
-        "檔案只在此瀏覽器內處理，不會上載。可使用房間匯出的 CSV，或填寫空白範本。",
-        "Your file stays in this browser. Use a room CSV export or fill in the blank template.")}</p>
+      <p>${L("本机读取房间 CSV 或填写好的模板。","本機讀取房間 CSV 或填妥的範本。","Open a room CSV or completed template locally.")}</p>
       <label class="dg-file">${L("选择文件", "選擇檔案", "Choose file")} (UTF-8)
         <input type="file" name="csv" accept=".csv,text/csv" required></label>
       <p>${L("保留 timestamp 和至少一列指标。提供两个或以上不同的本地时间（YYYY-MM-DD HH:mm），缺测留空。机组状态用 1 表示开，0 表示关。",

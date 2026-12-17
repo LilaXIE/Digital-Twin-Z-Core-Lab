@@ -20,28 +20,28 @@ import { loadReviewCase, caseNotice } from "./dispatch-archive.js";
 import archive from "../../../../data/forecast/backtest.json";
 
 const copy = {
-  results: ["所选方案的运行分析", "所選方案的運行分析", "Selected policy analysis"],
+  results: ["方案分析", "方案分析", "Policy analysis"],
   siteRecords: ["现场记录、日程与反馈", "現場紀錄、日程與回饋", "Site records, calendar and feedback"],
   projected: ["本方案模拟", "本方案模擬", "Policy projection"],
   standardEnergy: ["工况估算（室外 27 °C／78% RH，室内 24 °C／60% RH，空气密度 1.2 kg/m³）", "工況估算（室外 27 °C／78% RH，室內 24 °C／60% RH，空氣密度 1.2 kg/m³）", "Scenario estimate (outside 27 °C / 78% RH, inside 24 °C / 60% RH, air density 1.2 kg/m³)"],
   siteHistory: ["现场历史记录", "現場歷史紀錄", "Recorded site history"],
-  headroom: ["模拟峰值距 CO₂ 限值", "模擬峰值距 CO₂ 限值", "CO₂ limit minus simulated peak"],
-  errorScope: ["下表误差来自现场已发布的环境预测。各通风方案的实测误差需要相应的执行与浓度记录。", "下表誤差來自現場已發出的環境預測。各通風方案的實測誤差需要相應的執行與濃度紀錄。", "The scores below evaluate issued site forecasts. Field errors for each ventilation policy require matched records of execution and measured CO₂."],
-  sharedTarget: ["该环境量使用现场共用预测模型。", "此環境量採用現場共用預測模型。", "This variable uses the shared site forecasting model."],
-  saving: ["相对固定风量减少的新风", "相對定風量減少的新風", "Air volume saved against fixed flow"],
-  roomInputs: ["预计人数是各方案的共同输入", "預計人數是各方案的共同輸入", "Expected occupancy is a shared policy input"],
-  comparison: ["四种方案的累计新风量","四種方案的累計新風量","Outdoor-air volume by policy"],
-  chartDetails: ["图表与数据说明","圖表與數據說明","Chart and data details"],
-  energyDetails: ["计算条件与历史明细","計算條件與歷史明細","Calculation inputs and historical totals"],
+  headroom: ["模拟 CO₂ 峰值余量", "模擬 CO₂ 峰值餘量", "Simulated CO₂ headroom"],
+  errorScope: ["误差取自已发预报。方案实测需匹配执行记录与 CO₂ 读数。", "誤差取自已發預報。方案實測需配對執行紀錄與 CO₂ 讀數。", "Errors cover issued forecasts. Policy checks require matching control logs and CO₂ readings."],
+  sharedTarget: ["共用现场预测", "共用現場預測", "Shared site forecast"],
+  saving: ["相对定风量减少的新风量", "相對定風量減少的鮮風量", "Less outdoor air vs fixed flow"],
+  roomInputs: ["各方案共用预计人数", "各方案共用預計人數", "Shared occupancy forecast"],
+  comparison: ["各方案累计新风量","各方案累計鮮風量","Outdoor-air volume by policy"],
+  chartDetails: ["图表数据","圖表數據","Chart data"],
+  energyDetails: ["计算条件与历史数据","計算條件與歷史數據","Inputs and history"],
   accuracyDetails: ["回测样本与误差表","回測樣本與誤差表","Evaluation samples and errors"],
   rationale: ["方案思路", "方案思路", "Rationale"],
-  window: ["共用环境预测将最近 6 小时的传感器数据按 10 分钟对齐，预测未来 10 分钟至 24 小时。", "共用環境預測將最近 6 小時的感測器資料按 10 分鐘對齊，預測未來 10 分鐘至 24 小時。", "The shared environmental forecast aligns the last six hours of readings to ten-minute intervals and predicts ten minutes to 24 hours ahead."],
+  window: ["按 10 分钟汇总近 6 小时读数，预测未来 10 分钟至 24 小时。", "按 10 分鐘彙總近 6 小時讀數，預測未來 10 分鐘至 24 小時。", "Inputs cover 6 h in 10 min intervals. Forecasts span 10 min to 24 h."],
   inputs: ["输入与计算", "輸入與計算", "Inputs and calculation"],
-  outcome: ["模拟结果与现场验证", "模擬結果與現場驗證", "Simulated outcome and field evidence"],
-  model: ["单区 CO₂ 质量平衡用当前浓度、室外浓度、房间体积、预计人数及人均排放量，逐分钟计算人员排放与新风稀释后的浓度。", "單區 CO₂ 質量平衡使用當前濃度、室外濃度、房間體積、預計人數及人均排放量，逐分鐘計算人員排放與新風稀釋後的濃度。", "A single-zone CO₂ balance starts at the current reading and advances one minute at a time using outdoor CO₂, room volume, occupancy, emissions per person and outdoor airflow."],
-  unknownCadence: ["现场采样间隔暂无记录", "現場採樣間隔暫無紀錄", "Field sampling interval unavailable"],
-  simulationOnly: ["节能核证需对照现场风量、执行记录与电表读数。", "節能核證須對照現場風量、執行紀錄與電錶讀數。", "Verifying energy savings requires measured airflow, control logs and metered electricity."],
-  decision: ["预测控制首步的决定因素", "預測控制首步的決定因素", "First predictive action is governed by"],
+  outcome: ["模拟结果与回测", "模擬結果與回測", "Simulation and backtest"],
+  model: ["单区 CO₂ 平衡按分钟计算，输入为室内外浓度、房间体积、人数、人均排放和新风量。", "單區 CO₂ 平衡按分鐘計算，輸入為室內外濃度、房間體積、人數、人均排放和鮮風量。", "Minute-by-minute CO₂ balance uses indoor and outdoor levels, room volume, occupancy, per-person emissions and airflow."],
+  unknownCadence: ["缺少采样间隔", "缺少採樣間隔", "Sampling interval unavailable"],
+  simulationOnly: ["节能核证待补风量、控制记录和电表读数。", "節能核證待補風量、控制紀錄和電錶讀數。", "Savings verification needs airflow, control logs and meter readings."],
+  decision: ["首步控制依据", "首步控制依據", "First control step"],
   minimum: ["未来占用下的新风下限", "預計佔用人數下的新風下限", "Minimum ventilation for anticipated occupancy"],
   capacity: ["可用风量上限", "可用風量上限", "Available airflow capacity"],
   concentration: ["未来浓度目标", "預測濃度目標", "Projected concentration target"],
@@ -49,21 +49,21 @@ const copy = {
   simulated: ["方案模拟", "方案模擬", "Policy simulation"],
   trajectory: ["室内 CO₂ 预测", "室內 CO₂ 預測", "Projected indoor CO₂"],
   flowPlan: ["新风量计划", "新風量計劃", "Outdoor-air schedule"],
-  difference: ["与固定风量相比的累计新风变化", "與定風量相比的累計新風變化", "Outdoor-air volume change from fixed flow"],
-  accuracyNote: ["这些曲线是该方案下的模拟结果。现场预测误差见共用环境预测。", "這些曲線是此方案下的模擬結果。現場預測誤差見共用環境預測。", "These curves simulate the selected policy. Recorded forecast errors are available under shared environmental forecasts."],
-  fixedWhy: ["整段使用既有假设风量，计算相同人数轨迹下的 CO₂ 变化和送入室内的新风总量。", "全段採用現有假設風量，計算相同人數軌跡下的 CO₂ 變化及新風總量。", "Holds the assumed existing flow constant and projects CO₂ and air volume for the occupancy trajectory."],
-  feedbackWhy: ["每 10 分钟根据当前模拟 CO₂ 调整风量，从人数和面积要求的下限逐步增至设备上限。", "每 10 分鐘按當前模擬 CO₂ 調節風量，從人數及面積要求的下限逐步增至設備上限。", "Every ten minutes, simulated CO₂ determines how far to raise flow above the area and occupancy minimum toward capacity."],
-  plannedWhy: ["按系统已发布的风量计划推演浓度。临时增员会改变浓度轨迹，便于检验原计划的余量。", "按系統已發出的風量計劃推算濃度。臨時增員會改變濃度軌跡，可檢驗原計劃的餘量。", "Projects CO₂ using the issued ventilation schedule. Extra arrivals test how much headroom the issued schedule provides."],
+  difference: ["累计新风量变化（对比定风量）", "累計鮮風量變化（對比定風量）", "Volume change vs fixed flow"],
+  accuracyNote: ["方案模拟 · 现场误差见共用预测", "方案模擬 · 現場誤差見共用預測", "Policy simulation · Site errors under shared forecasts"],
+  fixedWhy: ["假设现有风量不变，作为 CO₂ 与累计新风量的比较基准。", "假設現有風量不變，作為 CO₂ 與累計鮮風量的比較基準。", "The assumed existing flow sets the baseline for CO₂ and air volume."],
+  feedbackWhy: ["每 10 分钟按模拟 CO₂ 调风，范围从人数与面积对应的下限到设备上限。", "每 10 分鐘按模擬 CO₂ 調風，範圍由人數及面積對應的下限至設備上限。", "Every 10 min, simulated CO₂ sets flow between the occupancy and area minimum and equipment capacity."],
+  plannedWhy: ["沿用已发布的风量计划，试算临时增员后的 CO₂ 余量。", "沿用已發出的風量計劃，試算臨時增員後的 CO₂ 餘量。", "The issued airflow plan tests CO₂ headroom for extra arrivals."],
   hybrid: ["负荷校正与误差裕量预测控制", "負荷校正與誤差裕量預測控制", "Load-corrected, error-aware predictive control"],
   plannedName: ["已发布的新风计划", "已發佈的鮮風計劃", "Issued ventilation plan"],
   stressLine: ["扰动情景","擾動情境","Stress case"],
   scenario: ["原等效负荷", "原等效負荷", "Original load"],
-  catalog: ["四种方案共用同一房间和人数情景。固定风量提供参照，比例反馈响应当前浓度，第三种沿用系统已发布的风量计划，第四种方案按预测误差及近期排放负荷调整新风。", "四種方案共用同一房間及人數情境。定風量提供參照，比例回饋按當前濃度調節，日程最佳化沿用系統已產生的風量計劃，第四種方案按預測誤差及近期排放負荷調節新風。", "Four approaches share the room and occupancy scenario. Fixed flow supplies the reference. Proportional feedback responds to concentration. Schedule-aware optimisation uses the issued plan. Load-corrected control adjusts for recent emissions and forecast errors."],
+  catalog: ["同一人数情景下，对比定风量、CO₂ 反馈、已发计划和负荷校正预测控制。", "同一人數情境下，比較定風量、CO₂ 回饋、已發計劃和負荷校正預測控制。", "Compare fixed flow, CO₂ feedback, the issued plan and predictive control under the same occupancy."],
   comfortLimit:["温湿度参考带","溫濕度參考帶","Thermal comfort band"],
-  design: ["第四种方案按 10 分钟分段搜索未来一小时的风量，临近停机时缩短时域。本站模型与持续值的融合权重按预测时距单独拟合。过去 24 小时至少有 8 个已验证融合误差时，取其第 90 百分位形成单侧裕量。将 60 分钟浓度上界与既有风量情景比较，按提前量逐步引入正偏差。同时用 CO₂ 变化反演近期负荷，超出预计人数的部分在 30 分钟内衰减。对两种扰动分别检验，优先检查通风下限与 CO₂ 约束，再比较温湿度越界风险、冷却用电和风量变化。", "第四種方案每 10 分鐘分段搜尋未來一小時的風量，臨近停機時縮短時域。本站模型與持續值的融合權重按預測時距分別擬合。過去 24 小時至少有 8 個已驗證融合誤差時，取其第 90 百分位形成單側裕量。將 60 分鐘濃度上界與現有風量情境比較，按預測時距逐步引入正偏差。同時以 CO₂ 變化反演近期負荷，超出預計人數的部分在 30 分鐘內衰減。分別檢驗兩種擾動，先查通風下限與 CO₂ 限制，再比較溫濕度越界風險、冷卻用電和風量變化。", "The fourth policy searches up to one hour ahead in ten-minute steps, stopping at AHU shutdown. Persistence and the site model are blended separately at each lead. With eight resolved blend errors in the last day, their 90th percentile gives a one-sided allowance. Positive excess over the fixed-flow 60-minute projection enters gradually. Recent CO₂ changes independently estimate excess emission load, which decays over thirty minutes. Both paths are checked against minimum ventilation and CO₂ targets, then thermal risk, cooling and flow changes are compared."],
-  status: ["输入不足时按可用的人数轨迹进行物理推演。增员情景在已发布计划之后发生。下表为模拟结果。", "輸入不足時按可用的人數軌跡進行物理推演。增員情境發生於計劃發出後。下表為模擬結果。", "Missing inputs fall back to the available occupancy trajectory and physical model. Extra arrivals occur after the original plan was issued. Results below are simulated."],
+  design: ["每 10 分钟选一次风量，最多推演 60 分钟，停机即止。模型与现值按预测时距加权。近 24 小时有至少 8 个已核对误差时，取 P90 作单侧裕量。分别检验 60 分钟上界相对定风量的正偏差和 30 分钟内衰减的额外排放负荷。先满足新风下限与 CO₂ 约束，再比较温湿度风险、冷却用电和风量变化。", "每 10 分鐘選一次風量，最多推算 60 分鐘，停機即止。模型與現值按預測時距加權。近 24 小時有至少 8 個已核對誤差時，取 P90 作單側餘量。分別檢驗 60 分鐘上限相對定風量的正偏差和 30 分鐘內衰減的額外排放負荷。先滿足鮮風下限與 CO₂ 限制，再比較溫濕度風險、冷卻用電和風量變化。", "The model searches 10 min steps up to 60 min or shutdown. Each lead blends the forecast with the last reading. At least 8 matched errors in 24 h set the one-sided P90 margin. Separate tests cover excess over the fixed-flow 60 min projection and extra load decaying over 30 min. Feasible flows meet ventilation and CO₂ limits before comparison on thermal risk, cooling and flow changes."],
+  status: ["模拟采用现有人数轨迹，临时增员发生在计划发布后。", "模擬採用現有人數軌跡，臨時增員發生於計劃發出後。", "Simulation follows available occupancy data, with extra arrivals after plan issue."],
   margin: ["60 分钟融合预测上界（经验估计）", "60 分鐘融合預測上界（經驗估計）", "60-minute blended upper estimate"],
-  cadence: ["CO₂ 传感器实际报告间隔", "CO₂ 感測器實際報告間隔", "Observed CO₂ sensor reporting intervals"],
+  cadence: ["CO₂ 实测上报间隔", "CO₂ 實測上報間隔", "CO₂ reporting interval"],
   blend: ["在线加权组合预测", "在線加權組合預測", "Adaptive forecast blending"],
   mlWeight: ["机器学习权重", "機器學習權重", "ML weight"],
   load: [
@@ -73,9 +73,9 @@ const copy = {
   ],
   sensitivity: ["风量假设敏感范围", "假設風量的敏感範圍", "Airflow sensitivity range"],
   loadNote: [
-    "取最近三个相隔 10 分钟的 30 分钟 CO₂ 变化窗口，按单区质量平衡反推排放负荷，取中位数降噪。中心值采用假设的既有风量，范围比较零风量、既有风量和最大风量。该范围仅反映风量假设的影响。",
-    "取最近三個相隔 10 分鐘的 30 分鐘 CO₂ 變化時段，按單區質量平衡反推排放負荷，取中位數降低雜訊。中心值採用假設的現有風量，範圍比較零風量、現有風量及最大風量，只反映風量假設的影響。",
-    "Three overlapping 30-minute CO₂ changes, ten minutes apart, give mass-balance estimates of the emission load. Their median reduces noise. The central estimate assumes existing flow. The range compares zero, existing and maximum flow and describes airflow sensitivity only.",
+    "取 3 个相隔 10 分钟的 30 分钟窗口，按 CO₂ 平衡反推负荷并取中位数。中心值用假设的现有风量，范围覆盖零、现有和最大风量。",
+    "取 3 個相隔 10 分鐘的 30 分鐘時段，按 CO₂ 平衡反推負荷並取中位數。中心值用假設的現有風量，範圍涵蓋零、現有和最大風量。",
+    "Median load from three 30 min CO₂ balances spaced 10 min apart. The estimate assumes existing flow. The range compares zero, existing and maximum flow.",
   ],
   cold: ["冷", "冷", "Cold"],
   hot: ["热", "熱", "Hot"],
@@ -85,15 +85,15 @@ const copy = {
     "Feedback reference temperature (session simulation)",
   ],
   comfortBasis: [
-    "参照 Zhang 等（2026）表 3，香港时间每天从 24 °C 开始，五档投票分别调整 +1、+0.5、0、−0.5、−1 °C，限制在 22–26 °C。本页仅演算参考温度。",
-    "依據 Zhang 等（2026）表 3，每日按香港時間從 24 °C 起算，五級投票分別調整 +1、+0.5、0、−0.5、−1 °C，限制於 22–26 °C。本頁僅模擬參考溫度。",
-    "Following Zhang et al. (2026), Table 3, the daily Hong Kong reference starts at 24 °C. Five sensation votes shift it by +1, +0.5, 0, −0.5 or −1 °C within 22–26 °C. This is a simulated reference.",
+    "Zhang 等（2026）表 3 · 香港每日初值 24 °C，五档反馈调整 +1、+0.5、0、−0.5、−1 °C，范围 22–26 °C。",
+    "Zhang 等（2026）表 3 · 香港每日初值 24 °C，五級回饋調整 +1、+0.5、0、−0.5、−1 °C，範圍 22–26 °C。",
+    "Zhang et al. (2026), Table 3 · Daily Hong Kong reset to 24 °C. Votes adjust by +1, +0.5, 0, −0.5 or −1 °C within 22–26 °C.",
   ],
   lowest: ["本窗口平均绝对误差最低", "本時段平均絕對誤差最低", "Lowest MAE in this window"],
   noEvents: [
-    "此窗口未观测到超限，无法评估漏报率。",
-    "此時段未觀測到超限，無法評估漏報率。",
-    "No observed exceedances in this window. Miss rate cannot be estimated.",
+    "无超限样本",
+    "無超限樣本",
+    "No observed exceedances",
   ],
   transfer: [
     "可拓展的模型与所需数据",
@@ -101,18 +101,18 @@ const copy = {
     "Model extensions and required measurements",
   ],
   transferNote: [
-    "双时域负荷预测提示需按提前量单独选模；本页的在线组合以本站已揭晓的误差学习权重。末端与占用区的时空关联、图网络和 Brick 语义模型可支撑多房间扩展，需先建立传感器、末端及服务区域映射。除湿新风策略需实测湿度与设备性能，RC 热模型需温度响应及设备输入，迁移学习需保留本站时间顺序测试集。",
-    "雙時域負荷預測說明應按預測時距分開選模；本頁的在線組合根據本站已觀測的誤差學習權重。末端與使用區域的時空關聯、圖網絡及 Brick 語義模型可支援多房間擴展，須先建立感測器、末端及服務區域的對應。除濕新風策略需要實測濕度與設備性能，RC 熱模型需要溫度響應及設備輸入，遷移學習須保留本站的時序測試集。",
-    "Dual-horizon load forecasting motivates evaluating each lead separately. The online blend is a site adaptation fitted to resolved errors. Terminal–zone correlations, graph networks and Brick can support multi-room extensions once sensors, terminals and served zones are mapped. Desiccant ventilation requires humidity and plant performance measurements. RC models need temperature response and equipment inputs. Transfer learning requires a held-out site time series.",
+    "各时距独立选模。多房间图网络与 Brick需先映射传感器、末端和区域。除湿需湿度与设备性能，RC 模型需温度响应和设备输入，迁移学习需本地时序测试集。",
+    "各時距獨立選模。多房間圖網絡與 Brick須先對應感測器、末端和區域。除濕需濕度與設備性能，RC 模型需溫度響應和設備輸入，遷移學習需本地時序測試集。",
+    "Models vary by lead. Multi-room graph models and Brick need sensor, terminal and zone mappings. Dehumidification needs humidity and equipment data. RC models need temperature response and plant inputs. Transfer learning requires a site time-series test set.",
   ],
   scope: ["文献适用范围", "文獻適用範圍", "Where the research applies"],
   scopeNote: [
-    "人数反演借鉴 Wang 与 Jin 的动态 CO₂ 平衡和后续现场验证。这里用本站风量假设并显式显示敏感性。热舒适采用现场研究的五档规则。多区协调、洁净室压差、冷站能量梯度和个性化强化学习分别需要分区风量、压差、设备功率或长期个人反馈。ZB202 单区数据尚不足以在本站验证这些策略。设备节能核证还需要独立计量和基线误差分析。",
-    "人數反演採用 Wang 與 Jin 的動態 CO₂ 平衡思路及其後的現場驗證。本頁使用本站風量假設並顯示敏感性。熱舒適採用現場研究的五級規則。多區協調、潔淨室壓差、冷站能量梯度和個人化強化學習分別需要分區風量、壓差、設備功率或長期個人回饋。現有單區數據不足以在本站驗證這些策略。設備節能核證仍需獨立計量及基線誤差分析。",
-    "Equivalent occupancy adapts the dynamic CO₂ balance of Wang and Jin and its subsequent field validation. Site airflow assumptions are shown through sensitivity. Comfort uses the five-level field-study rule. Multi-zone coordination, cleanroom pressure control, cooling-plant gradient optimisation and personalised RL require zone flows, pressure, equipment power or longitudinal individual feedback, respectively. These strategies cannot yet be validated with this room’s data. Verifying energy savings requires independent metering and baseline uncertainty analysis.",
+    "人数反演参考 Wang 与 Jin 的 CO₂ 平衡。舒适反馈采用五档规则。多区协调、压差控制、冷站优化和个性化控制仍需分区风量、压差、设备功率和个人反馈。",
+    "人數反演參考 Wang 與 Jin 的 CO₂ 平衡。舒適回饋採用五級規則。多區協調、壓差控制、冷站優化和個人化控制仍需分區風量、壓差、設備功率和個人回饋。",
+    "Occupancy follows Wang and Jin’s CO₂ balance. Comfort uses a five-point scale. Multizone, pressure, plant and personal control still need zone flows, pressure readings, equipment power and personal feedback.",
   ],
   button: ["算法方案", "演算法方案", "Methods"],
-  title: ["预测与控制方案", "預測與控制方案", "Forecast and control methods"],
+  title: ["方案与研究依据", "方案與研究依據", "Policy and research"],
   report: ["核心思路与研究依据", "核心思路與研究依據", "Design rationale and evidence"],
   predictions: [
     "CO₂ 预测 · 时间顺序回测",
@@ -123,9 +123,9 @@ const copy = {
   n: ["样本数", "樣本數", "Samples"],
   period: ["历史回测区间", "歷史回測期間", "Historical evaluation period"],
   forecastNote: [
-    "各列为该提前量的平均绝对误差（ppm），越小越好。所有模型按相同未来时刻评分。",
-    "各欄為相應預測時距的平均絕對誤差（ppm），愈小愈好。各模型按相同未來時刻評分。",
-    "Mean absolute error (ppm) at each lead time. Lower is better. Models are evaluated at the same target times.",
+    "同一目标时刻的平均绝对误差（ppm）",
+    "同一目標時刻的平均絕對誤差（ppm）",
+    "Mean absolute error at matched times (ppm)",
   ],
   persistence: ["持续值基准", "持續值基準", "Persistence baseline"],
   boosted: ["岭回归＋残差提升树", "嶺迴歸＋殘差提升樹", "Ridge with boosted residual trees"],
@@ -144,38 +144,38 @@ const copy = {
   volume: ["累计新风", "累計新風", "Outdoor-air volume"],
   over: ["超限时间", "超限時間", "Time above limit"],
   note: [
-    "各方案采用相同的初始 CO₂、人数轨迹及最长 60 分钟的运行区间；遇停机截断。风量和超限分钟数来自模型。",
-    "各方案採用相同的初始 CO₂、人數軌跡及最長 60 分鐘的運行時段；遇停機即截斷。風量及超限分鐘數均由模型估算。",
-    "Policies share the initial CO₂, occupancy path and up to 60 minutes of AHU operation, ending at the next shutdown. Air volume and minutes above the limit are model estimates.",
+    "各方案共用起始 CO₂ 和人数轨迹，最多模拟 60 分钟，停机即止。",
+    "各方案共用起始 CO₂ 和人數軌跡，最多模擬 60 分鐘，停機即止。",
+    "All trials start from the same CO₂ and occupancy path and run up to 60 min or shutdown.",
   ],
   waiting: [
-    "当前缺少有效运行数据，或 AHU 已停机。",
-    "目前缺少有效運行數據，或空氣處理機組已停機。",
-    "No valid operating scenario is available, or the AHU is off.",
+    "运行数据不足或 AHU 已停机",
+    "運行數據不足或 AHU 已停機",
+    "Missing operating data or AHU off",
   ],
   demo: ["演示数据 · 情景模拟", "示範數據 · 情境模擬", "Demo data · simulated scenario"],
-  live: ["最近三天的滚动回放", "最近三天的滾動回算", "Rolling replay over the past three days"],
+  live: ["近 3 天滚动回放", "近 3 天滾動回算", "3-day replay"],
   insufficient: [
-    "有效样本不足；暂不评价该候选模型。",
-    "有效樣本不足；暫不評估此候選模型。",
-    "Insufficient matched observations to assess the challenger.",
+    "配对样本不足",
+    "配對樣本不足",
+    "Too few matched readings",
   ],
   forecastReport: [
-    "房间传感器读数对齐为 10 分钟序列。模型利用最近 6 小时的 CO₂、温湿度、噪声、照度和用电等信号，以及前一天和前一周的同期信息，分别预测未来 10 分钟至 24 小时。持续值、典型日和衰减偏差提供简单对照；岭回归提取线性规律，提升树学习剩余的非线性误差。按提前量比较滚动回测误差，数据不足时可降级。",
-    "房間感測器數據按 10 分鐘對齊。模型利用最近 6 小時的 CO₂、溫濕度、噪音、照度和用電等訊號，以及前一天和前一星期的同期資料，分別預測未來 10 分鐘至 24 小時。持續值、典型日及衰減偏差提供簡單對照；嶺迴歸擷取線性規律，提升樹學習餘下的非線性誤差。系統按預測時距比較滾動回測誤差，資料不足時可改用較簡單的方法。",
-    "Observations are aligned to ten-minute intervals. Six hours of CO₂, temperature, humidity, sound, light and power, plus same-time daily and weekly lags, inform separate forecasts from ten minutes to 24 hours. Persistence, day profiles and damped anomalies provide references. Ridge regression captures linear effects; boosted trees learn residual structure. Rolling tests rank models by lead, with simpler fallbacks for incomplete data.",
+    "按 10 分钟对齐近 6 小时的 CO₂、温湿度、噪声、照度、用电及前一天和上周同期数据。对未来 10 分钟至 24 小时逐时距回测，比较持续值、典型日、衰减偏差、岭回归和残差提升树。",
+    "按 10 分鐘對齊近 6 小時的 CO₂、溫濕度、噪音、照度、用電及前一天和上週同期數據。對未來 10 分鐘至 24 小時逐時距回測，比較持續值、典型日、衰減偏差、嶺迴歸和殘差提升樹。",
+    "The model combines 6 h of 10 min CO₂, thermal, noise, light and power readings with daily and weekly lags. Backtests compare persistence, day profiles, damped anomalies, ridge and boosted residual trees at leads from 10 min to 24 h.",
   ],
   validation: [
-    "历史误差衡量既有运行条件下的预测能力。替代风量的效果是影子模拟；阀位与实际风量、人员计数、混合程度及冷站 COP 的误差均会影响结果。节电量按室内外焓差和 COP 估算。文献中的节能率仅属于各自的试验。",
-    "歷史誤差反映既有運行條件下的預測能力。其他風量的效果屬影子模擬；閥位與實際風量、人數、混合程度及冷水機組 COP 的誤差均會影響結果。節電量按室內外焓差及 COP 估算。文獻中的節能率只適用於各自的試驗。",
-    "Historical error measures prediction under recorded operation. Alternative airflow outcomes are shadow simulations, sensitive to damper calibration, headcount, mixing and plant COP. Electricity savings are estimated from enthalpy difference and COP. Published savings refer to the respective field trials.",
+    "历史误差来自既有运行记录。其他方案为模拟，节电估算取决于风量、人数、混风、焓差和冷站 COP。",
+    "歷史誤差來自現有運行紀錄。其他方案為模擬，節電估算取決於風量、人數、混風、焓差和冷站 COP。",
+    "Errors use historical operation. Simulated savings depend on airflow, occupancy, mixing, enthalpy difference and plant COP.",
   ],
   evidence: ["研究依据", "研究依據", "Research evidence"],
   comfort: ["热舒适反馈", "熱舒適回饋", "Thermal comfort feedback"],
   comfortNote: [
-    "仅在本设备本次会话中调整今天的温度参考带并重新试算，不改变设备设定。",
-    "僅在此裝置本次工作階段內調整今天的溫度參考帶，重新試算，不改變設備設定。",
-    "Today's reference band updates the local trial in this session only. Equipment settings are unchanged.",
+    "仅调整本次试算的温度参考带。",
+    "只調整本次試算的溫度參考帶。",
+    "Adjusts the temperature band for this session’s trial.",
   ],
   cool: ["偏冷", "偏冷", "Cool"],
   neutral: ["适中", "適中", "Neutral"],
@@ -213,64 +213,64 @@ const policyReferences = {
   "fixed": [
     [
       "balance",
-      "论文用恒定新风量作对照，比较人数变化时各策略的空气质量和能耗。ZB202 沿用这一对照设计，固定本站假设的既有风量，让四个方案使用同一条人数轨迹。",
-      "論文以固定新風量作對照，比較人數變化時各策略的空氣質素及能耗。ZB202 沿用此設計，固定本站假設的現有風量，四個方案採用同一條人數軌跡。",
-      "The study compared ventilation strategies against constant outdoor airflow under varying occupancy. ZB202 holds the site's assumed existing flow constant and uses the same occupancy trajectory across policies."
+      "四种方案沿用同一人数轨迹，以假设的现有风量为固定基准。",
+      "四種方案沿用同一人數軌跡，以假設的現有風量為固定基準。",
+      "All four policies share one occupancy path and a fixed baseline at the assumed existing flow."
     ],
     [
       "trade",
-      "论文把室内空气质量和通风能耗同时列为评价目标。本站用 CO₂ 峰值、超限分钟数和估算节电量比较各方案，固定风量提供节能计算的参照。",
-      "論文同時考慮室內空氣質素及通風能耗。本站以 CO₂ 峰值、超限分鐘數及估算節電量比較方案，並以固定風量作為計算節能的參照。",
-      "The study evaluates air quality alongside ventilation energy. ZB202 uses peak CO₂, minutes above the limit and estimated electricity savings, with fixed flow as the energy reference."
+      "以定风量为基准，比较 CO₂ 峰值、超限分钟数和估算节电量。",
+      "以定風量為基準，比較 CO₂ 峰值、超限分鐘數和估算節電量。",
+      "Peak CO₂, minutes above limit and estimated savings use fixed flow as the reference."
     ]
   ],
   "feedback": [
     [
       "field",
-      "论文在香港办公楼利用 CO₂ 动态估计占用需求并调整多区通风。本站借鉴按需求调风的原则，在单房间内每 10 分钟按模拟 CO₂ 调整一次风量。",
-      "論文在香港辦公樓利用 CO₂ 動態估計佔用需求並調節多區通風。本站採用按需調風的原則，在單一房間內每 10 分鐘按模擬 CO₂ 調整風量。",
-      "The field study used CO₂-based occupancy detection to adapt multizone ventilation in a Hong Kong office. ZB202 adapts demand-responsive airflow to one room, updating flow from simulated CO₂ every ten minutes."
+      "借鉴香港办公楼的多区按需通风，ZB202 按单区模拟 CO₂ 每 10 分钟调风。",
+      "借鑑香港辦公樓的多區按需通風，ZB202 按單區模擬 CO₂ 每 10 分鐘調風。",
+      "ZB202 adapts the Hong Kong office study to one room, adjusting airflow to simulated CO₂ every 10 min."
     ],
     [
       "balance",
-      "论文将两种 CO₂ 按需策略与恒定风量放在同一情景中比较。本站沿用该比较方法，目标浓度至限值之间的线性增风规则由本项目设定。",
-      "論文在相同情境下比較兩種 CO₂ 按需策略與固定風量。本站沿用該比較方法，並自行設定目標濃度至限值之間的線性增風規則。",
-      "The paper compared two CO₂-responsive strategies with constant flow under matched conditions. ZB202 uses that comparison design and defines its own linear airflow ramp between the target and limit."
+      "沿用论文的两种按需策略与定风量对照设计。ZB202 在目标浓度与限值之间线性增风。",
+      "沿用論文的兩種按需策略與定風量對照設計。ZB202 在目標濃度與限值之間線性增風。",
+      "The study compares two demand-based controls against fixed flow. ZB202 adds a linear ramp from target to limit."
     ]
   ],
   "planned": [
     [
       "mpc",
-      "论文把未来人数带来的 CO₂ 排放纳入预测控制。本站用预计人数和会议日程生成新风计划，再用这份已发布的计划推演浓度，检验临时增员后的余量。",
-      "論文將未來人數帶來的 CO₂ 排放納入預測控制。本站以預計人數和會議日程產生新風計劃，再按已發出的計劃推算濃度，檢驗臨時增員後的餘量。",
-      "The study models occupancy-dependent CO₂ generation in predictive control. ZB202 uses anticipated occupancy and meetings to plan airflow, then tests that issued schedule against unexpected arrivals."
+      "ZB202 按人数预测和会议日程安排新风量，再试算临时增员后的 CO₂ 余量。",
+      "ZB202 按人數預測和會議日程編排風量，再試算臨時增員後的 CO₂ 餘量。",
+      "ZB202 schedules airflow from occupancy forecasts and meetings, then tests CO₂ headroom for extra arrivals."
     ],
     [
       "trade",
-      "论文研究如何在满足空气质量要求的同时降低通风能耗。本站将这一目标用于单区风量排程，在 CO₂ 约束下选择风量，并考虑风阀频繁动作的代价。",
-      "論文研究如何在滿足空氣質素要求的同時降低通風能耗。本站將此目標用於單區風量排程，在 CO₂ 約束下選擇風量，並考慮風閥頻繁動作的代價。",
-      "The paper optimises ventilation for both air quality and energy use. ZB202 applies that objective to a single-zone schedule, choosing airflow under a CO₂ constraint and accounting for changes in damper position."
+      "在 CO₂ 限值内优化单区风量，同时计入频繁调阀的代价。",
+      "在 CO₂ 限值內優化單區風量，同時計入頻繁調閥的代價。",
+      "Single-zone scheduling balances energy and damper movements under a CO₂ limit."
     ]
   ],
   "hybrid": [
     [
       "balance",
-      "论文利用浓度动态和新风量反推占用人数。本站将近期 CO₂ 变化和假设风量换算为等效排放人数，用于修正短时负荷，并显示风量假设对估计的影响。",
-      "論文利用濃度變化及新風量反推佔用人數。本站以近期 CO₂ 變化及假設風量估計等效排放人數，用以修正短時負荷，並顯示風量假設的影響。",
-      "The paper infers occupancy from CO₂ dynamics and outdoor airflow. ZB202 uses recent CO₂ changes and assumed flow to estimate equivalent occupancy, correct near-term load and show sensitivity to the airflow assumption."
+      "用近期 CO₂ 变化和假设风量估计等效人数，修正短时负荷。",
+      "用近期 CO₂ 變化和假設風量估計等效人數，修正短時負荷。",
+      "Recent CO₂ changes and assumed airflow estimate equivalent occupancy for short-term load correction."
     ],
     [
       "mpc",
-      "论文将人数不确定性纳入预测控制。本站据此检验额外负荷下的 CO₂ 轨迹，再选择满足目标的风量。按 10 分钟分段向前看 60 分钟，以及用本站预测误差的第 90 百分位留出裕量，均为项目设计。",
-      "論文將人數不確定性納入預測控制。本站據此檢驗額外負荷下的 CO₂ 軌跡，再選擇符合目標的風量。按 10 分鐘分段向前看 60 分鐘，以及按本站預測誤差的第 90 百分位預留餘量，均為項目設計。",
-      "The study incorporates occupancy uncertainty into predictive control. ZB202 checks CO₂ under excess load before selecting airflow. The ten-minute steps, one-hour look-ahead and allowance based on the site's 90th-percentile forecast error are project design choices."
+      "借鉴论文中的人数不确定性建模。ZB202 按 10 分钟分段推演 60 分钟，采用现场预测误差 P90 留出裕量。",
+      "借鑑論文中的人數不確定性建模。ZB202 按 10 分鐘分段推算 60 分鐘，採用現場預測誤差 P90 預留餘量。",
+      "The study models occupancy uncertainty. ZB202 uses 10 min steps, a 60 min horizon and a margin based on site P90 errors."
     ]
   ]
 };
 
 function policyEvidence(policy) {
   const language = { zh: 0, "zh-Hant": 1, en: 2 }[getLang()] ?? 2;
-  const heading = ["本方案主要参考论文与具体借鉴", "本方案主要參考論文與具體借鑑", "Key papers and their use in this policy"][language];
+  const heading = ["论文与应用", "論文與應用", "Papers and applications"][language];
   const items = policyReferences[policy].map(([key, ...notes]) => {
     const [authors, title, doi] = primaryPapers[key];
     return `<li><a href="https://doi.org/${doi}" target="_blank" rel="noopener noreferrer">${escapeHtml(authors)} · ${escapeHtml(title)}</a><p>${escapeHtml(notes[language])}</p></li>`;
@@ -367,7 +367,8 @@ export function bindMethods(root, refreshDashboard) {
   const reportButton = root.querySelector('[data-action="method-report"]');
   const dispatch=root.querySelector("[data-dispatch]");
   const body=dispatch.querySelector("#rd-body");
-  const expand=dispatch.querySelector("[data-rd-expand]");
+  const expand=root.querySelector("[data-rd-expand]");
+  const grid=root.querySelector(".tw-analysis-grid");
   const askTrial=()=>{
     refreshDashboard();
     const meeting=root.classList.contains("is-meeting")&&!body.hidden;
@@ -375,13 +376,14 @@ export function bindMethods(root, refreshDashboard) {
   };
   root.querySelector('[data-action="ask-trial"]').addEventListener("click",askTrial);
   dispatch.addEventListener("click",e=>{if(e.target.closest("[data-mp-ask]"))askTrial();});
-  for(const button of dispatch.querySelectorAll("[data-mp-mode]"))button.addEventListener("click",()=>{
+  for(const button of root.querySelectorAll("[data-mp-mode]"))button.addEventListener("click",()=>{
     delete dispatch.activityIntent;
     dispatch.dataset.view=button.dataset.mpMode;
     replayActive=false;
     body.hidden=false;
     expand.setAttribute("aria-expanded","true");
     refreshDashboard();
+    grid.scrollTop=0;
   });
   if(reviewCase===undefined){
     loadReviewCase().then(review=>{
@@ -400,9 +402,10 @@ export function bindMethods(root, refreshDashboard) {
     refreshDashboard();
   });
   expand.addEventListener("click",()=>{
-    body.hidden=!body.hidden;
+    body.hidden=!body.hidden && grid.scrollTop < 1;
     expand.setAttribute("aria-expanded",String(!body.hidden));
     if(!body.hidden) renderMethods(root);
+    grid.scrollTop=0;
   });
   dispatch.addEventListener("click",e=>{
     const choice=e.target.closest("[data-rd-load]");
@@ -562,13 +565,13 @@ export function renderMethods(root) {
   root.classList.toggle("is-meeting",planning);
   root.querySelector("[data-site-heading]").textContent=planning?
     ({"zh":"现场预测与历史记录","zh-Hant":"現場預測與歷史記錄",en:"Site forecasts and history"})[getLang()]:s.results;
-  for(const button of dispatch.querySelectorAll("[data-mp-mode]")){
+  for(const button of root.querySelectorAll("[data-mp-mode]")){
     button.setAttribute("aria-pressed",String(!replay&&button.dataset.mpMode===(planning?"plan":"current")));
     button.disabled=button.dataset.mpMode==="plan"&&!live;
   }
   if(!dispatch.querySelector("#rd-body").hidden){
     const presets=dispatch.querySelector("[data-rd-presets]");
-    const empty=dispatch.querySelector("[data-rd-empty]");
+    const empty=root.querySelector("[data-rd-empty]");
     const l=(zh,hant,en)=>({zh,"zh-Hant":hant,en})[getLang()]??en;
     const source=planning?null:replay?reviewCase.cases[replayLoad][activePolicy]:row;
     const win=planning?meetingWindow({rec,fc:dataset.forecast,now:Date.now(),kind:dataset.kind,connected:dataset.connection?.connected,replay:ui.replay}):null;
@@ -580,7 +583,7 @@ export function renderMethods(root) {
       dispatch.querySelector("[data-rd-notice]").textContent=replay?caseNotice(reviewCase):
         l("现场试算","現場試算","Live calculation");
       dispatch.querySelector("[data-rd-scope]").textContent=replay?
-        l("仅本卡使用历史数据，其他面板仍连接现场。","僅此卡使用歷史數據，其他面板仍連接現場。","This card alone uses archived inputs. Other panels stay live."):"";
+        l("本卡回放 · 其他面板实时","本卡回放 · 其他面板即時","Card replay · Other panels live"):"";
       dispatch.querySelector("[data-rd-toggle]").textContent=replay?l("返回现场","返回現場","Return to live"):caseNotice(reviewCase);
     }
     if(!presets.childElementCount){
@@ -593,12 +596,13 @@ export function renderMethods(root) {
     }
     presets.hidden=!source;
     empty.hidden=!!source||!!win;
-    empty.textContent=live&&!dataset.connection?.connected?l("正在连接 ZB202，等候最新现场数据。","正在連接 ZB202，等候最新現場數據。","Connecting to ZB202 for current site data."):
-      live&&!rec?l("已连接，正在读取空调运行计划。","已連接，正在讀取空調運行計劃。","Connected. Waiting for the AHU schedule."):
-      planning?l("等待有效的开机计划和入场浓度。可选时段需在停机前至少留出 30 分钟。","等待有效的開機計劃和入場濃度。可選時段需在停機前至少留出 30 分鐘。","A current schedule, starting CO₂ and at least 30 minutes before shutdown are required."):
-      duringOff?l("当前处于停机时段。可切换至活动规划，比较下次开机后的需要。","目前處於停機時段。可切換至活動規劃，比較下次開機後的需要。","AHU is off. Select Activity plan to plan the next run."):
-      live&&!dataset.forecast?l("正在汇总历史记录和天气，预测就绪后将自动更新。","正在彙整歷史記錄及天氣，預測就緒後將自動更新。","Preparing history and weather. Forecasts will appear automatically."):
-      !row&&scenarios.length ? l("本轮缺少此方法的计划，请选择其他方法。","本輪缺少此方法的計劃，請選擇其他方法。","No plan for this method in the current cycle. Select another method.") : s.waiting;
+    dispatch.classList.toggle("is-empty",!source&&!win&&dispatch.querySelector("[data-rd-archive]").hidden);
+    empty.textContent=live&&!dataset.connection?.connected?l("正在连接 ZB202…","正在連接 ZB202…","Connecting to ZB202…"):
+      live&&!rec?l("正在读取 AHU 计划…","正在讀取 AHU 計劃…","Loading AHU schedule…"):
+      planning?l("需开机计划、入场 CO₂ 和至少 30 分钟运行时间。","需開機計劃、入場 CO₂ 和至少 30 分鐘運行時間。","Requires a schedule, starting CO₂ and 30 min before shutdown."):
+      duringOff?l("AHU 已停机，可规划下次开机后的活动。","AHU 已停機，可規劃下次開機後的活動。","AHU off. Plan activities for the next run."):
+      live&&!dataset.forecast?l("正在生成预测…","正在產生預測…","Preparing forecasts…"):
+      !row&&scenarios.length ? l("本轮暂无该方案，请切换方法。","本輪暫無此方案，請切換方法。","No plan this cycle. Select another method.") : s.waiting;
     mountDispatch(dispatch.querySelector("[data-rd-view]"),source,replay?reviewCase.assumptions:rec?.assumptions);
   }
   const name = s[policies[activePolicy]];
@@ -690,16 +694,16 @@ export function renderMethods(root) {
     const title = key === "ppm" ? s.trajectory : s.flowPlan;
     const unit = key === "ppm" ? "ppm" : "L/s";
     const series = [];
-    if (key === "ppm" && measured.length) series.push({label:t("measured"), points:measured, color:cssVar("--text-3")});
+    if (key === "ppm" && measured.length) series.push({label:t("measured"), points:measured, muted:true, color:cssVar("--reference-line")});
     if (activePolicy !== "fixed") series.push({label:s.fixed,points:scenarios[0].path.map(p => ({t:p.t,v:p[key]})),color:cssVar("--series-2"),dashed:true});
     if (key==="ppm" && row.path.some(p=>p.stress-p.ppm>.5)) {
-      series.push({label:s.stressLine,points:row.path.map(p=>({t:p.t,v:p.stress})),color:cssVar("--text-2"),dashed:true});
+      series.push({label:s.stressLine,points:row.path.map(p=>({t:p.t,v:p.stress})),color:cssVar("--limit-pink"),dashed:true});
     }
     const points = row.path.map(p => ({t:p.t,v:p[key]}));
     series.push({label:name,color:cssVar("--series-1"),area:key === "q",points:key === "q" ? points.flatMap((p,i) => i && p.v !== points[i-1].v ? [{t:p.t-1,v:points[i-1].v},p] : [p]) : points});
     host.innerHTML = `<header><h2>${title}</h2>${legend(series)}</header><div class="tw-chart tw-policy-plot"></div>`;
     lineChart(host.querySelector(".tw-chart"), {label:name + " · " + title, unit, series, nowT:row.path[0].t,
-      refs:key === "ppm" ? [rec.assumptions.targetPpm,target].map(v => ({v,label:v+" ppm",color:v === target ? "#e576b4" : cssVar("--text-3")})) : []});
+      refs:key === "ppm" ? [rec.assumptions.targetPpm,target].map(v => ({v,label:v+" ppm",color:v === target ? cssVar("--limit-pink") : cssVar("--reference-line")})) : []});
     if (key === "q") {
       const details = document.createElement("details");
       details.dataset.trajectory = "";

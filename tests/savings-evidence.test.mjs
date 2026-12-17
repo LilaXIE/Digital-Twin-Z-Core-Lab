@@ -27,8 +27,9 @@ test("Historical coverage uses Hong Kong days, with ordered sensitivity bounds f
   assert.match(e.range, /-1.61.*-0.61/);
   assert.match(e.sensitivity, /25%.*COP ±1/);
   assert.match(e.method, /30%.*4.5/);
-  assert.match(e.schedule, /inferred.*BMS/);
-  assert.match(e.disclaimer, /unverified/);
+  assert.match(e.schedule, /inferred from data/);
+  assert.doesNotMatch(e.schedule, /BMS/);
+  assert.equal(e.disclaimer, "Model estimate");
 });
 
 test("A BMS schedule does not prove metered savings or execution", () => {
@@ -37,7 +38,7 @@ test("A BMS schedule does not prove metered savings or execution", () => {
   data.recommendation.assumptions.ahuScheduleSource = "bms";
   const e = savingsEvidence(data);
   assert.match(e.schedule, /来自 BMS/);
-  assert.match(e.disclaimer, /暂无.*执行.*核证/);
+  assert.equal(e.disclaimer, "模型估算");
 });
 
 test("Missing records, missing readings and a zero baseline don't yield invented percentages", () => {
@@ -60,6 +61,8 @@ test("Three languages label estimates and simulated evidence in page and report"
     ["zh", /估算/, /模拟数据/], ["zh-Hant", /估算/, /模擬數據/], ["en", /Est[.]/, /Simulated data/],
   ]) {
     setLang(lang);
+    const live = savingsEvidence({ ...data, kind: "live" });
+    assert.equal(live.disclaimer, lang === "en" ? "Model estimate" : "模型估算");
     const e = savingsEvidence(data);
     assert.match(e.disclaimer, simulated);
     assert.equal(e.schedule, "");

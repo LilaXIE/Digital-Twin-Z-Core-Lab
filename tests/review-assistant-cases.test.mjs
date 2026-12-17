@@ -45,7 +45,7 @@ test("investigation and diagnostic follow-ups share one local queue and identica
   assert.match(out,/2026-12-13 00:40/);
   assert.match(out,/AM308-01 38 µg\/m³/);
   assert.match(out,/2026-12-15 15:40:30 HKT/);
-  assert.match(out,/does not establish recovery/);
+  assert.match(out,/Work order progress and sensor recovery are tracked separately/);
   assert.ok(out.indexOf("#1 ·")<out.indexOf("#2 ·")&&out.indexOf("#2 ·")<out.indexOf("#3 ·"));
 });
 

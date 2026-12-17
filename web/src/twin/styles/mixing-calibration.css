@@ -21,14 +21,13 @@
 .mc-root .mc-summary strong {display:block; font-size:1.88rem; line-height:1.16; letter-spacing:-.025em; margin:.18rem 0}
 .mc-root .mc-summary strong small,.mc-root .mc-errors b small {display:inline; font-size:.78rem; font-weight:460; letter-spacing:0}
 .mc-root .mc-errors,.mc-root .mc-pair {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; margin-block:.48rem}
-.mc-root .mc-errors>div+div,.mc-root .mc-pair>div+div {border-inline-start:1px solid var(--line); padding-inline-start:.65rem}
+.mc-root .mc-errors>div+div,.mc-root .mc-pair>div+div { padding-inline-start:.65rem}
 .mc-root .mc-errors b,.mc-root .mc-pair b {display:block; font-size:1.1rem; line-height:1.4}
 .mc-root .mc-pair {grid-template-columns:repeat(2,minmax(0,1fr))}
 .mc-root .mc-sources {display:grid; gap:.24rem; margin-top:.57rem; font-size:.78rem; color:var(--text-2)}
 .mc-root .mc-sources>div {display:flex; align-items:baseline; justify-content:space-between; gap:.05rem .48rem; flex-wrap:wrap}
 .mc-root .mc-sources b {font-weight:520; color:var(--text)}
-.mc-root .mc-inspect,.mc-root .mc-volume {
-  border-top:1px solid var(--line); margin-top:.8rem; padding-top:.63rem;
+.mc-root .mc-inspect,.mc-root .mc-volume { margin-top:.8rem; padding-top:.63rem;
 }
 .mc-root .mc-volume h3 {margin-top:0}
 .mc-root .mc-volume>p,.mc-root .mc-proof {color:var(--text-2); font-size:.82rem}
@@ -51,7 +50,7 @@
 .mc-root .mc-proof {display:flex; gap:.55rem; align-items:flex-start; margin-top:.75rem}
 .mc-root .mc-proof input {accent-color:var(--text); min-height:0; width:1rem; height:1rem; flex:none; margin:.13rem 0 0}
 .mc-root output {display:block; margin:.65rem 0 .28rem; color:var(--text); font-weight:520}
-.mc-root .mc-method {border-top:1px solid var(--line); padding-top:.42rem}
+.mc-root .mc-method { padding-top:.42rem}
 .mc-root :is(select,input,summary,button):focus-visible {outline:2px solid var(--text); outline-offset:2px}
 @media(max-width:480px) {
   .ds-study .ds-nav .tw-seg {flex:1 1 auto}

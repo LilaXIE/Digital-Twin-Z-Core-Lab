@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { extractModel } from "./model-geometry.js";
 import { digitalGeometry, fetchBim } from "./model-binary.js";
 import { camera } from "./viewer.js";
-import { materialFor } from "./materials.js";
+import { materialFor, setSurfaceShadows } from "./materials.js";
 import { mark } from "../perf.js";
 
 export const MODELS = [
@@ -153,8 +153,7 @@ function buildDisplayLayer(modelId, records, result) {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `${modelId}:${localId}`;
       mesh.userData = { modelId, localId, category, key };
-      mesh.castShadow = !isWall && key !== "grating" && key !== "glass" && key !== "floor";
-      mesh.receiveShadow = true;
+      setSurfaceShadows(mesh);
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       item.meshes.push(mesh);

@@ -495,7 +495,7 @@ function missingHint(missing){
     if(key==="watts")return L("插座合计需要同一窗口内所有插座均有读数。请核对各设备覆盖。","插座合計需要同一窗口內所有插座均有讀數。請核對各設備覆蓋。","A total requires all plugs in the same window. Review device coverage.");
     return L("请核对环境测点的上报时间和字段。","請核對環境測點的上報時間和欄位。","Check reporting times and fields on the environmental sensors.");
   }
-  return (missing?.length?esc(missing.join(", "))+" · ":"")+L("本窗口缺测，未计入统计。","本窗口缺測，未計入統計。","This window has no complete reading. Excluded from statistics.");
+  return (missing?.length?esc(missing.join(", "))+" · ":"")+L("窗口缺测","時窗缺測","Missing reading");
 }
 function selectRow(row){
   selected=row.t;
@@ -522,8 +522,11 @@ function selectRow(row){
     key==="watts"?L("插座合计","插座合計","Plug total"):sensors.length===1?esc(sensors[0].id):L("房间中位数","房間中位數","Room median");
   const region=$("[data-selection]",root);
   const display=value(key,row[key]);
+  // Match the chart cursor to the active screen, including custom CO₂ and PM₂.₅ limits.
+  const level=!Number.isFinite(row[key])?"missing":
+    (key==="co2"||key==="pm25")&&row[key]>p[key]?"poor":readingLevel(key,row[key]);
   region.innerHTML=`<div class="dg-line">
-    <div class="dg-reading"><strong class="dg-value ${display.length>9?"dg-long":""}">${display}</strong> <span>${unit(key)}</span></div>
+    <div class="dg-reading" data-level="${level}"><strong class="dg-value ${display.length>9?"dg-long":""}">${display}</strong> <span>${unit(key)}</span></div>
     <div class="dg-stamp"><b>${aggregate}</b><time>${interval(row)}</time></div></div>`;
   $("[data-base]",root).innerHTML=readingHint(row);
   const sensorButtons=sensors.map(({id,value:n})=>{
@@ -647,7 +650,6 @@ function render(){
     root.innerHTML=`<div class="dg-line"><span>ZB202</span>${headerTools?"":controls()}</div>${workflow()}${rangeControls()}
       <div class="dg-empty">${glyph(error?"warning-circle":"broadcast")}
       <b>${error?L("暂无可分析的历史窗口","暫無可分析的歷史窗口","No usable history yet"):d.roomHistoryLoading?L("正在读取房间历史","正在讀取房間歷史","Loading room history"):L("正在连接数据桥","正在連線資料橋","Connecting to the bridge")}</b>
-      <p>${L("数据来自 ZB202 传感器。缺测时保留空白。","資料來自 ZB202 感測器。缺測時保留空白。","ZB202 sensors only. Missing readings are left blank.")}</p>
       ${action("refresh","arrows-clockwise",L("重试","重試","Retry"))}</div>`;
     emit("diagnosis"); return;
   }
@@ -727,11 +729,10 @@ function energy(){
       `${L("排程外","排程外","Outside schedule")} · ${fmt(a.offKWh,3)} kWh · HK$ ${fmt(a.offCost,2)}`}</p>
     ${plugBreakdown(ctx,L,sceneState.anchors)}
     ${a.offKWh>0?`<div class="dg-result">${scenario()}</div>
-    <input type="range" min="0" max="100" step="5" data-reduction value="${p.reduction}" aria-label="${L("假设削减比例","假設削減比例","Assumed reduction")}">
-    <small>${L("仅针对排程外插座负荷的假设，未计为实绩。","僅針對排程外插座負荷的假設，未計為實績。","Scenario for off-hours loads only. No verified saving.")}</small>`:""}</section>`;
+    <input type="range" min="0" max="100" step="5" data-reduction value="${p.reduction}" aria-label="${L("假设削减比例","假設削減比例","Assumed reduction")}">`:""}</section>`;
 }
 function scenario(){
-  return `<span>${L("假设削减","假設削減","Reduce by")} ${p.reduction}%</span><strong>${fmt(ctx.a.offKWh*p.reduction/100,3)} kWh · HK$ ${fmt(ctx.a.offCost*p.reduction/100,2)}</strong>`;
+  return `<span>${L("排程外削减试算","排程外削減試算","Off-hours reduction estimate")} ${p.reduction}%</span><strong>${fmt(ctx.a.offKWh*p.reduction/100,3)} kWh · HK$ ${fmt(ctx.a.offCost*p.reduction/100,2)}</strong>`;
 }
 function quality(){
   const {a,sources}=ctx;
@@ -740,9 +741,9 @@ function quality(){
   const columns=[...a.columns,...absent];
   const firstIncomplete=ctx.sampled && ctx.days===30 && !a.columns.some(k=>Number.isFinite(a.rows[0][k]));
   const d=show(L("数据质量与来源","資料品質與來源","Coverage & sources"),`<p>${esc(ctx.name)} · ${date(a.start)} ${clock(a.start)} – ${date(a.end)} ${clock(a.end)} ${sources?"HKT":""}</p>
-    ${ctx.sampled?`<p>${L("按窗口起点标时。末次读数不代表整段时长或能耗。","按窗口起點標時。末次讀數不代表整段時長或能耗。","Time labels mark window starts. Last observations cannot establish duration or energy.")}</p>`:""}
+    ${ctx.sampled?`<p>${L("按窗口起点标时，取末次读数。","按時窗起點標時，取末次讀數。","Last reading per interval · Times mark interval starts.")}</p>`:""}
     <p>${L("时序覆盖","時序覆蓋","Timeline coverage")} ${pct(a.coverage)} · ${a.sampled?L("窗口末次抽样","窗口末次抽樣","Last samples"):fmt(Math.max(0,a.includedHours-(a.bridgeStepMinutes?a.emptyRows*a.stepMinutes/60:0)),2)+" h"} · ${a.emptyRows} ${L("个空窗","個空窗","empty windows")} · ${a.gaps} ${L("处时间戳断档","處時間戳斷檔","timestamp gaps")}</p>
-    ${firstIncomplete?`<p>${L("首窗无读数。30 天请求的起点可能落在窗口中间，系统会排除不完整的首窗。","首窗無讀數。30 天請求的起點可能落在窗口中間，系統會排除不完整的首窗。","The first window is blank. A 30-day request can start mid-window. Partial first windows are excluded.")}</p>`:""}
+    ${firstIncomplete?`<p>${L("首窗无读数 · 不完整首窗已排除","首窗無讀數 · 不完整首窗已排除","First window empty · Partial windows excluded")}</p>`:""}
     ${ctx.period?`<details class="di-device-list"><summary>${L("逐设备覆盖","逐設備覆蓋","Coverage by device")} · ${ctx.period.partial} ${L("项不完整","項不完整","incomplete")}</summary>
       ${ctx.period.devices.map(v=>`<div class="dg-line"><span>${esc(v.id)} · ${title(v.key)}</span><span class="${v.count<v.expected?"dg-warn":""}">${v.count}/${v.expected}</span></div>`).join("")}</details>`:""}
     ${columns.map(k=>{
@@ -756,7 +757,7 @@ function quality(){
     }).join("")}
     ${ctx.unreportedSockets?.length?`<p>${L("无上报","無上報","No readings")} · ${esc(ctx.unreportedSockets.join(", "))}</p>`:""}
     ${gaps.slice(0,100).join("<br>")}
-    <p>${sources?L("环境指标取同期有效测点的中位数。功率只合计同时有读数的完整插座组。","環境指標取同期有效測點的中位數。功率只合計同時有讀數的完整插座組。","Median of available room sensors. Plug totals require all reporting plugs in the same interval."):L("文件数据仅在本机处理。","檔案資料僅在本機處理。","File processed locally.")}</p>`);
+    <p>${sources?L("环境指标取同期有效测点的中位数。功率只合计同时有读数的完整插座组。","環境指標取同期有效測點的中位數。功率只合計同時有讀數的完整插座組。","Median of available room sensors. Plug totals require all reporting plugs in the same interval."):L("文件在本机处理","檔案在本機處理","Processed locally")}</p>`);
   d.querySelectorAll("[data-missing]").forEach(el=>el.onclick=()=>{
     key=el.dataset.column; selected=Number(el.dataset.missing); pin=""; day=""; render();host.scrollTop=0;d.close();
   });
@@ -800,7 +801,7 @@ function task(id,fromChecklist=false){
     <small>${esc(item.caveat)}</small>
     <form class="dg-follow"><div class="dg-tabs">${statuses.map(s=>`<label><input type="radio" name="status" value="${s}" ${s===(rec.status||statuses[0])?"checked":""}>${statusName(s)}</label>`).join("")}</div>
     <textarea name="note" rows="4" maxlength="2000" placeholder="${L("记录现场发现、处理人和复测结果…","記錄現場發現、處理人和複測結果…","Notes, owner and follow-up readings…")}">${esc(rec.note)}</textarea>
-    <p>${L("仅保存在本机，关联本次历史窗口与规则。","僅儲存在本機，關聯本次歷史窗口與規則。","Saved locally for this history window and rule set.")}</p>
+    <p>${L("本机保存 · 关联当前时段与规则","本機儲存 · 關聯目前時段與規則","Saved locally · Current period and rules")}</p>
     <div class="dg-actions"><button type="button" class="tw-button tw-button-small" data-create>${glyph("clipboard-text")}${L("跟进工单","跟進工單","Work order")}</button><button class="tw-button tw-button-small" type="submit">${glyph("check")}${L("保存记录","儲存記錄","Save check")}</button></div></form>`);
   if(fromChecklist)$("[data-back]",d).onclick=checklist;
   $("[data-create]",d).onclick=()=>cases(id,$("textarea",d).value);

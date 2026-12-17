@@ -23,7 +23,7 @@
 .tw-startup summary > i { flex: none; font-size: 1rem; }
 .tw-startup summary > i:last-child { margin-inline-start: auto; color: var(--text-3); }
 .tw-startup[open] summary > i:last-child { transform: rotate(180deg); }
-.tw-startup dl { margin: 0 .625rem; padding-block: .3rem; border-block: 1px solid var(--line); }
+.tw-startup dl { margin: 0 .625rem; padding-block: .3rem; }
 .tw-startup dl > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

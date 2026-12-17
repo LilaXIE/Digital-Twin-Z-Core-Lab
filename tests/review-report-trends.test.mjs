@@ -151,7 +151,7 @@ test("weekly charts distinguish modelled deltas and observations, applying HKT a
   assert.match(html,/记录不完整，不列全年合计/);
   assert.match(html,/&lt;script&gt;/);
   assert.match(html,/&lt;test&gt;/);
-  assert.match(html,/暂无.*执行.*核证/);
+  assert.match(html,/模型估算/);
   assert.match(html,/-1.20.*-0.30/);
   assert.match(html,/MAE \(ppm\)/);
   assert.doesNotMatch(html,/<script|undefined|NaN|Infinity|一年约 0 kWh/);

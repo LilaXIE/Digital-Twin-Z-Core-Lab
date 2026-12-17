@@ -1,0 +1,120 @@
+/* The overview uses three scales. Keep units subordinate to the reading,
+   and let each instrument row size its numbers to the available width. */
+body[data-view="home"] {
+  --home-reading: var(--reading-teal);
+  --home-reference: var(--comparison-blue);
+}
+:root[data-theme="dark"] body[data-view="home"] {
+  --home-reading: #65cecb;
+  --home-reference: #a4b9ff;
+}
+:is(#indoor-card,#outdoor-card,#socket-card,#alarm-card) .tw-card-head h2 {
+  font-size: .9rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+:is(#indoor-card,#outdoor-card,#socket-card) .tw-hero-value {
+  font-size: clamp(2rem, 2.6vw, 2.3rem);
+  font-weight: 340;
+  line-height: 1.1;
+}
+:is(#indoor-card,#outdoor-card,#socket-card) .tw-hero-value .tw-unit {
+  margin-inline-start: .16em;
+  font-size: .6em;
+  letter-spacing: -.015em;
+}
+:is(#indoor-card,#socket-card) .tw-hero-value:not(.is-stale) .tw-num { color: var(--home-reading); }
+#outdoor-card .tw-hero-value:not(.is-stale) .tw-num { color: var(--home-reference); }
+#indoor-card .tw-card-hero:has([data-level="poor"]) .tw-num { color: var(--comparison-blue); }
+#indoor-card .tw-card-hero:has([data-level="caution"]) .tw-num { color: var(--home-reference); }
+#dock-left #indoor-card .tw-hero-side {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: .45rem;
+  row-gap: 0;
+  white-space: normal;
+}
+#indoor-card .tw-hero-side .tw-pill { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#indoor-card .tw-hero-side .tw-pill[data-level="offline"] { color: var(--text-2); font-size: .82rem; font-weight: 500; }
+#indoor-card .tw-card-caption > [data-part="caption"] { white-space: normal; line-height: 1.4; text-wrap: pretty; }
+#indoor-card [data-action="replay"] { flex: none; }
+
+:is(#indoor-card,#outdoor-card) .tw-card-stats {
+  container-type: inline-size;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: .4rem .55rem;
+}
+:is(#indoor-card,#outdoor-card) .tw-stat {
+  align-content: start;
+  padding-inline: 0;
+  gap: .18rem;
+}
+:is(#indoor-card,#outdoor-card) .tw-stat-label {
+  font-size: var(--fs-caption);
+  line-height: 1.36;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+:is(#indoor-card,#outdoor-card) .tw-stat-value {
+  font-size: clamp(1rem,6.8cqi,1.3rem);
+  line-height: 1.24;
+  font-weight: 510;
+  overflow-wrap: normal;
+}
+:is(#indoor-card,#outdoor-card) .tw-stat-value :is(.tw-num,.tw-unit) { display: inline-block; white-space: nowrap; }
+:is(#indoor-card,#outdoor-card) .tw-stat-value .tw-unit,
+#socket-card .tw-socket-power .tw-unit { font-size: .65em; margin-inline-start: .2em; }
+:is(#indoor-card,#outdoor-card) .tw-stat.is-stale .tw-stat-value {
+  color: var(--text-3);
+  font-size: .81rem;
+  font-weight: 450;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+#socket-card .tw-socket-tile.is-stale .tw-socket-power { color: var(--text-3); }
+
+/* A distinct silhouette for pending data, a clear alarm queue and air trends. */
+.tw-summary-mark, #alarm-card .tw-alarm-open > i {
+  display: inline-block;
+  flex: none;
+  width: 1.54rem;
+  height: 1.54rem;
+  font-size: 1.45rem;
+  line-height: 1;
+}
+#alarm-card :is(.tw-card-ok,.tw-iaq-badge,.tw-alarm-row) { padding-inline: 0; }
+#alarm-card :is(.tw-card-ok,.tw-iaq-badge,.tw-alarm-open) { gap: .68rem; }
+#alarm-card :is(.tw-card-ok,.tw-iaq-badge,.tw-alarm-open) > span {
+  min-width: 0;
+  gap: .15rem;
+  overflow-wrap: anywhere;
+}
+#alarm-card :is(.tw-card-ok,.tw-iaq-badge,.tw-alarm-open) strong {
+  font-size: .92rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#alarm-card :is(.tw-card-ok,.tw-iaq-badge,.tw-alarm-open) small {
+  margin: 0;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.tw-iaq-badge[data-class="partial"] { color: var(--text-2); font-size: .82rem; }
+.tw-iaq-badge[data-class="excellent"] .tw-summary-mark { color: var(--home-reading, var(--reading-teal)); }
+.tw-iaq-badge[data-class="good"] .tw-summary-mark { color: var(--home-reference, var(--comparison-blue)); }
+.tw-iaq-badge[data-class="below"] .tw-summary-mark { color: var(--comparison-blue); }
+
+#alarm-card .tw-today-grid > div { padding-inline: 0; gap: .23rem; }
+#alarm-card .tw-today-grid small { line-height: 1.35; text-wrap: balance; }
+#alarm-card .tw-today-grid strong.tw-num {
+  font-size: clamp(1.18rem, 8.6cqi, 1.72rem);
+  font-weight: 510;
+  letter-spacing: -.025em;
+  line-height: 1.16;
+  white-space: nowrap;
+}
+#alarm-card .tw-today-grid [data-tone="reading"] { color: var(--home-reading); }
+#alarm-card .tw-today-grid [data-tone="reference"] { color: var(--home-reference); }
+#alarm-card .tw-today-grid [data-tone="missing"] { color: var(--text-3); font-weight: 400; }
+#alarm-card .tw-health-head strong { font-size: 1.06rem; }

@@ -12,7 +12,7 @@ body.tw .tw-intro:has(#intro-percent:empty) .tw-intro-bar::after {position:absol
 body.tw .tw-marker[data-status="good"] .tw-marker-core,
 body.tw .tw-marker[data-status="normal"] .tw-marker-core {background:var(--reading-teal)}
 .tw-marker.is-historical .tw-marker-dot { outline:1.5px dashed var(--comparison-blue);outline-offset:2px }
-.tw-marker[data-reading="poor"] .tw-marker-dot { outline:2px solid var(--issue-pink);outline-offset:2px }
+.tw-marker[data-reading="poor"] .tw-marker-dot { outline:2px solid var(--comparison-blue);outline-offset:2px }
 .tw-marker[data-reading="caution"] .tw-marker-dot { outline:2px solid var(--comparison-blue);outline-offset:2px }
 .tw-marker.is-historical[data-reading] .tw-marker-dot {outline-style:dashed}
 .tw-marker[data-reading="offline"] .tw-marker-dot { outline:1px dashed var(--offline);outline-offset:2px }
@@ -23,7 +23,7 @@ body.tw .tw-alarm-capsule.glass-thin.has-alarms {color:var(--text);font-weight:6
 @keyframes tw-spin {to{transform:rotate(360deg)}}
 body.tw #tabbar .tw-tab { flex:1 1 0;min-width:0;justify-content:center;gap:.34rem;padding-inline:.56rem;white-space:nowrap }
 body.tw #tabbar.glass-thin {width:clamp(23rem,33vw,32rem);max-width:calc(100vw - 2 * var(--edge))}
-:root:lang(en) body.tw #tabbar.glass-thin {width:min(40vw,42rem)}
+:root:lang(en) body.tw #tabbar.glass-thin {width:var(--overview-right,min(40vw,42rem))}
 :root:lang(en) body.tw #tabbar .tw-tab {font-size:clamp(.73rem,.84vw,.9rem);padding-inline:.2rem}
 body.tw .tw-views {justify-content:stretch}
 body.tw .tw-views :is(button,a) {flex:1 1 0;white-space:nowrap;min-width:0;justify-content:center}
@@ -63,13 +63,11 @@ body.tw :is(.tw-seg,.tw-segmented) button {min-width:0;text-wrap:balance;text-al
 .tw-key-row i[data-key=idle] {background:none;border:2px solid var(--text-3)}
 .tw-key-row i[data-key=offline] {background:var(--offline)}
 .tw-key-row i[data-key=suspect] {background:none;border:2px solid var(--comparison-blue)}
-.tw-key-row i[data-key=fault] {background:var(--issue-pink)}
+.tw-key-row i[data-key=fault] {background:var(--comparison-blue)}
 .tw-key-row i[data-key=power] {outline:2px solid #e5a136;outline-offset:2px}
-.tw-key-row i[data-key=poor] {outline:2px solid var(--issue-pink);outline-offset:2px}
+.tw-key-row i[data-key=poor] {outline:2px solid var(--comparison-blue);outline-offset:2px}
 .tw-key-row i[data-key=history] {outline:2px dashed var(--comparison-blue);outline-offset:2px}
-@media(min-width:1280px){
-  :root:lang(en) body.tw[data-view="home"] #ask-box {left:42%;width:min(27vw,28rem)}
-}
+
 @media(max-width:1020px){
   body.tw[data-view="home"] #ask-box {display:none!important}
   body.tw .tw-views .tw-seat-key {bottom:auto;top:calc(100% + .35rem)}

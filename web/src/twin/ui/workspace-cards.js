@@ -64,7 +64,7 @@ function facility() {
       row(L("工时 CO₂ 未越线","工時 CO₂ 未越線","Work hours · CO₂ in range"),percent(info?.compliance),"diagnose:co2")+
       row(L("CO₂ 时序覆盖","CO₂ 時序覆蓋","CO₂ coverage"),percent(info?.completeness),"diagnose:co2")+
       row(L("插座已测电量","插座已測電量","Metered plug energy"),fmt(todayPlugEnergy(data().roomHistory)?.kWh,2," kWh"),"view:energy")+
-      note(L("按香港时间统计已结束的窗口。工单保存在当前浏览器。","按香港時間統計已結束的視窗。工單保存在目前瀏覽器。","Closed intervals in Hong Kong time. Orders are stored in this browser."))+
+      note(L("已结束时段 · HKT","已結束時段 · HKT","Closed intervals · HKT"))+
       actions(button(L("看设备","看設備","Devices"),"view:devices","ph-cpu"),button(L("新风预测","新風預測","Forecast"),"view:ai","ph-sparkle"))
   };
 }
@@ -89,8 +89,7 @@ function operator() {
       (pmAlert()?row("AM308-01", L("复核 PM2.5","覆核 PM2.5","Check PM2.5"),"sensor:AM308-01",true):"")+
       (service?.error?note(t("historyFailed")):!service?note(t("loading")):
        note(issues.length? L("优先核查缺报、低电量和可疑读数","優先核查缺報、低電量和可疑讀數","Missing data, low batteries and suspect signals first"):
-       L("过去 24 小时 · 定时上报完整率从低到高","過去 24 小時 · 定時上報完整率從低到高","Past 24h · periodic devices by reporting completeness"))+rows)+
-      note(L("选择编号检查设备。无 BIM 位置的设备仅显示记录。","選擇編號檢查設備。無 BIM 位置的設備僅顯示記錄。","Select an ID to inspect it. Unmapped devices open their records only."))
+       L("过去 24 小时 · 定时上报完整率从低到高","過去 24 小時 · 定時上報完整率從低到高","Past 24h · periodic devices by reporting completeness"))+rows)
   };
 }
 
@@ -115,16 +114,15 @@ function energy(ratio) {
   const choices=[10,25,50].map(rate=>`<button type="button" data-work-action="rate:${rate}" aria-pressed="${rate===ratio}">${rate}%</button>`).join("");
   return {
     main:figure(L("插座最近有效功率","插座最近有效功率","Latest valid plug load"),fmt(nowAvailable()?demand.value:null,3)," kW")+
-      rows+note(L("最近上报值合计，采样时间可能不同。","最近上報值合計，採樣時間可能不同。","Latest readings may have different sample times."))+
+      rows+note(L("各插座最新读数合计","各插座最新讀數合計","Sum of latest readings"))+
       actions(button(t("tabEnergy"),"view:energy","ph-plug"),button(L("负荷诊断","負荷診斷","Load history"),"diagnose:power","ph-chart-line")),
     side:head(L("排程外用电试算","排程外用電試算","After-hours scenario"))+
       row(L("近 24 h 已测","近 24 h 已測","Metered · 24 h"),fmt(shift?.kWh,2," kWh"),"diagnose:power")+
       row(L("排程外覆盖率","排程外覆蓋率","Off-hours coverage"),percent(shift?.coverage))+
       (available?`<div class="wp-rate"><label>${label}</label><div role="group" aria-label="${label}">${choices}</div></div>`+
-       figure(L("该时段可少用","該時段可少用","Potential reduction"),fmt(savings,2)," kWh")+
-       note(L("按已测电量试算，不执行控制，不代表实际节电。","按已測電量試算，不執行控制，不代表實際節電。","Scenario only. No switch command or verified savings.")):
-       note(L("只计算四路都有读数的完整窗口。覆盖率不足 80% 时不试算。","只計算四路都有讀數的完整視窗。覆蓋率不足 80% 時不試算。","Requires all four plugs and ≥80% coverage of closed intervals.")))+
-      note(L("排程为周一至周五 08:00–20:00 HKT。","排程為週一至週五 08:00–20:00 HKT。","Schedule · Mon–Fri 08:00–20:00 HKT."))
+       figure(L("预计减少用电","預計減少用電","Estimated reduction"),fmt(savings,2)," kWh"):
+       note(L("需四路插座均有读数，覆盖率 ≥80%。","需四路插座均有讀數，覆蓋率 ≥80%。","Requires all four plugs and ≥80% coverage.")))+
+      note(L("周一至周五 08:00–20:00 HKT","週一至週五 08:00–20:00 HKT","Mon–Fri 08:00–20:00 HKT"))
   };
 }
 
@@ -144,7 +142,7 @@ function occupant() {
       actions(button(t("tabEnvironment"),"view:environment","ph-thermometer-simple"),button("CO₂ · "+fmt(reading("co2"),0," ppm"),"diagnose:co2","ph-chart-line")),
     side:head(L("接下来一小时","接下來一小時","Next hour"))+
       (project?figure(L("预计 CO₂ 峰值","預計 CO₂ 峰值","Projected CO₂ peak"),fmt(project.peak)," ppm")+
-       note(project.holds?.length?statusLine(project):L("新风模型试算，未预测颗粒物变化。","新風模型試算，未預測顆粒物變化。","Ventilation scenario. Particle changes are unknown.")):
+       (project.holds?.length?note(statusLine(project)):""):
        note(valid&&!stale&&rec?.ahu?.running===false?t("ahuOffTitle"):t("aiWaiting")))+
        actions(button(L("查看新风依据","查看新風依據","Ventilation details"),"view:ai","ph-wind"))+
        feedbackHtml()

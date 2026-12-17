@@ -1,0 +1,175 @@
+/* AI, diagnostics and sensor history use the same single-line picker. */
+body.tw {
+  --choice-glass: linear-gradient(140deg, rgb(255 255 255 / .92), rgb(247 252 252 / .8));
+  --choice-depth: inset 0 1px 0 rgb(255 255 255 / .75), 0 2px 6px rgb(17 42 48 / .05),
+                  0 12px 34px -8px rgb(17 42 48 / .21);
+  --choice-hover: rgb(28 81 89 / .06);
+  --choice-tick: #49bcb3;
+  --choice-blur: blur(26px) saturate(1.16);
+  --choice-row: 2.2rem;
+  --choice-height: min(24rem, 46dvh);
+}
+:root[data-theme=dark] body.tw {
+  --choice-glass: linear-gradient(140deg, rgb(53 62 71 / .94), rgb(29 37 47 / .88));
+  --choice-depth: inset 0 1px 0 rgb(255 255 255 / .15), 0 10px 35px -5px rgb(0 0 0 / .28);
+  --choice-hover: rgb(235 255 255 / .09);
+  --choice-tick: #6ad5cb;
+}
+:root[data-transparency=reduced] body.tw { --choice-glass: var(--opaque-bg); --choice-blur: none; }
+@media (prefers-reduced-transparency:reduce) {
+  :root[data-theme] body.tw { --choice-glass: var(--opaque-bg); --choice-blur: none; }
+}
+@media (pointer:coarse) { body.tw { --choice-row: 2.75rem; } }
+
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]) {
+  color: var(--text);
+  font-weight: 400;
+  line-height: 1.35;
+  border: 0;
+  border-radius: 2rem;
+  background: var(--ai-key);
+  box-shadow: var(--ai-rise);
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+  outline: none;
+  transition: box-shadow .23s ease-out, background-color .21s ease-out, translate .25s cubic-bezier(.2,.75,.27,1.32);
+}
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]):focus-visible {
+  outline: 2px solid var(--choice-tick);
+  outline-offset: 2px;
+}
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]):disabled {
+  cursor: default;
+  opacity: .65;
+}
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]):enabled:is(:open,[data-choice-open],:active) {
+  outline: none;
+  box-shadow: var(--ai-dent);
+  background: var(--ai-down);
+  translate: 0 .8px;
+  transition-duration: .155s;
+  transition-timing-function: cubic-bezier(.32,.05,.23,1);
+}
+
+/* The UA supplies top-layer placement, viewport flipping, focus, typeahead
+   and scroll-to-selection. Keep its implicit anchor and fallback positions. */
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]),
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]) {
+    display:inline-flex;align-items:center;gap:.6rem;white-space:nowrap;
+  }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select::picker-icon {
+    content: "";
+    width: .45rem;
+    height: .45rem;
+    flex: none;
+    margin: 0 .28rem .22rem auto;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    color: var(--text-2);
+    rotate: 45deg;
+    transition: rotate .19s ease;
+  }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:open::picker-icon { rotate: 225deg; margin-block: .22rem 0; }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select::picker(select) {
+    box-sizing: border-box;
+    margin-block: .3rem;
+    padding: .34rem;
+    border: none;
+    outline: none;
+    border-radius: 1.15rem;
+    background: var(--choice-glass);
+    box-shadow: var(--choice-depth);
+    -webkit-backdrop-filter: var(--choice-blur);
+    backdrop-filter: var(--choice-blur);
+    min-inline-size: anchor-size(width);
+    max-inline-size: min(28rem, 100dvw - 1.25rem);
+    max-block-size: var(--choice-height);
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+    overscroll-behavior: contain;
+    scroll-padding-block: .34rem;
+    animation: choice-appear .16s ease-out;
+  }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select option::checkmark { content: none; }
+}
+
+/* On browsers without base-select the equivalent popover stays in the same
+   dialog as its trigger, so modals and clipped scrolling cards still work. */
+body.tw .tw-choices[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: .34rem;
+  border: none;
+  outline: none;
+  border-radius: 1.15rem;
+  background: var(--choice-glass);
+  box-shadow: var(--choice-depth);
+  -webkit-backdrop-filter: var(--choice-blur);
+  backdrop-filter: var(--choice-blur);
+  max-inline-size: min(28rem, 100dvw - 1.25rem);
+  max-block-size: var(--choice-height);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  overscroll-behavior: contain;
+  scroll-padding-block: .34rem;
+  animation: choice-appear .16s ease-out;
+}
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]) option,
+body.tw .tw-choices [role=option] {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-height: var(--choice-row);
+  padding: .43rem 2.15rem .43rem .78rem;
+  color: var(--text);
+  background: transparent;
+  font: 400 .92rem/1.38 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  border: 0;
+  border-radius: .84rem;
+  outline: none;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .12s ease;
+}
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select option:enabled:not(:checked):is(:hover,:focus-visible),
+body.tw .tw-choices [role=option]:not([aria-disabled=true],[aria-selected=true]):is(:hover,[data-current]) {
+  background: var(--choice-hover);
+}
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select option:disabled,
+body.tw .tw-choices [aria-disabled=true] { opacity: .45; cursor: default; }
+body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select option:checked::after,
+body.tw .tw-choices [aria-selected=true]::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: .98rem;
+  width: .4rem;
+  height: .75rem;
+  rotate: 43deg;
+  translate: 0 -.08rem;
+  border: solid var(--choice-tick);
+  border-width: 0 2px 2px 0;
+}
+@keyframes choice-appear { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion:reduce) {
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:not([multiple]):not([size]),
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select option,
+  body.tw .tw-choices, body.tw .tw-choices [role=option] { animation: none; transition: none; }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select::picker-icon { transition: none; }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select::picker(select) { animation: none; }
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select:enabled {translate:none!important}
+}
+@media (forced-colors:active) {
+  body.tw :is(#ai-page,.mc-root,#theme-panel,#sensor-sheet,.dg-dialog) select option:focus-visible,
+  body.tw .tw-choices [data-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

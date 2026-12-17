@@ -1,5 +1,5 @@
-/* The sheet already has a glass surface. Use a single inset, lightweight
-   separators and native disclosures. Tables never force the sheet wider. */
+/* The sheet already has a glass surface. Separate groups with space and
+   native disclosures. Tables never force the sheet wider. */
 #sheet-body .tw-evidence {
   margin:.7rem 0 0; border-radius:1rem; padding:0 .8rem;
   background:var(--control-well); color:var(--text);
@@ -32,11 +32,11 @@
 .tw-evidence :is(summary,button):focus-visible {
   outline:2px solid var(--text);outline-offset:2px;border-radius:.65rem;
 }
-.tw-evidence section {padding:.64rem 0;border-top:1px solid var(--line)}
+.tw-evidence section {padding:.64rem 0}
 .tw-evidence header {flex-wrap:wrap;padding:0 0 .25rem}
 .tw-evidence header b {font-weight:600}
 .tw-evidence header span {color:var(--text-2);font-size:.78rem;white-space:normal}
-.tw-evidence details {border-top:1px solid var(--line);margin-top:.28rem}
+.tw-evidence details {margin-top:.28rem}
 .tw-evidence details + details {margin-top:0}
 .tw-evidence details[open] {padding-bottom:.46rem}
 .tw-evidence details:last-child:not([open]) {margin-bottom:-.4rem}
@@ -55,7 +55,6 @@
 .tw-evidence th {font-weight:530}
 .tw-evidence tbody th {font-weight:400;color:var(--text-2)}
 .tw-evidence th:first-child {width:43%;text-align:start}
-.tw-evidence tbody tr {border-top:1px solid var(--line)}
 .tw-evidence footer {display:flex;align-items:center;gap:.44rem;margin-top:.5rem;flex-wrap:wrap}
 #sheet-body [data-evidence-action] {
   min-height:2.2rem;min-width:2.2rem;padding:.45rem;

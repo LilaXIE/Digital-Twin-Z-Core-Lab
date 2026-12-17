@@ -349,3 +349,26 @@ test("a timestamp without a time zone cannot shift a site meeting to the visitor
   other.fc.generatedAt=other.fc.generatedAt.replace("Z","");
   assert.equal(meetingWindow(other).starts.length,1);
 });
+
+test("the activity panel and briefing show missing PM without inventing a reading in any language", async t => {
+  globalThis.window={location:{search:""},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){}};
+  globalThis.document={activeElement:null};
+  t.after(()=>{delete globalThis.window;delete globalThis.document;});
+  const {mountMeeting,explainMeeting}=await import("../web/src/twin/ui/meeting-planner.js");
+  const {getLang,setLang}=await import("../web/src/twin/i18n.js");
+  const previous=getLang();
+  t.after(()=>setLang(previous));
+  const win=meetingWindow(fixture());
+  for(const [lang,missing] of [["zh","PM₂.₅ 暂缺"],["zh-Hant","PM₂.₅ 暫缺"],["en","PM₂.₅ unavailable"]]){
+    setLang(lang);
+    const host={parentNode:{querySelector:()=>null},querySelector:()=>null,contains:()=>false,addEventListener(){},clientWidth:360};
+    mountMeeting(host,win,null);
+    assert.ok(host.innerHTML.includes("<span>"+missing+"</span>"));
+    assert.match(host.innerHTML,/data-mp-verify/);
+    assert.match(host.innerHTML,/data-ac-plot/);
+    const answer=explainMeeting(host);
+    assert.ok(answer.text.includes(missing));
+    assert.doesNotMatch(answer.text,/— µg\/m³/);
+    assert.deepEqual(answer.followups,["case-pm25"]);
+  }
+});

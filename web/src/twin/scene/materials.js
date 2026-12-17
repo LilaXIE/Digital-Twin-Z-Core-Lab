@@ -48,7 +48,16 @@ float twDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.0
 
 let materialSerial = 0;
 const seenPrograms = new Set();
-const finishId = { wallPaint: 1, columnPaint: 1, floor: 2, glass: 3, tvBlack: 4 };
+const finishId = { wallPaint: 1, columnPaint: 1, insulation: 1, floor: 2, glass: 3, tvBlack: 4 };
+
+// Keep cutaway walls and their corner posts out of the cached sun map.
+// The upper face of the slab still receives furniture shadows.
+export function setSurfaceShadows(mesh) {
+  const { key, category } = mesh.userData;
+  const shell = finishId[key] === 1 || /WALL/.test(category);
+  mesh.castShadow = !shell && key !== "grating" && key !== "glass" && key !== "floor";
+  mesh.receiveShadow = !shell;
+}
 const neutral = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 neutral.needsUpdate = true;
 
@@ -81,13 +90,6 @@ export function enhance(material, { revealable = false, frontGlow = false } = {}
   gl_FragColor.rgb += uAccent * twFront(vTwWorld) * uFrontGlow * 0.9;`);
     addRoomField(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        if (uFinish == 2.0) {
-          // Structural cut face below the polished finish.
-          float twSurface = smoothstep(-0.016, -0.010, vTwWorld.y - uFloorLevel);
-          diffuseColor.rgb = mix(vec3(0.254, 0.264, 0.274), diffuseColor.rgb, twSurface);
-          roughnessFactor = mix(0.91, roughnessFactor, twSurface);
-        }`)
       .replace("#include <opaque_fragment>", `
         if (uFinish == 3.0) {
           // Thin glass with Fresnel edges, without a separate transmission pass.
